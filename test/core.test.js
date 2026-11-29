@@ -188,3 +188,102 @@ test('tags: stats per tag, and a waiting suggestion follows a tag rename', async
   assert.equal(db.prepare("SELECT tag FROM suggestions WHERE hanzi = '紫色'").get().tag, '');
   db.prepare("DELETE FROM suggestions WHERE hanzi = '紫色'").run(); deleteNote(a); deleteNote(b);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Regression tests: each of these reproduces a bug that was found and fixed. If one fails, that
+// bug is back. They share a helper that gives each test its own notes and cleans up afterwards.
+async function withNotes(list, fn) {
+  const { deleteNote } = await import('../lib/notes.js');
+  const { openDb } = await import('../lib/db.js');
+  const db = openDb();
+  const ids = list.map(([hanzi, english]) => createNote({ hanzi, english }));
+  const cardOf = (noteId, direction) => db.prepare('SELECT * FROM cards WHERE note_id = ? AND direction = ?').get(noteId, direction);
+  try { await fn({ ids, db, cardOf }); } finally { ids.forEach((i) => deleteNote(i)); }
+}
+// Every regression test works in its own far-future week so that "today" holds no earlier reviews.
+let week = 0;
+const quietDay = () => { const d = new Date(Date.now() + (1000 + 30 * week++) * DAY); d.setHours(12, 0, 0, 0); return d.getTime(); };
+
+test('regression: a held key never acts, so holding space cannot grade an unseen card', async () => {
+  const { reviewKeyAction } = await import('../public/review-keys.js');
+  assert.deepEqual(reviewKeyAction({ key: ' ' }, { flipped: false }), { do: 'flip' });
+  assert.equal(reviewKeyAction({ key: ' ', repeat: true }, { flipped: true }), null);      // auto-repeat after the flip
+  assert.equal(reviewKeyAction({ key: '3', repeat: true }, { flipped: true }), null);
+  assert.equal(reviewKeyAction({ key: 'Enter', repeat: true }, { flipped: true, suggested: 3 }), null);
+  assert.equal(reviewKeyAction({ key: '3', typing: true }, { flipped: true }), null);      // typing in a text box
+  assert.equal(reviewKeyAction({ key: '3' }, { flipped: false }), null);                   // cannot grade before flipping
+  assert.deepEqual(reviewKeyAction({ key: '3' }, { flipped: true }), { do: 'grade', rating: 3 });
+  assert.deepEqual(reviewKeyAction({ key: ' ' }, { flipped: true, suggested: 1 }), { do: 'grade', rating: 1 });
+  assert.deepEqual(reviewKeyAction({ key: ' ' }, { flipped: true }), { do: 'grade', rating: 3 });
+});
+
+test('regression: the same card cannot be answered twice from one showing', async () => {
+  await withNotes([['回归一', 'regression one']], ({ ids, db, cardOf }) => {
+    const now = quietDay(), card = cardOf(ids[0], 'zh2en');
+    answer(card.id, 3, { now, expectReps: card.reps });
+    assert.throws(() => answer(card.id, 3, { now: now + 50, expectReps: card.reps }), (e) => e.status === 409);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM reviews WHERE card_id = ?').get(card.id).n, 1);
+    answer(card.id, 3, { now: now + 11 * MIN, expectReps: cardOf(ids[0], 'zh2en').reps }); // the next showing is fine
+  });
+});
+
+test('regression: the new-card count never promises a card that nextCard will not give', async () => {
+  const { setSettings, getSettings } = await import('../lib/db.js');
+  const before = getSettings().newPerDay;
+  setSettings({ newPerDay: 500 });
+  try {
+    await withNotes([['回归二', 'regression two'], ['回归三', 'regression three']], ({ ids, db, cardOf }) => {
+      const { listTags } = { listTags: () => db.prepare("SELECT id FROM tags WHERE name = 'reg-scope'").get() };
+      db.prepare("INSERT INTO tags(name) VALUES('reg-scope')").run();
+      const tag = listTags().id;
+      ids.forEach((i) => db.prepare('INSERT INTO note_tags(note_id, tag_id) VALUES(?, ?)').run(i, tag));
+      const now = quietDay();
+      assert.equal(counts(now, db, tag).new, 4);
+      ids.forEach((i) => answer(cardOf(i, 'zh2en').id, 4, { now })); // "easy": both leave the learning queue
+      const c = counts(now + 1000, db, tag);
+      assert.equal(nextCard(now + 1000, db, tag), null);
+      assert.deepEqual([c.new, c.newTotal, c.newHeld, c.limitReached], [0, 2, 2, false]); // held, not "limit reached"
+      const tomorrow = counts(now + DAY, db, tag);
+      assert.equal(tomorrow.new, 2);
+      assert.equal(nextCard(now + DAY, db, tag).direction, 'en2zh');
+      db.prepare('DELETE FROM tags WHERE id = ?').run(tag);
+    });
+  } finally { setSettings({ newPerDay: before }); }
+});
+
+test('regression: the streak is not capped at 30 days', async () => {
+  await withNotes([['回归四', 'regression four']], ({ ids, db, cardOf }) => {
+    const card = cardOf(ids[0], 'zh2en').id, now = quietDay();
+    const log = db.prepare("INSERT INTO reviews(card_id, ts, rating, mode, prev) VALUES(?, ?, 3, 'flip', '{}')");
+    for (let d = 1; d <= 45; d++) log.run(card, now - d * DAY);       // 45 days in a row, none yet today
+    assert.equal(stats(now).totals.streak, 45);
+    log.run(card, now);
+    assert.equal(stats(now).totals.streak, 46);
+    assert.equal(stats(now + 2 * DAY).totals.streak, 0);              // a missed day ends it
+  });
+});
+
+test('regression: editing a card into a duplicate is refused politely, and text is tidied like on create', async () => {
+  const { updateNote } = await import('../lib/notes.js');
+  await withNotes([['回归五', 'regression five'], ['回归六', 'regression six']], ({ ids }) => {
+    assert.throws(() => updateNote(ids[1], { hanzi: '回归五' }), (e) => e.status === 409 && e.noteId === ids[0]);
+    assert.equal(getNote(ids[1]).hanzi, '回归六');                     // unchanged
+    assert.equal(updateNote(ids[1], { hanzi: '  回归   六 ' }).hanzi, '回归 六');
+    assert.equal(updateNote(ids[1], { english: 'same card, new meaning' }).hanzi, '回归 六'); // saving itself is not a clash
+  });
+});
+
+test('regression: settings reject values that would break scheduling', async () => {
+  const { setSettings, getSettings, openDb } = await import('../lib/db.js');
+  const before = getSettings();
+  for (const bad of [{ retention: 0 }, { retention: 1 }, { newPerDay: -5 }, { newPerDay: 2.5 }, { directions: 'banana' }, { toneColors: 'yes' }, { model: '' }]) {
+    assert.throws(() => setSettings(bad), (e) => e.status === 400, JSON.stringify(bad));
+  }
+  assert.throws(() => setSettings({ newPerDay: 20, retention: 0 }), (e) => e.status === 400);
+  assert.deepEqual(getSettings(), before);                             // nothing from a rejected request is saved
+  assert.equal(setSettings({ newPerDay: 20, unknownKey: 1 }).newPerDay, 20);
+  // a bad value already sitting in the file is ignored when read
+  openDb().prepare("INSERT INTO settings(key, value) VALUES('retention', '0') ON CONFLICT(key) DO UPDATE SET value = '0'").run();
+  assert.equal(getSettings().retention, 0.9);
+  setSettings({ newPerDay: before.newPerDay, retention: before.retention });
+});

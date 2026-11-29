@@ -30,7 +30,7 @@ const routes = [
     const tags = listTags(), tag = tags.find((t) => t.id === Number(query.get('tag')))?.id ?? null;
     return { card: nextCard(Date.now(), db, tag), counts: counts(Date.now(), db, tag), nextDue: nextDue(db, tag), tag, tags };
   }],
-  ['POST', '/api/review/answer', ({ body }) => { answer(id(body.cardId), body.rating, { mode: body.mode === 'type' ? 'type' : 'flip', durationMs: Number(body.durationMs) || null }); return { ok: true }; }],
+  ['POST', '/api/review/answer', ({ body }) => { answer(id(body.cardId), body.rating, { mode: body.mode === 'type' ? 'type' : 'flip', durationMs: Number(body.durationMs) || null, expectReps: Number.isInteger(body.reps) ? body.reps : null }); return { ok: true }; }],
   ['POST', '/api/review/undo', () => ({ cardId: undo() })],
 
   ['GET', '/api/notes', ({ query }) => listNotes(query.get('q') || '', query.get('tag') ? id(query.get('tag')) : null)],

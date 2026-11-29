@@ -2,6 +2,8 @@
 // and builds DOM nodes with the small h() helper below. The URL hash (#/review, #/cards, …)
 // decides which view is shown.
 
+import { reviewKeyAction } from './review-keys.js';
+
 // ---------------------------------------------------------------- helpers
 const $ = (sel) => document.querySelector(sel);
 const app = $('#app');
@@ -33,6 +35,10 @@ async function api(method, path, body) {
   if (!res.ok) throw Object.assign(new Error(data.error || 'Request failed'), { status: res.status, data });
   return data;
 }
+
+// Safety net: if any click or key handler fails (network down, server error) and nothing caught it,
+// say so on screen instead of failing silently. Individual handlers can still catch errors themselves.
+addEventListener('unhandledrejection', (e) => { console.error(e.reason); toast(e.reason?.message || 'Something went wrong.'); });
 
 let toastTimer;
 function toast(msg) {
@@ -257,9 +263,19 @@ function tagEditor(selected = [], all = []) {
   return { el: box, get: () => [...chosen], clear: () => { chosen.clear(); draw(); } };
 }
 
+/** Why new cards are not being shown on the "done" screen: the daily limit, or their other direction was studied today. */
+function waitingNote(c) {
+  if (!c.newTotal) return '';
+  const n = (k) => `${k} new card${k === 1 ? '' : 's'}`;
+  if (c.limitReached) return `${n(c.newTotal)} waiting; today's limit of new cards is reached (change it in Settings).`;
+  if (c.newHeld) return `${n(c.newHeld)} held until tomorrow: you studied the other direction of the same phrase today, and seeing both on one day would give the answer away.`;
+  return '';
+}
+
 async function reviewView() {
   let mode = localStorage.getItem('mode') === 'type' ? 'type' : 'flip';
   let card, counts, flipped, started, verdict, showTree;
+  let busy = false; // true while an answer is being saved, so a second press cannot grade the same card again
   // which cards to review: 0 = all, otherwise a tag id. Remembered between visits.
   let scope = Number(localStorage.getItem('scope')) || 0, tags = [];
 
@@ -270,9 +286,14 @@ async function reviewView() {
     render(r.nextDue);
   }
   async function grade(rating) {
-    if (!card || !flipped) return;
-    await api('POST', '/review/answer', { cardId: card.id, rating, mode, durationMs: Date.now() - started });
-    load();
+    if (!card || !flipped || busy) return;
+    busy = true;
+    try {
+      // `reps` tells the server which version of the card we saw; it refuses (409) if the card was answered since
+      try { await api('POST', '/review/answer', { cardId: card.id, rating, mode, durationMs: Date.now() - started, reps: card.reps }); }
+      catch (e) { if (e.status !== 409) throw e; }
+      await load();
+    } finally { busy = false; }
   }
   async function undo() {
     const r = await api('POST', '/review/undo');
@@ -322,13 +343,12 @@ async function reviewView() {
         h('p', { class: 'muted small', style: 'margin-top:16px' }, 'The examples are ordinary cards: you can edit or delete them later.')));
     }
     if (!card) {
-      keyHandler = (e) => { if (e.key === 'u') undo(); };
+      keyHandler = (e) => { if (e.key === 'u' && !e.repeat) undo(); };
       return fill(app, h('div', { class: 'done' },
         h('div', { class: 'zh' }, '完成'),
         h('p', {}, scope ? `Nothing is due in “${scopeName()}”.` : counts.doneToday ? `Done for now — ${counts.doneToday} reviews today.` : 'Nothing is due.'),
         scope ? h('p', {}, scopePicker()) : null,
-        h('p', { class: 'muted small' }, nextDue ? `Next card ${fmtDue(nextDue)}.` : '',
-          counts.newTotal ? ` ${counts.newTotal} new cards are waiting; today's limit of new cards is reached (change it in Settings).` : ''),
+        h('p', { class: 'muted small' }, nextDue ? `Next card ${fmtDue(nextDue)}. ` : '', waitingNote(counts)),
         h('div', { class: 'row', style: 'justify-content:center' }, h('a', { class: 'btn', href: '#/add' }, 'Add a phrase'), h('a', { class: 'btn', href: '#/discover' }, 'Discover'))));
     }
     const zh2en = card.direction === 'zh2en';
@@ -374,13 +394,15 @@ async function reviewView() {
     );
     input?.focus();
     keyHandler = (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-      if ((e.key === ' ' || e.key === 'Enter') && !flipped) { e.preventDefault(); flipped = true; render(); }
-      else if (flipped && '1234'.includes(e.key)) grade(+e.key);
-      else if (flipped && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); grade(suggested || 3); }
-      else if (e.key === 'u') undo();
-      else if (e.key === 't') { mode = mode === 'type' ? 'flip' : 'type'; localStorage.setItem('mode', mode); render(); }
-      else if (e.key === 'b' && flipped) toggleTree();
+      const typing = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA';
+      if ((e.key === ' ' || e.key === 'Enter') && !typing) e.preventDefault(); // stop space from scrolling the page
+      const action = reviewKeyAction({ key: e.key, repeat: e.repeat, typing }, { flipped, suggested });
+      if (!action) return;
+      if (action.do === 'flip') { flipped = true; render(); }
+      else if (action.do === 'grade') grade(action.rating);
+      else if (action.do === 'undo') undo();
+      else if (action.do === 'mode') { mode = mode === 'type' ? 'flip' : 'type'; localStorage.setItem('mode', mode); render(); }
+      else if (action.do === 'tree') toggleTree();
     };
   }
   await load();
@@ -465,7 +487,7 @@ async function noteView(id) {
         } }, 'Save'),
         h('button', { class: 'btn', onclick: async (e) => {
           e.target.disabled = true; e.target.textContent = 'Asking Claude…';
-          const r = await api('POST', '/suggestions/generate', { noteId: id });
+          const r = await api('POST', '/suggestions/generate', { noteId: id }).catch((err) => ({ ok: false, reason: err.message }));
           if (r.ok) location.hash = '#/discover'; else { toast(r.reason); e.target.disabled = false; e.target.textContent = 'Suggest related'; }
         } }, 'Suggest related')),
       h('button', { class: 'btn quiet danger', onclick: async () => { if (confirm(`Delete “${note.hanzi}” and its review history?`)) { await api('DELETE', '/notes/' + id); location.hash = '#/cards'; } } }, 'Delete')));
@@ -640,7 +662,7 @@ async function settingsView() {
   fill(app, 
     h('h1', {}, 'Settings'),
     h('label', {}, 'New cards per day'),
-    h('input', { type: 'number', min: 0, max: 200, value: s.newPerDay, onchange: (e) => save({ newPerDay: Math.max(0, Math.round(+e.target.value) || 0) }) }),
+    h('input', { type: 'number', min: 0, max: 500, value: s.newPerDay, onchange: (e) => save({ newPerDay: Math.min(500, Math.max(0, Math.round(+e.target.value) || 0)) }) }),
     h('label', {}, 'Directions to study'),
     h('select', { onchange: (e) => save({ directions: e.target.value }) },
       [['both', 'Both directions'], ['zh2en', 'Chinese → English only'], ['en2zh', 'English → Chinese only']].map(([v, l]) => h('option', { value: v, selected: s.directions === v }, l))),

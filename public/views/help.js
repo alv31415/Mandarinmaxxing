@@ -41,5 +41,6 @@ export function helpView(ctx) {
 
     h('h2', {}, 'Tips'),
     h('p', {}, 'Click any character in a breakdown tree to see its meaning, its parts and why it is built that way.'),
+    h('p', {}, 'A long phrase makes a big tree. The buttons above it choose how deep it goes (words, characters or components), and the small + and − under a word or character open or close just that one. Settings has the depth a breakdown starts at.'),
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: showHintsAgain }, 'Show the page hints again'))));
 }

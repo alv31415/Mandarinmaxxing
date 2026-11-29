@@ -2,7 +2,8 @@
 // The memory table and the form live in ui/card-editor.js, because the side panel shows them too.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { toast, zh } from '../ui/common.js';
+import { session, toast, zh } from '../ui/common.js';
+import { newTreeState } from '../shared/tree-depth.js';
 import { treeView } from '../ui/tree.js';
 import { cardEditor, memoryTable } from '../ui/card-editor.js';
 
@@ -38,7 +39,8 @@ export async function noteView(ctx) {
   // from, draw the page again. If not, keep the page (and anything half-typed in the form) and
   // only refresh the breakdown, where a newly added part now counts as "already in your cards".
   const savedText = (n) => JSON.stringify([n.hanzi, n.pinyin, n.english, n.notes, n.tags, n.needs_check]);
-  const treeBox = h('div', {}, treeView(tree));
+  const treeState = newTreeState(session.settings.breakdownDepth); // so a refresh keeps what you opened
+  const treeBox = h('div', {}, treeView(tree, treeState));
   ctx.onDeckChanged(async () => {
     const fresh = await api('GET', '/notes/' + id).catch((e) => {
       if (e.status === 404) return null; // deleted from the panel
@@ -46,7 +48,7 @@ export async function noteView(ctx) {
     });
     if (!ctx.isCurrent()) return; // you already went to another page
     if (!fresh || savedText(fresh.note) !== savedText(note)) ctx.reload();
-    else fill(treeBox, treeView(fresh.tree));
+    else fill(treeBox, treeView(fresh.tree, treeState));
   });
 
   const editor = await cardEditor({

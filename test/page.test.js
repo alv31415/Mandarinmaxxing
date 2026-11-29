@@ -75,3 +75,28 @@ test('Review after the deck changed in the side panel: reload, keep the card, or
   assert.equal(deckChangeAction({ shown: card, current: card, busy: true }), 'ignore', 'an answer is being saved');
   assert.equal(deckChangeAction({ shown: card, current: nextCard, noteFound: false }), 'ignore', 'moved on wins over deleted');
 });
+
+test('breakdown depth: the setting decides what opens, a click on one node overrides it', async () => {
+  const { newTreeState, isOpen, toggle, setDepth } = await import('../public/shared/tree-depth.js');
+  const part = { type: 'component', children: [{ type: 'component' }] };
+  const char = { type: 'char', children: [part] };
+  const word = { type: 'word', children: [char] };
+  const leaf = { type: 'component', children: [] };
+  const open = (state) => [isOpen(state, word, '0'), isOpen(state, char, '0.0'), isOpen(state, part, '0.0.0')];
+
+  assert.deepEqual(open(newTreeState('words')), [false, false, false]);
+  assert.deepEqual(open(newTreeState('chars')), [true, false, false]);
+  assert.deepEqual(open(newTreeState('parts')), [true, true, true]);
+  assert.deepEqual(open(newTreeState('nonsense')), [true, true, true], 'an unknown depth shows everything');
+  assert.equal(isOpen(newTreeState('parts'), leaf, '0'), false, 'nothing to open');
+
+  const state = newTreeState('words');
+  toggle(state, word, '0');
+  assert.deepEqual(open(state), [true, false, false], 'opening a word shows its characters, one layer only');
+  toggle(state, char, '0.0');
+  assert.deepEqual(open(state), [true, true, false]);
+  toggle(state, word, '0');
+  assert.equal(isOpen(state, word, '0'), false, 'closed again');
+  setDepth(state, 'parts');
+  assert.deepEqual(open(state), [true, true, true], 'choosing a depth for the whole tree forgets the clicks');
+});

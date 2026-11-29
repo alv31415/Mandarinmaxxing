@@ -11,6 +11,7 @@ import { checkTyped } from '../shared/pinyin.js';
 import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';
 import { isSubmitEnter } from '../shared/keys.js';
+import { newTreeState } from '../shared/tree-depth.js';
 
 const GRADE_NAMES = { 1: 'Again', 2: 'Hard', 3: 'Good', 4: 'Easy' };
 
@@ -26,6 +27,7 @@ export async function reviewView(ctx) {
   let started = 0;       // when this card was shown, to record how long the answer took
   let busy = false;      // true while an answer is being saved, so a second press cannot grade the same card again
   const beginTree = latestOnly(); // a breakdown that arrives after the card has changed is dropped
+  let treeState = null;  // how far this card's breakdown is opened; kept while the card stays on screen
 
   // ---------- actions ----------
   async function load() {
@@ -42,6 +44,7 @@ export async function reviewView(ctx) {
     flipped = false;
     verdict = null;
     tree = null;
+    treeState = newTreeState(session.settings.breakdownDepth);
     started = Date.now();
     render();
   }
@@ -240,7 +243,7 @@ export async function reviewView(ctx) {
         flipped ? h('div', { class: 'row' },
           h('button', { class: 'btn quiet', onclick: toggleTree }, tree ? 'Hide breakdown' : 'Break down', kbd('b')),
           h('button', { class: 'btn quiet', onclick: () => openCardPanel(card.note_id, { focus: true }) }, 'Edit')) : null),
-      tree ? treeView(tree) : null);
+      tree ? treeView(tree, treeState) : null);
     input?.focus();
 
     ctx.onKey((e) => {

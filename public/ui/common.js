@@ -5,7 +5,7 @@ import { isSubmitEnter } from '../shared/keys.js';
 
 /** Facts refreshed from GET /api/state on every navigation (see route() in app.js). */
 export const session = {
-  settings: { toneColors: true },
+  settings: { toneColors: true, breakdownDepth: 'parts' },
   ai: false,          // is a Claude key set up?
   deckSize: 0,        // number of notes; 0 means a first-time user
   starterCount: 0,    // how many example cards the welcome screen offers

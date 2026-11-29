@@ -2,6 +2,7 @@
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
 import { session, toast } from '../ui/common.js';
+import { DEPTHS } from '../shared/tree-depth.js';
 
 const DIRECTIONS = [['both', 'Both directions'], ['zh2en', 'Chinese → English only'], ['en2zh', 'English → Chinese only']];
 const RETENTION = [[0.85, '85% — fewer reviews'], [0.9, '90% — balanced'], [0.95, '95% — more reviews']];
@@ -31,6 +32,9 @@ export async function settingsView(ctx) {
     h('select', { onchange: (e) => save({ directions: e.target.value }) }, options(DIRECTIONS, s.directions)),
     h('label', {}, 'Target recall when a card comes due'),
     h('select', { onchange: (e) => save({ retention: Number(e.target.value) }) }, options(RETENTION, s.retention)),
+    h('label', {}, 'A breakdown first opens showing (you can open more, or less, on the breakdown itself)'),
+    h('select', { onchange: (e) => save({ breakdownDepth: e.target.value }) },
+      options(DEPTHS.map(([depth, , longLabel]) => [depth, longLabel]), s.breakdownDepth)),
     h('div', { style: 'height:16px' }),
     checkbox('toneColors', 'Colour characters and pinyin by tone'),
     checkbox('showPinyinOnFront', 'Show pinyin on the question side of Chinese → English cards'),

@@ -5,7 +5,7 @@ import { api } from './api.js';
 import { session, zh, toast } from './common.js';
 import { cardEditor, memoryTable } from './card-editor.js';
 import { cardForm } from './card-form.js';
-import { HAN } from '../shared/pinyin.js';
+import { HAN, cardKey } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
 
 /** Draws a tree returned by breakdown() in lib/hanzi.js. */
@@ -76,9 +76,17 @@ export async function openPanel(node) {
   // Adding or opening a card happens here in the panel, so the page behind it (a review in
   // progress, say) is left alone. Afterwards the panel shows this same item again.
   const back = () => openPanel(node);
-  const addHere = (hanzi) => showAddForm(hanzi, back);
+  // A word's buttons are chosen from node.noteId, which was read when the tree was drawn. If the
+  // card added (or deleted) is this very item, bring that up to date, or the panel would go on
+  // offering "Add as card" for a card you now have.
+  const added = (note) => {
+    if (cardKey(note.hanzi) === cardKey(text)) node.noteId = note.id;
+    back();
+  };
+  const addHere = (hanzi) => showAddForm(hanzi, { onSaved: added, onCancel: back });
+  const forget = (noteId) => { if (node.noteId === noteId) node.noteId = null; };
   const addButton = (hanzi) => h('button', { class: 'btn', onclick: () => addHere(hanzi) }, 'Add as card');
-  const openCard = (noteId) => h('button', { class: 'btn', onclick: () => openCardPanel(noteId, { back }) }, 'Open card');
+  const openCard = (noteId) => h('button', { class: 'btn', onclick: () => openCardPanel(noteId, { back, onDeleted: forget }) }, 'Open card');
 
   if ([...text].length > 1) { // a word or phrase: everything needed is already in the node
     add(panel,
@@ -102,7 +110,7 @@ export async function openPanel(node) {
     d.notes.length ? [
       h('h2', {}, `In ${d.notes.length} of your cards`),
       h('div', { class: 'pills' }, d.notes.map((n) =>
-        h('button', { class: 'pill', title: n.english, onclick: () => openCardPanel(n.id, { back }) }, n.hanzi))),
+        h('button', { class: 'pill', title: n.english, onclick: () => openCardPanel(n.id, { back, onDeleted: forget }) }, n.hanzi))),
     ] : null,
     d.inChars.length ? [
       h('h2', {}, `Inside ${d.inChars.length} characters you know`),
@@ -120,10 +128,10 @@ export async function openPanel(node) {
     ] : null);
 }
 
-/** Replaces the panel's content with the form for adding `hanzi`. `back` redraws what was there before. */
-async function showAddForm(hanzi, back) {
+/** Replaces the panel's content with the form for adding `hanzi`. onSaved gets the new card; onCancel redraws what was there before. */
+async function showAddForm(hanzi, { onSaved, onCancel }) {
   const stillLatest = beginPanel();
-  const form = await cardForm({ text: hanzi, onSaved: back, onCancel: back });
+  const form = await cardForm({ text: hanzi, onSaved, onCancel });
   if (!stillLatest()) return;
   panel.replaceChildren(
     h('div', { class: 'row spread' },
@@ -137,8 +145,9 @@ async function showAddForm(hanzi, back) {
  * Shows one of your cards in the panel: how well you remember it, and the form to edit it.
  *   back   what Save and Cancel return to; by default the panel closes
  *   focus  true to put the cursor in the form straight away (the Edit button on the Review page)
+ *   onDeleted  called with the card's id if it is deleted here
  */
-export async function openCardPanel(noteId, { back = closePanel, focus = false } = {}) {
+export async function openCardPanel(noteId, { back = closePanel, focus = false, onDeleted = () => {} } = {}) {
   const stillLatest = beginPanel();
   let data;
   try {
@@ -150,7 +159,7 @@ export async function openCardPanel(noteId, { back = closePanel, focus = false }
   }
   const { note } = data;
   // After a delete there is nothing to go back to: the item behind may be the deleted card itself.
-  const editor = await cardEditor({ note, onSaved: back, onCancel: back, onDeleted: closePanel });
+  const editor = await cardEditor({ note, onSaved: back, onCancel: back, onDeleted: () => { onDeleted(note.id); closePanel(); } });
   if (!stillLatest()) return;
   panel.hidden = false;
   panel.replaceChildren(

@@ -1,5 +1,6 @@
 // The whole backend: a small HTTP server that serves the pages in public/ and a JSON API under /api.
 // Run with `npm start`, then open http://localhost:4747
+// Reading order: the route table (what the API offers), then handle() (how a request finds its route).
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -12,125 +13,210 @@ import { offlineSuggestions, storedSuggestions, claudeSuggestions, dismissSugges
 import { draftCard, explainWhy, aiConfigured } from './lib/claude.js';
 import { addStarterDeck, STARTER } from './lib/starter.js';
 import { listTags, renameTag, deleteTag } from './lib/tags.js';
+import { httpError } from './lib/errors.js';
+import { fileURLToPath } from 'node:url';
 
-const PORT = Number(process.env.PORT) || 4747;
 const PUBLIC = path.join(ROOT, 'public');
 const db = openDb();
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
-const id = (s) => { const n = Number(s); if (!Number.isInteger(n)) throw fail(400, 'bad id'); return n; };
+/** A number from the URL or the request body that must be a whole number, such as a card id. */
+const id = (s) => {
+  const n = Number(s);
+  if (!Number.isInteger(n)) throw httpError(400, 'bad id');
+  return n;
+};
 
 // Each route: [METHOD, /path/with/:params, handler({ params, query, body }) -> JSON-able value]
 const routes = [
-  ['GET', '/api/state', () => ({ counts: counts(), nextDue: nextDue(), settings: getSettings(), ai: aiConfigured(), notes: db.prepare('SELECT COUNT(*) n FROM notes').get().n, starterCount: STARTER.length, sandbox: !!process.env.MANDARIN_SANDBOX })],
+  ['GET', '/api/state', () => ({
+    counts: counts(),
+    nextDue: nextDue(),
+    settings: getSettings(),
+    ai: aiConfigured(),
+    notes: db.prepare('SELECT COUNT(*) n FROM notes').get().n,
+    starterCount: STARTER.length,
+    sandbox: Boolean(process.env.MANDARIN_SANDBOX),
+  })],
   ['PUT', '/api/settings', ({ body }) => setSettings(body)],
 
   // ?tag=<id> narrows the review to one tag; an unknown tag falls back to all cards
   ['GET', '/api/review/next', ({ query }) => {
-    const tags = listTags(), tag = tags.find((t) => t.id === Number(query.get('tag')))?.id ?? null;
-    return { card: nextCard(Date.now(), db, tag), counts: counts(Date.now(), db, tag), nextDue: nextDue(db, tag), tag, tags };
+    const tags = listTags();
+    const tag = tags.find((t) => t.id === Number(query.get('tag')))?.id ?? null;
+    const now = Date.now();
+    return { card: nextCard(now, db, tag), counts: counts(now, db, tag), nextDue: nextDue(db, tag), tag, tags };
   }],
-  ['POST', '/api/review/answer', ({ body }) => { answer(id(body.cardId), body.rating, { mode: body.mode === 'type' ? 'type' : 'flip', durationMs: Number(body.durationMs) || null, expectReps: Number.isInteger(body.reps) ? body.reps : null }); return { ok: true }; }],
+  ['POST', '/api/review/answer', ({ body }) => {
+    answer(id(body.cardId), body.rating, {
+      mode: body.mode === 'type' ? 'type' : 'flip',
+      durationMs: Number(body.durationMs) || null,
+      expectReps: Number.isInteger(body.reps) ? body.reps : null,
+    });
+    return { ok: true };
+  }],
   ['POST', '/api/review/undo', () => ({ cardId: undo() })],
 
   ['GET', '/api/notes', ({ query }) => listNotes(query.get('q') || '', query.get('tag') ? id(query.get('tag')) : null)],
-  ['GET', '/api/tags', () => listTags()],
-  ['PUT', '/api/tags/:id', ({ params, body }) => renameTag(id(params.id), body.name)],
-  ['DELETE', '/api/tags/:id', ({ params }) => { deleteTag(id(params.id)); return { ok: true }; }],
   ['POST', '/api/notes', ({ body }) => getNote(createNote(body))],
-  ['POST', '/api/starter', () => addStarterDeck()],
   ['GET', '/api/notes/:id', ({ params }) => {
     const note = getNote(id(params.id));
-    if (!note) throw fail(404, 'No such card.');
+    if (!note) throw httpError(404, 'No such card.');
     return { note, tree: breakdown(note.hanzi) };
   }],
   ['PUT', '/api/notes/:id', ({ params, body }) => updateNote(id(params.id), body)],
-  ['DELETE', '/api/notes/:id', ({ params }) => { deleteNote(id(params.id)); return { ok: true }; }],
+  ['DELETE', '/api/notes/:id', ({ params }) => {
+    deleteNote(id(params.id));
+    return { ok: true };
+  }],
+  ['POST', '/api/starter', () => addStarterDeck()],
+
+  ['GET', '/api/tags', () => listTags()],
+  ['PUT', '/api/tags/:id', ({ params, body }) => renameTag(id(params.id), body.name)],
+  ['DELETE', '/api/tags/:id', ({ params }) => {
+    deleteTag(id(params.id));
+    return { ok: true };
+  }],
 
   ['GET', '/api/breakdown', ({ query }) => {
     const text = (query.get('text') || '').trim();
-    if (!hanChars(text).length) throw fail(400, 'Type some Chinese characters.');
-    return { text, tree: breakdown(text), pinyin: autoPinyin(text), ...autoEnglish(text), noteId: deckIndex().exact.get(hanChars(text).join('')) ?? null };
+    const han = hanChars(text).join('');
+    if (!han) throw httpError(400, 'Type some Chinese characters.');
+    return {
+      text,
+      tree: breakdown(text),
+      pinyin: autoPinyin(text),
+      ...autoEnglish(text),
+      noteId: deckIndex().exact.get(han) ?? null, // set when this is already one of your cards
+    };
   }],
   ['GET', '/api/char/:ch', ({ params }) => charDetail(params.ch)],
-  // "Why is it built like this?" — dictionary sentence straight away, Claude's fuller one when available.
+  // "Why is it built like this?" — Claude's sentence when available, otherwise the dictionary's.
   ['GET', '/api/why', async ({ query }) => {
     const text = hanChars(query.get('text') || '').join('');
-    if (!text) throw fail(400, 'Nothing to explain.');
-    const offline = offlineWhy(text);
+    if (!text) throw httpError(400, 'Nothing to explain.');
     const res = await explainWhy(whyFacts(text));
-    return res.ok && res.data.why.trim() ? { why: res.data.why.trim(), source: 'claude' } : { why: offline, source: 'dictionary', aiError: res.reason };
+    const fromClaude = res.ok ? res.data.why.trim() : '';
+    if (fromClaude) return { why: fromClaude, source: 'claude' };
+    return { why: offlineWhy(text), source: 'dictionary', aiError: res.reason };
   }],
   ['POST', '/api/draft', async ({ body }) => {
     const hanzi = String(body.hanzi || '').trim();
-    if (!hanChars(hanzi).length) throw fail(400, 'Type some Chinese characters.');
+    if (!hanChars(hanzi).length) throw httpError(400, 'Type some Chinese characters.');
     const offline = { pinyin: autoPinyin(hanzi), ...autoEnglish(hanzi), literal: '', note: '', source: 'dictionary' };
     if (body.ai === false) return offline;
     const res = await draftCard(hanzi);
     if (!res.ok) return { ...offline, aiError: res.reason };
+    // keep Claude's pinyin only if it has one syllable per character; otherwise the dictionary's
     const py = res.data.pinyin.trim().toLowerCase();
-    return { ...res.data, pinyin: py.split(/\s+/).length === hanChars(hanzi).length ? py : offline.pinyin, source: 'claude' };
+    const usable = py.split(/\s+/).length === hanChars(hanzi).length;
+    return { ...res.data, pinyin: usable ? py : offline.pinyin, source: 'claude' };
   }],
 
   ['GET', '/api/stats', () => stats()],
 
   ['GET', '/api/suggestions', () => ({ claude: storedSuggestions(), offline: offlineSuggestions(), ai: aiConfigured() })],
-  ['POST', '/api/suggestions/generate', async ({ body }) => claudeSuggestions({ focusNoteId: body.noteId ? id(body.noteId) : null, tagId: body.tagId ? id(body.tagId) : null })],
-  ['POST', '/api/suggestions/dismiss', ({ body }) => { dismissSuggestion(String(body.hanzi)); return { ok: true }; }],
+  ['POST', '/api/suggestions/generate', async ({ body }) => claudeSuggestions({
+    focusNoteId: body.noteId ? id(body.noteId) : null,
+    tagId: body.tagId ? id(body.tagId) : null,
+  })],
+  ['POST', '/api/suggestions/dismiss', ({ body }) => {
+    dismissSuggestion(String(body.hanzi));
+    return { ok: true };
+  }],
 ];
 
+// '/api/notes/:id' becomes a pattern that captures the id: /^\/api\/notes\/(?<id>[^/]+)$/
 const compiled = routes.map(([method, pattern, handler]) => ({
   method, handler,
   regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'),
 }));
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+};
 
+// The three helpers below turn malformed input into a 400 ("your request is wrong") so that it is
+// not logged as a 500 ("the app has a bug"). That keeps the terminal log meaningful when debugging.
+
+/** The JSON body of a request. Always an object, so handlers can read body.x without checking. */
 async function readBody(req) {
   const chunks = [];
   let size = 0;
-  for await (const c of req) { size += c.length; if (size > 1e6) throw fail(413, 'too large'); chunks.push(c); }
+  for await (const c of req) {
+    size += c.length;
+    if (size > 1e6) throw httpError(413, 'too large');
+    chunks.push(c);
+  }
   if (!chunks.length) return {};
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw fail(400, 'invalid JSON'); }
+  let data;
+  try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw httpError(400, 'invalid JSON'); }
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) throw httpError(400, 'the request body must be a JSON object');
+  return data;
 }
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+/** decodeURIComponent throws on a stray % (as in "/api/char/%"); report that as a bad request. */
+function decodePath(pathname) {
+  try { return decodeURIComponent(pathname); } catch { throw httpError(400, 'malformed URL'); }
+}
+
+/** Only pages this server serves may call the API (blocks other websites open in your browser). */
+function checkOrigin(req) {
+  const origin = req.headers.origin;
+  if (!origin) return; // not sent by same-page GETs or by tools like curl
+  let host = null;
+  try { host = new URL(origin).host; } catch { /* "null" or junk: not one of our pages */ }
+  if (host !== req.headers.host) throw httpError(403, 'forbidden');
+}
+
+async function handle(req, res) {
   const send = (status, body, type = 'application/json; charset=utf-8') => {
     res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' });
     res.end(type.startsWith('application/json') ? JSON.stringify(body) : body);
   };
   try {
-    if (url.pathname.startsWith('/api/')) {
-      // Only the pages this server serves may call the API (blocks other websites open in your browser).
-      const origin = req.headers.origin;
-      if (origin && new URL(origin).host !== req.headers.host) throw fail(403, 'forbidden');
-      const pathname = decodeURIComponent(url.pathname);
+    let url;
+    try { url = new URL(req.url, 'http://localhost'); } catch { throw httpError(400, 'malformed URL'); }
+    const pathname = decodePath(url.pathname);
+
+    if (pathname.startsWith('/api/')) {
+      checkOrigin(req);
       for (const r of compiled) {
         const m = r.method === req.method && r.regex.exec(pathname);
         if (!m) continue;
         const body = req.method === 'GET' ? {} : await readBody(req);
         return send(200, await r.handler({ params: m.groups || {}, query: url.searchParams, body }));
       }
-      throw fail(404, 'not found');
+      throw httpError(404, 'not found');
     }
-    // static files; anything else gets the app shell
-    let file = path.normalize(path.join(PUBLIC, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname)));
-    if (!file.startsWith(PUBLIC + path.sep)) throw fail(403, 'forbidden');
+
+    // Everything else is a file from public/. The startsWith check stops "../" from escaping that folder.
+    const file = path.normalize(path.join(PUBLIC, pathname === '/' ? 'index.html' : pathname));
+    if (!file.startsWith(PUBLIC + path.sep)) throw httpError(403, 'forbidden');
     const data = await readFile(file).catch(() => null);
-    if (data) return send(200, data, MIME[path.extname(file)] || 'application/octet-stream');
-    throw fail(404, 'not found');
+    if (!data) throw httpError(404, 'not found');
+    return send(200, data, MIME[path.extname(file)] || 'application/octet-stream');
   } catch (e) {
+    // An error with a status is an expected refusal; one without is a bug, so print it for debugging.
     if (!e.status) console.error(e);
     send(e.status || 500, { error: e.status ? e.message : 'Something went wrong on the server.', noteId: e.noteId });
   }
-});
+}
 
-// 127.0.0.1 = reachable from this Mac only.
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Mandarinmaxxing → http://localhost:${PORT}`);
-  // Without the dictionary the app still runs, but cannot fill in pinyin, breakdowns or suggestions.
-  if (!db.prepare('SELECT 1 FROM ref.dict LIMIT 1').get()) {
-    console.warn('\n⚠  The dictionary is empty. Stop the app (Ctrl+C), run `npm run setup`, then `npm start` again.\n');
-  }
-});
+/** Starts the server. Port 0 asks the system for any free port (used by the tests). */
+export function start(port = Number(process.env.PORT) || 4747) {
+  const server = http.createServer(handle);
+  // 127.0.0.1 = reachable from this computer only.
+  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => {
+    console.log(`Mandarinmaxxing → http://localhost:${server.address().port}`);
+    // Without the dictionary the app still runs, but cannot fill in pinyin, breakdowns or suggestions.
+    if (!db.prepare('SELECT 1 FROM ref.dict LIMIT 1').get()) {
+      console.warn('\n⚠  The dictionary is empty. Stop the app (Ctrl+C), run `npm run setup`, then `npm start` again.\n');
+    }
+    resolve(server);
+  }));
+}
+
+// Start straight away when run as `node server.js`, but not when another file imports this one
+// (the tests and scripts/sandbox.js call start() themselves).
+if (process.argv[1] === fileURLToPath(import.meta.url)) start();

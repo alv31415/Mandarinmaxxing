@@ -95,7 +95,9 @@ sqlite> .quit
 
 **Tags elsewhere.** Stats has a "By tag" table (`stats()` in `lib/stats.js` joins `note_tags` to `cards` and `reviews`). On Discover, Claude can be asked for ideas to grow one tag: the tag's name and cards are sent along with the deck, each idea is stored with that tag name in `suggestions.tag`, and adding the idea gives the new card the tag. The offline suggestions do not use tags, because the dictionary knows which characters a word shares with yours but not what topic it belongs to.
 
-**Upgrading an existing database.** `suggestions.tag` was added after your `user.db` already existed. `CREATE TABLE IF NOT EXISTS` skips a table that is already there, so `openDb()` in `lib/db.js` checks for the column and adds it with `ALTER TABLE` when missing. Any future new column on an existing table needs the same treatment.
+**Upgrading an existing database.** `USER_SCHEMA` in `lib/db.js` describes the newest shape of every table, and `CREATE TABLE IF NOT EXISTS` builds it for a brand-new file. It does nothing to a table that already exists, so a change to an existing table is also written as a numbered step in the `MIGRATIONS` list. Every SQLite file has one spare integer called `user_version`; the app stores in it how many steps that file has had, and `migrate()` runs only the missing ones when the app starts. To change the schema: edit `USER_SCHEMA`, then append one function to `MIGRATIONS`. Never edit or reorder old steps, because existing files have already run them.
+
+**What counts as the same card.** Two cards are the same when their Chinese characters match, ignoring punctuation and spaces, so 你好 and 你好！ cannot both exist. `sameCardId()` in `lib/notes.js` enforces this when creating and when editing, and the Add page's "you already have this card" uses the same comparison.
 
 **Why a review log.** `reviews` is never needed to schedule the next review; `cards` already has the current state. It exists so statistics can be computed, so undo is possible (`prev` stores the card as it was before the answer), and so the scheduler's parameters could one day be tuned to your own memory.
 

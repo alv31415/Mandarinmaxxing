@@ -3,6 +3,7 @@
 // decides which view is shown.
 
 import { reviewKeyAction } from './review-keys.js';
+import { HAN, toneOf, checkTyped } from './shared/pinyin.js';
 
 // ---------------------------------------------------------------- helpers
 const $ = (sel) => document.querySelector(sel);
@@ -55,29 +56,6 @@ document.addEventListener('mousemove', (e) => {
   tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + 'px';
   tip.style.top = e.clientY - 34 + 'px';
 });
-
-const HAN = /\p{Script=Han}/u;
-const TONE_MARKS = { 1: 'āēīōūǖ', 2: 'áéíóúǘ', 3: 'ǎěǐǒǔǚ', 4: 'àèìòùǜ' };
-const BASE = { a: 'āáǎà', e: 'ēéěè', i: 'īíǐì', o: 'ōóǒò', u: 'ūúǔù', 'ü': 'ǖǘǚǜ' };
-function toneOf(syl) {
-  for (const ch of syl.toLowerCase()) for (const t of [1, 2, 3, 4]) if (TONE_MARKS[t].includes(ch)) return t;
-  return 5;
-}
-/** "nǐ hǎo" or "ni3 hao3" -> "ni3hao3"; with tones:false -> "nihao". Used to check typed answers. */
-function normalizePinyin(s, tones = true) {
-  let out = '';
-  for (let syl of s.toLowerCase().replace(/u:|v/g, 'ü').split(/[^a-zü1-5āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+/)) {
-    if (!syl) continue;
-    if (/[1-5]$/.test(syl)) { out += tones ? syl : syl.slice(0, -1); continue; }
-    let tone = 5, base = '';
-    for (const ch of syl) {
-      const hit = Object.entries(BASE).find(([, row]) => row.includes(ch));
-      if (hit) { base += hit[0]; tone = hit[1].indexOf(ch) + 1; } else base += ch;
-    }
-    out += tones ? base + tone : base;
-  }
-  return out;
-}
 
 let settings = { toneColors: true };
 
@@ -300,14 +278,7 @@ async function reviewView() {
     if (r.cardId) { toast('Undid the last answer'); load(); } else toast('Nothing to undo');
   }
   function check(value) {
-    const typed = value.trim();
-    if (!typed) { flipped = true; verdict = null; return render(); }
-    const han = [...typed].filter((c) => HAN.test(c)).join('');
-    const target = [...card.hanzi].filter((c) => HAN.test(c)).join('');
-    if (han) verdict = han === target ? 'ok' : 'no';
-    else if (normalizePinyin(typed) === normalizePinyin(card.pinyin)) verdict = 'ok';
-    else if (normalizePinyin(typed, false) === normalizePinyin(card.pinyin, false)) verdict = 'near';
-    else verdict = 'no';
+    verdict = checkTyped(value, card); // 'ok' | 'near' | 'no', or null if nothing was typed
     flipped = true; render();
   }
   async function toggleTree() {

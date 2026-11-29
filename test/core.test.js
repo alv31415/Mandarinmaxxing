@@ -287,3 +287,74 @@ test('regression: settings reject values that would break scheduling', async () 
   assert.equal(getSettings().retention, 0.9);
   setSettings({ newPerDay: before.newPerDay, retention: before.retention });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Cleanup-stage tests: behaviours that were made consistent and should stay that way.
+
+test('one pinyin module: the page and the server check answers with the same code', async () => {
+  const shared = await import('../public/shared/pinyin.js');
+  const server = await import('../lib/hanzi.js');
+  assert.equal(server.normalizePinyin, shared.normalizePinyin);        // literally the same function
+  assert.equal(server.toneOf, shared.toneOf);
+  const card = { hanzi: '你好！', pinyin: 'nǐ hǎo' };
+  assert.equal(shared.checkTyped('ni3 hao3', card), 'ok');
+  assert.equal(shared.checkTyped('Nǐ Hǎo', card), 'ok');
+  assert.equal(shared.checkTyped('ni3hao3', card), 'ok');              // numbers need no spaces
+  assert.equal(shared.checkTyped('你好', card), 'ok');                  // punctuation on the card is ignored
+  assert.equal(shared.checkTyped('ni hao', card), 'near');             // right syllables, tones missing
+  assert.equal(shared.checkTyped('ni2 hao3', card), 'near');
+  assert.equal(shared.checkTyped('你们', card), 'no');
+  assert.equal(shared.checkTyped('ni men', card), 'no');
+  assert.equal(shared.checkTyped('   ', card), null);
+});
+
+test('one rule for "the same card": punctuation and spaces do not make a new card', async () => {
+  const { updateNote } = await import('../lib/notes.js');
+  await withNotes([['同一张', 'the same card'], ['另一张', 'another card']], ({ ids }) => {
+    for (const twin of ['同一张！', '同 一 张', '“同一张”']) {
+      assert.throws(() => createNote({ hanzi: twin }), (e) => e.status === 409 && e.noteId === ids[0], twin);
+    }
+    assert.throws(() => updateNote(ids[1], { hanzi: '同一张。' }), (e) => e.status === 409);
+    assert.equal(updateNote(ids[0], { hanzi: '同一张！' }).hanzi, '同一张！'); // adding punctuation to itself is allowed
+  });
+});
+
+test('migrations: an old database is upgraded once, and its version is remembered', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { migrate, MIGRATIONS } = await import('../lib/db.js');
+  const old = new DatabaseSync(':memory:');
+  old.exec("CREATE TABLE suggestions (id INTEGER PRIMARY KEY, hanzi TEXT NOT NULL UNIQUE, source TEXT NOT NULL, created_at INTEGER NOT NULL)");
+  old.exec("INSERT INTO suggestions(hanzi, source, created_at) VALUES('旧', 'claude', 0)");
+  assert.equal(old.prepare('PRAGMA user_version').get().user_version, 0);
+  assert.equal(migrate(old), MIGRATIONS.length);
+  assert.equal(old.prepare('SELECT tag FROM suggestions').get().tag, '');   // new column, old row kept
+  assert.equal(old.prepare('PRAGMA user_version').get().user_version, MIGRATIONS.length);
+  assert.equal(migrate(old), MIGRATIONS.length);                            // running again changes nothing
+});
+
+test('server: malformed requests are answered as client errors, not crashes', async () => {
+  const { start } = await import('../server.js');
+  const server = await start(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const json = { 'content-type': 'application/json' };
+  const errors = [], realError = console.error;
+  console.error = (...a) => errors.push(a);                                // a 500 would be logged here
+  try {
+    const status = async (path, init) => (await fetch(base + path, init)).status;
+    assert.equal(await status('/api/state'), 200);
+    assert.equal(await status('/api/char/%'), 400);                        // stray % in the URL
+    assert.equal(await status('/%E0%A4%A'), 400);
+    assert.equal(await status('/api/settings', { method: 'PUT', headers: json, body: 'null' }), 400);
+    assert.equal(await status('/api/settings', { method: 'PUT', headers: json, body: '[1]' }), 400);
+    assert.equal(await status('/api/settings', { method: 'PUT', headers: json, body: '{oops' }), 400);
+    assert.equal(await status('/api/settings', { method: 'PUT', headers: json, body: '{"retention":0}' }), 400);
+    assert.equal(await status('/api/state', { headers: { origin: 'null' } }), 403);
+    assert.equal(await status('/api/state', { headers: { origin: 'https://evil.example' } }), 403);
+    assert.equal(await status('/api/notes/abc'), 400);
+    assert.equal(await status('/api/nope'), 404);
+    assert.equal(await status('/no-such-file.js'), 404);
+    assert.equal(await status('/..%2f..%2fpackage.json'), 403);            // cannot escape public/
+    assert.equal(await status('/shared/pinyin.js'), 200);
+    assert.deepEqual(errors, []);
+  } finally { console.error = realError; server.close(); }
+});

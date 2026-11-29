@@ -35,4 +35,5 @@ process.env.MANDARIN_REF_DB = path.join(REAL, 'reference.db');   // share the di
 process.env.MANDARIN_SANDBOX = '1';                              // makes the page show a "sandbox" label
 process.env.PORT ||= '4748';
 console.log('SANDBOX: changes here do not affect your real deck.');
-await import('../server.js');
+const { start } = await import('../server.js'); // imported only now, so it sees the variables set above
+await start();

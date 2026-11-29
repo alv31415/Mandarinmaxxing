@@ -106,6 +106,23 @@ export function saveOnEnter(inputs, save) {
   }
 }
 
+/**
+ * Runs `work` (something that waits, such as a request to Claude) while `button` is switched off
+ * and shows `label`, e.g. "Asking Claude…". The button is put back however `work` ends, also when
+ * it fails, so it can never be left stuck. Resolves with whatever `work` returns.
+ */
+export async function withBusy(button, label, work) {
+  const before = button.textContent;
+  button.disabled = true;
+  button.textContent = label;
+  try {
+    return await work();
+  } finally {
+    button.disabled = false;
+    button.textContent = before;
+  }
+}
+
 /** Escape pressed anywhere inside `el` runs `cancel`, and goes no further (it would otherwise close the whole side panel). */
 export function escapeTo(el, cancel) {
   el.addEventListener('keydown', (e) => {

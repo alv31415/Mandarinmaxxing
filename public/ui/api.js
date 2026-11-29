@@ -22,3 +22,17 @@ export async function api(method, path, body) {
   }
   return data;
 }
+
+/**
+ * The same as api('GET', path), except that "404 not found" resolves with null instead of throwing.
+ * For asking about something that may have been deleted meanwhile, where "gone" is an ordinary
+ * answer. Every other failure (the server stopped, a bug) is still thrown.
+ */
+export async function apiOrNull(path) {
+  try {
+    return await api('GET', path);
+  } catch (e) {
+    if (e.status === 404) return null;
+    throw e;
+  }
+}

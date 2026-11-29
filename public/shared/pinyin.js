@@ -10,6 +10,16 @@ export const hanChars = (s) => [...s].filter((c) => HAN.test(c));
 /** What makes a card "the same card": its Chinese characters only, so 你好 and 你好！ share a key. */
 export const cardKey = (s) => hanChars(String(s ?? '')).join('');
 
+/**
+ * Does this pinyin have exactly one syllable per Chinese character of `hanzi`?  ('nǐ hǎo', '你好') -> true
+ * Used to decide whether pinyin from Claude can be trusted. Empty pinyin never fits: ''.split(' ')
+ * gives one empty piece, which a plain count would mistake for one syllable.
+ */
+export function pinyinFits(pinyin, hanzi) {
+  const syllables = String(pinyin ?? '').trim().split(/\s+/).filter(Boolean);
+  return syllables.length > 0 && syllables.length === hanChars(String(hanzi ?? '')).length;
+}
+
 // For each vowel: its four tone-marked forms, then the plain one.
 export const MARKS = { a: 'āáǎàa', e: 'ēéěèe', i: 'īíǐìi', o: 'ōóǒòo', u: 'ūúǔùu', 'ü': 'ǖǘǚǜü' };
 const MARK_TO_BASE = {}; // 'ǎ' -> ['a', 3]

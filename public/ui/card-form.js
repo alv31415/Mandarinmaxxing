@@ -3,7 +3,7 @@
 // here appears in both.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { session, toast, formValues, saveOnEnter, escapeTo, deckChanged } from './common.js';
+import { session, toast, formValues, saveOnEnter, escapeTo, deckChanged, withBusy } from './common.js';
 import { tagEditor } from './tags.js';
 import { HAN } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
@@ -61,9 +61,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
   async function draft() {
     const hanzi = fields.hanzi.value.trim();
     if (!hanzi) return;
-    draftButton.disabled = true;
-    draftButton.textContent = 'Asking Claude…';
-    try {
+    await withBusy(draftButton, 'Asking Claude…', async () => {
       const r = await api('POST', '/draft', { hanzi });
       fields.pinyin.value = r.pinyin;
       fields.english.value = r.english + (r.literal ? ` (lit. ${r.literal})` : '');
@@ -72,12 +70,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
       status.textContent = r.source === 'claude'
         ? 'Drafted by Claude — edit freely.'
         : `Claude unavailable (${r.aiError}); used the dictionary.`;
-    } catch (e) {
-      toast(e.message);
-    } finally {
-      draftButton.disabled = false;
-      draftButton.textContent = 'Draft with Claude';
-    }
+    }).catch((e) => toast(e.message));
   }
 
   let saving = false; // so that pressing Enter twice cannot send the card twice

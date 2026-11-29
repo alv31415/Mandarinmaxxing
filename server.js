@@ -7,10 +7,11 @@ import path from 'node:path';
 import { openDb, getSettings, setSettings, ROOT } from './lib/db.js';
 import { createNote, updateNote, deleteNote, getNote, listNotes } from './lib/notes.js';
 import { nextCard, answer, undo, counts, nextDue } from './lib/scheduler.js';
-import { breakdown, charDetail, autoPinyin, autoEnglish, deckIndex, hanChars, whyFacts, offlineWhy } from './lib/hanzi.js';
+import { breakdown, charDetail } from './lib/hanzi.js';
+import { describe, draft, why } from './lib/lookup.js';
 import { stats } from './lib/stats.js';
 import { offlineSuggestions, storedSuggestions, claudeSuggestions, dismissSuggestion } from './lib/suggest.js';
-import { draftCard, explainWhy, aiConfigured } from './lib/claude.js';
+import { aiConfigured } from './lib/claude.js';
 import { addStarterDeck, STARTER } from './lib/starter.js';
 import { listTags, renameTag, deleteTag } from './lib/tags.js';
 import { httpError } from './lib/errors.js';
@@ -90,40 +91,10 @@ const routes = [
     return { ok: true };
   }],
 
-  ['GET', '/api/breakdown', ({ query }) => {
-    const text = (query.get('text') || '').trim();
-    const han = hanChars(text).join('');
-    if (!han) throw httpError(400, 'Type some Chinese characters.');
-    return {
-      text,
-      tree: breakdown(text),
-      pinyin: autoPinyin(text),
-      ...autoEnglish(text),
-      noteId: deckIndex().exact.get(han) ?? null, // set when this is already one of your cards
-    };
-  }],
+  ['GET', '/api/breakdown', ({ query }) => describe(query.get('text'))],
   ['GET', '/api/char/:ch', ({ params }) => charDetail(params.ch)],
-  // "Why is it built like this?" — Claude's sentence when available, otherwise the dictionary's.
-  ['GET', '/api/why', async ({ query }) => {
-    const text = hanChars(query.get('text') || '').join('');
-    if (!text) throw httpError(400, 'Nothing to explain.');
-    const res = await explainWhy(whyFacts(text));
-    const fromClaude = res.ok ? res.data.why.trim() : '';
-    if (fromClaude) return { why: fromClaude, source: 'claude' };
-    return { why: offlineWhy(text), source: 'dictionary', aiError: res.reason };
-  }],
-  ['POST', '/api/draft', async ({ body }) => {
-    const hanzi = String(body.hanzi || '').trim();
-    if (!hanChars(hanzi).length) throw httpError(400, 'Type some Chinese characters.');
-    const offline = { pinyin: autoPinyin(hanzi), ...autoEnglish(hanzi), literal: '', note: '', source: 'dictionary' };
-    if (body.ai === false) return offline;
-    const res = await draftCard(hanzi);
-    if (!res.ok) return { ...offline, aiError: res.reason };
-    // keep Claude's pinyin only if it has one syllable per character; otherwise the dictionary's
-    const py = res.data.pinyin.trim().toLowerCase();
-    const usable = py.split(/\s+/).length === hanChars(hanzi).length;
-    return { ...res.data, pinyin: usable ? py : offline.pinyin, source: 'claude' };
-  }],
+  ['GET', '/api/why', ({ query }) => why(query.get('text'))],
+  ['POST', '/api/draft', ({ body }) => draft(body.hanzi, { ai: body.ai !== false })],
 
   ['GET', '/api/stats', () => stats()],
 

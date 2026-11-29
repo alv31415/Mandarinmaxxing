@@ -2,7 +2,7 @@
 // 得 is de/dé/děi) and to translate notes flagged as guesses. Usage: node scripts/polish.js
 import { openDb, tx } from '../lib/db.js';
 import { polishPinyin } from '../lib/claude.js';
-import { hanChars } from '../lib/hanzi.js';
+import { pinyinFits } from '../lib/hanzi.js';
 
 const db = openDb();
 const notes = db.prepare('SELECT id, hanzi, pinyin, english, needs_check FROM notes ORDER BY id').all();
@@ -22,7 +22,7 @@ for (let i = 0; i < notes.length; i += 60) {
       const n = batch.find((x) => x.id === c.id);
       if (!n) continue;
       const py = c.pinyin.trim().toLowerCase();
-      if (py && py.split(/\s+/).length === hanChars(n.hanzi).length && py !== n.pinyin) {
+      if (pinyinFits(py, n.hanzi) && py !== n.pinyin) {
         db.prepare('UPDATE notes SET pinyin = ? WHERE id = ?').run(py, n.id); changed++;
         console.log(`  ${n.hanzi}: ${n.pinyin} → ${py}`);
       }

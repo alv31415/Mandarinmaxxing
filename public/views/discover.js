@@ -2,7 +2,7 @@
 // the offline one (built from characters you already know).
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { session, toast, zh, goAdd } from '../ui/common.js';
+import { session, toast, zh, goAdd, withBusy } from '../ui/common.js';
 
 export async function discoverView(ctx) {
   const box = h('div');
@@ -17,12 +17,9 @@ export async function discoverView(ctx) {
   const askButton = h('button', { class: 'btn primary', onclick: generate }, 'Ask Claude for ideas');
 
   async function generate() {
-    askButton.disabled = true;
-    askButton.textContent = 'Thinking…';
     const request = { tagId: Number(target?.value) || null };
-    const r = await api('POST', '/suggestions/generate', request).catch((e) => ({ ok: false, reason: e.message }));
-    askButton.disabled = false;
-    askButton.textContent = 'Ask Claude for ideas';
+    const r = await withBusy(askButton, 'Thinking…', () =>
+      api('POST', '/suggestions/generate', request).catch((e) => ({ ok: false, reason: e.message })));
     if (!r.ok) { toast(r.reason); return; }
     toast(`${r.added} new ideas`);
     await draw();

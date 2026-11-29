@@ -3,7 +3,7 @@
 // page from that state with render() whenever something changes. That is simpler to reason about
 // than patching individual elements: the page always matches the variables.
 import { h, fill } from '../ui/dom.js';
-import { api } from '../ui/api.js';
+import { api, apiOrNull } from '../ui/api.js';
 import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember } from '../ui/common.js';
 import { treeView } from '../ui/tree.js';
 import { openCardPanel } from '../ui/panel.js';
@@ -119,10 +119,7 @@ export async function reviewView(ctx) {
     let numbers = null, data = null;
     if (shown) {
       numbers = await api('GET', '/review/counts' + (scope ? '?tag=' + scope : ''));
-      data = await api('GET', '/notes/' + shown.note_id).catch((e) => {
-        if (e.status === 404) return null; // the card on screen is the one that was deleted
-        throw e;
-      });
+      data = await apiOrNull('/notes/' + shown.note_id); // null: the card on screen is the one that was deleted
     }
     const action = deckChangeAction({ shown, current: card, busy, noteFound: Boolean(data) });
     if (action === 'ignore') return;

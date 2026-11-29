@@ -2,7 +2,7 @@
 // you have met it, and words that use it. Adding a card and opening one of your cards also happen
 // here, so that the page behind (a review in progress, say) is left as it is.
 import { $, h, add } from './dom.js';
-import { api } from './api.js';
+import { api, apiOrNull } from './api.js';
 import { session, zh, toast } from './common.js';
 import { cardEditor, memoryTable } from './card-editor.js';
 import { cardForm } from './card-form.js';
@@ -35,14 +35,17 @@ export function closePanel() {
   panel.replaceChildren();
 }
 
+/** The top line of the panel: what is being shown, and the Close button. */
+const panelHeader = (label) => h('div', { class: 'row spread' },
+  h('span', { class: 'muted small' }, label),
+  h('button', { class: 'btn quiet', onclick: closePanel }, 'Close'));
+
 /** Opens the panel for a tree node, or for anything shaped like one: { text, type }. */
 export async function openPanel(node) {
   const stillLatest = beginPanel();
   const text = node.text;
   panel.hidden = false;
-  panel.replaceChildren(h('div', { class: 'row spread' },
-    h('span', { class: 'muted small' }, node.type === 'char' ? 'character' : node.type),
-    h('button', { class: 'btn quiet', onclick: closePanel }, 'Close')));
+  panel.replaceChildren(panelHeader(node.type === 'char' ? 'character' : node.type));
 
   // Adding or opening a card happens here in the panel, so the page behind it (a review in
   // progress, say) is left alone. Afterwards the panel shows this same item again.
@@ -105,9 +108,7 @@ async function showAddForm(hanzi, { onSaved, onCancel }) {
   const form = await cardForm({ text: hanzi, onSaved, onCancel });
   if (!stillLatest()) return;
   panel.replaceChildren(
-    h('div', { class: 'row spread' },
-      h('span', { class: 'muted small' }, 'new card'),
-      h('button', { class: 'btn quiet', onclick: closePanel }, 'Close')),
+    panelHeader('new card'),
     form.el);
   form.focus();
 }
@@ -120,11 +121,8 @@ async function showAddForm(hanzi, { onSaved, onCancel }) {
  */
 export async function openCardPanel(noteId, { back = closePanel, focus = false, onDeleted = () => {} } = {}) {
   const stillLatest = beginPanel();
-  let data;
-  try {
-    data = await api('GET', '/notes/' + noteId);
-  } catch (e) {
-    if (e.status !== 404) throw e;
+  const data = await apiOrNull('/notes/' + noteId);
+  if (!data) {
     if (stillLatest()) toast('That card no longer exists.');
     return;
   }
@@ -134,9 +132,7 @@ export async function openCardPanel(noteId, { back = closePanel, focus = false, 
   if (!stillLatest()) return;
   panel.hidden = false;
   panel.replaceChildren(
-    h('div', { class: 'row spread' },
-      h('span', { class: 'muted small' }, 'your card'),
-      h('button', { class: 'btn quiet', onclick: closePanel }, 'Close')),
+    panelHeader('your card'),
     h('div', { class: 'glyph' }, zh(note.hanzi, note.pinyin)),
     h('p', {}, note.english),
     h('h2', {}, 'Memory'),

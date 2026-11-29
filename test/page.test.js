@@ -100,3 +100,16 @@ test('breakdown depth: the setting decides what opens, a click on one node overr
   setDepth(state, 'parts');
   assert.deepEqual(open(state), [true, true, true], 'choosing a depth for the whole tree forgets the clicks');
 });
+
+test('a busy button is always put back, also when the work fails', async () => {
+  if (!globalThis.document) globalThis.document = { querySelector: () => null, addEventListener() {} }; // common.js expects a page
+  const { withBusy } = await import('../public/ui/common.js');
+  const button = { textContent: 'Draft with Claude', disabled: false };
+  let during;
+  const result = await withBusy(button, 'Asking Claude…', async () => { during = { ...button }; return 42; });
+  assert.equal(result, 42);
+  assert.deepEqual(during, { textContent: 'Asking Claude…', disabled: true });
+  assert.deepEqual(button, { textContent: 'Draft with Claude', disabled: false });
+  await assert.rejects(withBusy(button, 'Asking Claude…', async () => { throw new Error('network down'); }), /network down/);
+  assert.deepEqual(button, { textContent: 'Draft with Claude', disabled: false });
+});

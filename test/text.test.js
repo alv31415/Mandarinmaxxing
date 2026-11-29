@@ -58,3 +58,40 @@ test('typed answers: spacing or numbering does not change the verdict', async ()
   for (const good of ['lu:4 se4', 'lv4se4', 'lǜ sè']) assert.equal(shared.checkTyped(good, green), 'ok', good);
   assert.equal(shared.checkTyped('lu4 se4', green), 'no');             // lu is a different sound from lü
 });
+
+test('pinyin fits when it has one syllable per character, and empty pinyin never fits', async () => {
+  const { pinyinFits } = await import('../lib/hanzi.js');
+  assert.equal(pinyinFits('nǐ hǎo', '你好'), true);
+  assert.equal(pinyinFits('  hóng ', '红'), true);
+  assert.equal(pinyinFits('nǐ', '你好'), false);
+  assert.equal(pinyinFits('nǐ hǎo', '你好！'), true, 'punctuation is not a character to pronounce');
+  assert.equal(pinyinFits('', '红'), false, 'the old check counted an empty string as one syllable');
+  assert.equal(pinyinFits('   ', '红'), false);
+  assert.equal(pinyinFits('', ''), false);
+});
+
+test('a drafted card falls back to the dictionary when Claude gives no usable pinyin', async () => {
+  const { draft, describe, why } = await import('../lib/lookup.js');
+  const claude = (data) => async () => ({ ok: true, data: { english: 'red', literal: '', note: '', ...data } });
+
+  const blank = await draft('红', { ask: claude({ pinyin: '' }) });
+  assert.equal(blank.pinyin, 'hóng', 'a blank pinyin for a single character is replaced');
+  assert.equal(blank.source, 'claude');
+  assert.equal(blank.english, 'red');
+  assert.equal((await draft('你好', { ask: claude({ pinyin: 'nǐ' }) })).pinyin, 'nǐ hǎo', 'wrong number of syllables');
+  assert.equal((await draft('你好', { ask: claude({ pinyin: ' Ní Hǎo ' }) })).pinyin, 'ní hǎo', 'a fitting answer is kept');
+
+  const refused = await draft('你好', { ask: async () => ({ ok: false, reason: 'no credits' }) });
+  assert.equal(refused.source, 'dictionary');
+  assert.equal(refused.aiError, 'no credits');
+  const never = () => { throw new Error('Claude must not be asked'); };
+  assert.equal((await draft('你好', { ai: false, ask: never })).source, 'dictionary');
+  await assert.rejects(draft('hello', { ask: never }), (e) => e.status === 400);
+
+  assert.equal(describe(' 你好 ').pinyin, 'nǐ hǎo');
+  assert.throws(() => describe('hello'), (e) => e.status === 400);
+  const offline = await why('好', { ask: async () => ({ ok: false, reason: 'offline' }) });
+  assert.equal(offline.source, 'dictionary');
+  assert.ok(offline.why.length > 0);
+  assert.deepEqual(await why('好', { ask: async () => ({ ok: true, data: { why: ' Woman and child. ' } }) }), { why: 'Woman and child.', source: 'claude' });
+});

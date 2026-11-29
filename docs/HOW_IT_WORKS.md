@@ -44,6 +44,7 @@ When you press `3` (Good) on a card, this happens:
 | `lib/fsrs.js` | The memory model behind spaced repetition |
 | `lib/scheduler.js` | Which card comes next; recording answers; undo |
 | `lib/hanzi.js` | Splitting phrases into words, dictionary lookups, the breakdown tree |
+| `lib/lookup.js` | What the page asks about text that is not a card yet: its breakdown, a drafted card, "why is it built like this?" (dictionary plus Claude) |
 | `lib/notes.js` | Creating and editing cards |
 | `lib/tags.js` | Tags |
 | `lib/starter.js` | The example cards offered to a new user |

@@ -54,3 +54,13 @@ test('every import between page files points at a file and a name that exists', 
     }
   }
 });
+
+test('the Enter that confirms characters on a Chinese keyboard does not save or submit', async () => {
+  const { isSubmitEnter } = await import('../public/shared/keys.js');
+  assert.equal(isSubmitEnter({ key: 'Enter' }), true);
+  assert.equal(isSubmitEnter({ key: 'Enter', keyCode: 13 }), true);
+  assert.equal(isSubmitEnter({ key: 'Enter', isComposing: true }), false, 'Chrome and Firefox mark it with isComposing');
+  assert.equal(isSubmitEnter({ key: 'Enter', isComposing: false, keyCode: 229 }), false, 'Safari marks it only with keyCode 229');
+  assert.equal(isSubmitEnter({ key: 'Enter', repeat: true }), false, 'a held key must not act twice');
+  assert.equal(isSubmitEnter({ key: 'a' }), false);
+});

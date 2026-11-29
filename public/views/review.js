@@ -9,6 +9,7 @@ import { treeView, openCardPanel } from '../ui/tree.js';
 import { checkTyped } from '../shared/pinyin.js';
 import { reviewKeyAction, suggestedGrade, waitingNote } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';
+import { isSubmitEnter } from '../shared/keys.js';
 
 const GRADE_NAMES = { 1: 'Again', 2: 'Hard', 3: 'Good', 4: 'Easy' };
 
@@ -203,7 +204,7 @@ export async function reviewView(ctx) {
       placeholder: zh2en ? 'Type the pinyin (ni3 hao3 or nǐ hǎo), then Enter' : 'Type pinyin or characters, then Enter',
       onkeydown: (e) => {
         e.stopPropagation(); // keys typed here are text, not shortcuts
-        if (e.key !== 'Enter' || e.repeat) return;
+        if (!isSubmitEnter(e)) return; // not the Enter that confirms characters on a Chinese keyboard
         e.preventDefault();
         checkAnswer(e.target.value);
       },

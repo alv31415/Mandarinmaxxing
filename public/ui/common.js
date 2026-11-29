@@ -1,6 +1,7 @@
 // Small pieces used by several pages: what we know about the session, messages, Chinese text, labels.
 import { $, h } from './dom.js';
 import { HAN, toneOf } from '../shared/pinyin.js';
+import { isSubmitEnter } from '../shared/keys.js';
 
 /** Facts refreshed from GET /api/state on every navigation (see route() in app.js). */
 export const session = {
@@ -94,15 +95,11 @@ export const kbd = (key) => h('kbd', {}, key);
 /** { hanzi: <input>, english: <input> }  ->  { hanzi: '你好', english: 'Hello' } */
 export const formValues = (fields) => Object.fromEntries(Object.entries(fields).map(([name, el]) => [name, el.value]));
 
-/**
- * Enter in one of these single-line boxes runs `save`.
- * isComposing: Enter is also how a Chinese keyboard confirms the characters being typed, and that
- * Enter must not save the card.
- */
+/** Enter in one of these single-line boxes runs `save` (see isSubmitEnter for which Enters count). */
 export function saveOnEnter(inputs, save) {
   for (const input of inputs) {
     input.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || e.repeat || e.isComposing) return;
+      if (!isSubmitEnter(e)) return;
       e.preventDefault();
       save();
     });

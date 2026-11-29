@@ -75,6 +75,7 @@ When you press `3` (Good) on a card, this happens:
 | `public/shared/pinyin.js` | Pinyin handling and checking a typed answer |
 | `public/shared/review-logic.js` | What a key press means on the Review page, and other decisions with no drawing in them |
 | `public/shared/latest-only.js` | The "latest wins" guard for anything that waits on the server |
+| `public/shared/keys.js` | Which Enter presses mean "save" (not the one that confirms characters on a Chinese keyboard) |
 
 These live under `public/` because a browser can only load files from that folder; the server imports them from there. Having one copy means the tests exercise the same code the page runs.
 

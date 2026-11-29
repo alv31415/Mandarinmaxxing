@@ -1,5 +1,6 @@
 // The tag picker used when adding and editing a card.
 import { h, fill } from './dom.js';
+import { isSubmitEnter } from '../shared/keys.js';
 
 /**
  * A row of tag chips you can switch on and off, plus a box to type a new tag.
@@ -13,7 +14,7 @@ export function tagEditor(selected = [], all = []) {
   const box = h('div', { class: 'tags' });
 
   const addTyped = (e) => {
-    if (e.key !== 'Enter') return;
+    if (!isSubmitEnter(e)) return; // a tag can be typed in Chinese: the Enter that confirms the characters must not add it
     e.preventDefault();
     const name = input.value.replace(/[,\s]+/g, ' ').trim();
     input.value = '';

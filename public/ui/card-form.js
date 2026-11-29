@@ -20,7 +20,7 @@ import { latestOnly } from '../shared/latest-only.js';
  */
 export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = null, onCancel = null, autofocus = false } = {}) {
   const fields = {
-    hanzi: h('input', { type: 'text', class: 'zh', placeholder: '输入中文…', style: 'font-size:24px', autofocus, value: text }),
+    hanzi: h('input', { type: 'text', class: 'zh entry', placeholder: '输入中文…', autofocus, value: text }),
     pinyin: h('input', { type: 'text' }),
     english: h('input', { type: 'text' }),
     notes: h('textarea', { rows: 2 }),
@@ -116,7 +116,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     h('label', {}, 'English'), fields.english,
     h('label', {}, 'Notes (optional)'), fields.notes,
     h('label', {}, 'Tags (optional)'), tags.el,
-    h('div', { class: 'row', style: 'margin-top:16px' },
+    h('div', { class: 'row mt16' },
       saveButton,
       onCancel ? h('button', { class: 'btn', onclick: onCancel }, 'Cancel') : null,
       session.ai ? draftButton : null,

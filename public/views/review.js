@@ -160,10 +160,10 @@ export async function reviewView(ctx) {
         h('li', {}, h('b', {}, 'Review. '), 'Cards come back just before you would forget them.'),
         h('li', {}, h('b', {}, 'Break down. '), 'See the characters and components each word is built from.'),
         h('li', {}, h('b', {}, 'Grow. '), 'Get suggestions that reuse the characters you already know.')),
-      h('div', { class: 'row', style: 'justify-content:center' },
+      h('div', { class: 'row centered' },
         h('button', { class: 'btn primary', onclick: addStarter }, `Start with ${session.starterCount} example cards`),
         h('a', { class: 'btn', href: '#/add' }, 'Add my own first card')),
-      h('p', { class: 'muted small', style: 'margin-top:16px' },
+      h('p', { class: 'muted small mt16' },
         'The examples are ordinary cards: you can edit or delete them later.')));
   }
 
@@ -179,7 +179,7 @@ export async function reviewView(ctx) {
       h('p', {}, headline),
       scope ? h('p', {}, scopePicker()) : null, // so you can switch back to all cards
       h('p', { class: 'muted small' }, nextDue ? `Next card ${fmtDue(nextDue)}. ` : '', waitingNote(counts)),
-      h('div', { class: 'row', style: 'justify-content:center' },
+      h('div', { class: 'row centered' },
         h('a', { class: 'btn', href: '#/add' }, 'Add a phrase'),
         h('a', { class: 'btn', href: '#/discover' }, 'Discover'))));
   }
@@ -231,7 +231,7 @@ export async function reviewView(ctx) {
         answer,
         !flipped && !typing ? h('div', { class: 'hint' }, 'Recall it, then press space') : null),
       typing ? h('div', { class: 'typed' }, input) : null,
-      flipped && verdict ? h('p', { class: `verdict center ${verdict}`, style: 'margin-top:12px' }, verdictText) : null,
+      flipped && verdict ? h('p', { class: `verdict center mt12 ${verdict}` }, verdictText) : null,
       flipped ? h('div', { class: 'grades' }, [1, 2, 3, 4].map(gradeButton)) : null,
       h('div', { class: 'row spread under' },
         h('div', { class: 'row' },

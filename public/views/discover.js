@@ -52,13 +52,13 @@ export async function discoverView(ctx) {
       h('div', {}, zh(s.hanzi, s.pinyin)),
       h('div', {}, s.english),
       h('div', { class: 'why' }, s.reason),
-      h('div', { class: 'row', style: 'margin-top:6px' },
+      h('div', { class: 'row mt6' },
         s.tag ? chip('tag: ' + s.tag, { class: 'chip tag', title: 'Adding this card gives it this tag' }) : null,
         s.relation ? chip(s.relation) : null,
         s.related_to ? chip('↔ ' + s.related_to) : null,
         chip(s.newChars?.length ? `new: ${s.newChars.join(' ')}` : 'no new characters'),
         s.level ? chip('HSK ' + (s.level === 7 ? '7–9' : s.level)) : null)),
-    h('div', { class: 'row', style: 'align-self:start' },
+    h('div', { class: 'row top' },
       h('button', { class: 'btn', onclick: () => addCard(s) }, 'Add'),
       h('button', { class: 'btn quiet', title: 'See what it is made of', onclick: () => goAdd(s.hanzi) }, 'Look'),
       h('button', { class: 'btn quiet', title: 'Do not suggest again', onclick: () => dismiss(s) }, 'Dismiss')));
@@ -80,7 +80,7 @@ export async function discoverView(ctx) {
   fill(ctx.page,
     h('div', { class: 'row spread' },
       h('h1', {}, 'Discover'),
-      session.ai ? h('div', { class: 'row', style: 'flex-wrap:nowrap' }, target, askButton) : null),
+      session.ai ? h('div', { class: 'row nowrap' }, target, askButton) : null),
     box);
   await draw();
 }

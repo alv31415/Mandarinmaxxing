@@ -12,6 +12,8 @@ const tile = (number, label) => h('div', { class: 'tile' }, h('b', {}, number), 
 /** A row of vertical bars, one per day, with the first and last date underneath. */
 function dayBars(rows, value, tooltip) {
   const max = Math.max(1, ...rows.map(value));
+  // The two style: attributes in this file are the only ones in the page code. They set a bar's
+  // size from the data, which a fixed rule in style.css cannot do.
   const bar = (r) => h('div', { 'data-tip': tooltip(r) }, h('i', { style: `height:${(value(r) / max) * 100}%` }));
   return h('div', {},
     h('div', { class: 'bars' }, rows.map(bar)),
@@ -95,7 +97,7 @@ export async function statsView(ctx) {
       tile(t.reviews, 'reviews in total'),
       tile(t.retention == null ? '—' : percent(t.retention), 'recall on mature cards'),
       tile(t.streak, 'day streak')),
-    h('p', { class: 'muted small', style: 'margin-top:12px' },
+    h('p', { class: 'muted small mt12' },
       `Cards: ${t.new} new · ${t.learning} learning · ${t.review} in long-term review.`),
 
     h('h2', {}, 'Reviews per day, last 30 days'),

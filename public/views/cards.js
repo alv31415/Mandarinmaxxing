@@ -43,7 +43,7 @@ export async function cardsView(ctx) {
     }
     const chip = (id, label) => h('button', { class: 'chip pick' + (id === tag ? ' on' : ''), onclick: () => selectTag(id) }, label);
     const current = tags.find((t) => t.id === tag);
-    const actions = !current ? null : h('span', { class: 'row', style: 'gap:0; margin-left:auto' },
+    const actions = !current ? null : h('span', { class: 'row tag-actions' },
       session.ai ? h('a', {
         class: 'btn quiet', href: '#/discover?tag=' + current.id, title: 'Ask Claude for more cards that belong in this tag',
       }, 'Suggest more') : null,
@@ -71,7 +71,7 @@ export async function cardsView(ctx) {
         n.tags.map((t) => h('span', { class: 'chip tag' }, t)),
         n.needs_check ? h('span', { class: 'chip flag' }, 'check') : null,
         h('span', { class: 'chip' }, status(n))));
-    const empty = h('p', { class: 'muted', style: 'padding:24px 4px' }, query || tag ? 'No matches.' : 'No cards yet.');
+    const empty = h('p', { class: 'muted empty' }, query || tag ? 'No matches.' : 'No cards yet.');
     fill(list, notes.length ? notes.map(row) : empty);
   }
 

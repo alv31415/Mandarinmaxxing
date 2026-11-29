@@ -194,3 +194,23 @@ td.zh { font-size: 17px; }
   .hbar { grid-template-columns: 30px 1fr 30px; } .hbar .track { display: none; }
 }
 a.btn { text-decoration: none; display: inline-block; }
+
+/* ---------- small adjustments used by one or two places ----------
+   The page code (public/views, public/ui) carries no styling of its own: it only names classes,
+   and what they look like is decided here. */
+/* space above an element: mt = "margin-top", then the number of pixels */
+.mt6 { margin-top: 6px; } .mt12 { margin-top: 12px; } .mt16 { margin-top: 16px; } .mt20 { margin-top: 20px; }
+/* variations of .row */
+.row.centered { justify-content: center; }
+.row.nowrap { flex-wrap: nowrap; }
+.row.top { align-self: start; }                       /* Discover: buttons stay at the top of a tall suggestion */
+.row.tag-actions { gap: 0; margin-left: auto; }       /* Cards: rename/delete pushed to the right of the tag bar */
+input[type=text].entry { font-size: 24px; }           /* the Chinese box of the add form */
+.empty { padding: 24px 4px; }                         /* Cards: "No cards yet." */
+.card-title { font-size: 44px; line-height: 1.8; }    /* the big characters at the top of a card's page */
+.tag-line .chip { margin: 0 3px; }
+.spacer { height: 16px; }
+/* Settings */
+label.check { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: 15px; }
+.tone-samples { font-size: 20px; }
+.tone-samples span { margin-right: 16px; }

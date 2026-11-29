@@ -18,7 +18,7 @@ export async function settingsView(ctx) {
   }
 
   const options = (pairs, current) => pairs.map(([value, label]) => h('option', { value, selected: current === value }, label));
-  const checkbox = (key, label) => h('label', { style: 'display:flex; gap:8px; align-items:center; color:var(--ink); font-size:15px' },
+  const checkbox = (key, label) => h('label', { class: 'check' },
     h('input', { type: 'checkbox', checked: s[key], onchange: (e) => save({ [key]: e.target.checked }) }),
     label);
   // keep what was typed inside 0-500 whole cards, the range the server accepts
@@ -35,10 +35,10 @@ export async function settingsView(ctx) {
     h('label', {}, 'A breakdown first opens showing (you can open more, or less, on the breakdown itself)'),
     h('select', { onchange: (e) => save({ breakdownDepth: e.target.value }) },
       options(DEPTHS.map(([depth, , longLabel]) => [depth, longLabel]), s.breakdownDepth)),
-    h('div', { style: 'height:16px' }),
+    h('div', { class: 'spacer' }),
     checkbox('toneColors', 'Colour characters and pinyin by tone'),
     checkbox('showPinyinOnFront', 'Show pinyin on the question side of Chinese → English cards'),
     h('h2', {}, 'Tone colours'),
-    h('p', { class: 'zh tones', style: 'font-size:20px' },
-      TONE_SAMPLES.map(([syllable, tone]) => h('span', { class: 't' + tone, style: 'margin-right:16px' }, syllable))));
+    h('p', { class: 'zh tones tone-samples' },
+      TONE_SAMPLES.map(([syllable, tone]) => h('span', { class: 't' + tone }, syllable))));
 }

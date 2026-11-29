@@ -49,10 +49,10 @@ export async function noteView(ctx) {
 
   fill(ctx.page,
     h('p', {}, h('a', { class: 'muted small', href: '#/cards' }, '← Cards')),
-    h('div', { class: 'center', style: 'font-size:44px; line-height:1.8' }, zh(note.hanzi, note.pinyin)),
+    h('div', { class: 'center card-title' }, zh(note.hanzi, note.pinyin)),
     h('p', { class: 'center' }, note.english),
     note.tags.length
-      ? h('p', { class: 'center' }, note.tags.map((t) => h('span', { class: 'chip tag', style: 'margin:0 3px' }, t)))
+      ? h('p', { class: 'center tag-line' }, note.tags.map((t) => h('span', { class: 'chip tag' }, t)))
       : null,
     note.needs_check
       ? h('p', { class: 'center' }, h('span', { class: 'chip flag' }, 'translation was auto-filled — edit or just save to confirm'))

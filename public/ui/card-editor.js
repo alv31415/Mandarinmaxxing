@@ -72,7 +72,7 @@ export async function cardEditor({ note, onSaved, onDeleted, onCancel = null, ex
     h('label', {}, 'English'), fields.english,
     h('label', {}, 'Notes'), fields.notes,
     h('label', {}, 'Tags (click to switch on or off; a card can have several)'), tags.el,
-    h('div', { class: 'row spread', style: 'margin-top:16px' },
+    h('div', { class: 'row spread mt16' },
       h('div', { class: 'row' },
         h('button', { class: 'btn primary', onclick: save }, 'Save'),
         onCancel ? h('button', { class: 'btn', onclick: onCancel }, 'Cancel') : null,

@@ -10,7 +10,7 @@ The app is three things:
  Browser (public/)            Server (server.js + lib/)            Files (data/)
 ┌────────────────────┐  HTTP  ┌──────────────────────────┐  SQL  ┌───────────────┐
 │ index.html         │ ─────▶ │ routes: /api/...         │ ────▶ │ user.db       │
-│ style.css          │  JSON  │ lib/scheduler, hanzi,    │       │ reference.db  │
+│ style.css          │  JSON  │ lib/scheduler, breakdown,│       │ reference.db  │
 │ app.js, views/, ui/│ ◀───── │ stats, suggest, claude   │ ◀──── │               │
 └────────────────────┘        └──────────────────────────┘       └───────────────┘
                                           │ HTTPS (optional)
@@ -358,7 +358,7 @@ Everything a view does outside its own page goes through `ctx`. That is what sto
 
 ### Styling
 
-All styling is in `public/style.css`. Colours are variables at the top of the file, with a second set for dark mode, so restyling means editing a dozen lines.
+All styling is in `public/style.css`: the page code only names classes. The one exception is the bars on the Stats page, whose length is set from the data. Colours are variables at the top of the file, with a second set for dark mode, so restyling means editing a dozen lines.
 
 ## 11. How to change things
 

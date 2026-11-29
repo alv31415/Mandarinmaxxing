@@ -139,7 +139,7 @@ export async function openCardPanel(noteId, { back = closePanel, focus = false, 
     memoryTable(note),
     h('h2', {}, 'Edit'),
     editor.el,
-    h('p', { style: 'margin-top:20px' },
+    h('p', { class: 'mt20' },
       h('a', { class: 'muted small', href: '#/note/' + note.id, onclick: closePanel }, 'Open the full page (leaves this one) →')));
   if (focus) editor.focus();
 }

@@ -62,3 +62,19 @@ test("the API only answers this computer's own pages, and ids must be whole numb
     assert.equal(await get('/api/settings', json, 'PUT', '{"__proto__":1,"toString":2}'), 200); // ignored, not stored
   } finally { server.close(); }
 });
+
+test('/api/review/counts gives the same numbers as /api/review/next, without the card', async () => {
+  const { start } = await import('../server.js');
+  const server = await start(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const get = async (path) => (await fetch(base + path)).json();
+    const { card, ...rest } = await get('/api/review/next');
+    const numbers = await get('/api/review/counts');
+    assert.equal('card' in numbers, false);
+    assert.deepEqual(numbers, rest);
+    assert.equal((await get('/api/review/counts?tag=999999')).tag, null, 'an unknown tag falls back to all cards');
+  } finally {
+    server.close();
+  }
+});

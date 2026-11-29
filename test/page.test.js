@@ -64,3 +64,14 @@ test('the Enter that confirms characters on a Chinese keyboard does not save or 
   assert.equal(isSubmitEnter({ key: 'Enter', repeat: true }), false, 'a held key must not act twice');
   assert.equal(isSubmitEnter({ key: 'a' }), false);
 });
+
+test('Review after the deck changed in the side panel: reload, keep the card, or drop a stale answer', async () => {
+  const { deckChangeAction } = await import('../public/shared/review-logic.js');
+  const card = { id: 1 }, nextCard = { id: 2 };
+  assert.equal(deckChangeAction({ shown: null, current: null }), 'reload', 'nothing was due: the new card may be showable');
+  assert.equal(deckChangeAction({ shown: card, current: card }), 'update', 'same card still on screen: keep it, refresh around it');
+  assert.equal(deckChangeAction({ shown: card, current: card, noteFound: false }), 'reload', 'the card on screen was deleted');
+  assert.equal(deckChangeAction({ shown: card, current: nextCard }), 'ignore', 'you moved to another card while the data loaded');
+  assert.equal(deckChangeAction({ shown: card, current: card, busy: true }), 'ignore', 'an answer is being saved');
+  assert.equal(deckChangeAction({ shown: card, current: nextCard, noteFound: false }), 'ignore', 'moved on wins over deleted');
+});

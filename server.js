@@ -27,6 +27,14 @@ const id = (value) => {
   return Number(value);
 };
 
+/** Which tag a review request is for (null = all cards), plus the list of tags for the page's menu. */
+function reviewScope(query) {
+  const tags = listTags();
+  const tag = tags.find((t) => t.id === Number(query.get('tag')))?.id ?? null;
+  return { tag, tags };
+}
+const reviewNumbers = (now, tag) => ({ counts: counts(now, db, tag), nextDue: nextDue(db, tag) });
+
 // Each route: [METHOD, /path/with/:params, handler({ params, query, body }) -> JSON-able value]
 const routes = [
   ['GET', '/api/state', () => ({
@@ -42,10 +50,14 @@ const routes = [
 
   // ?tag=<id> narrows the review to one tag; an unknown tag falls back to all cards
   ['GET', '/api/review/next', ({ query }) => {
-    const tags = listTags();
-    const tag = tags.find((t) => t.id === Number(query.get('tag')))?.id ?? null;
     const now = Date.now();
-    return { card: nextCard(now, db, tag), counts: counts(now, db, tag), nextDue: nextDue(db, tag), tag, tags };
+    const { tag, tags } = reviewScope(query);
+    return { card: nextCard(now, db, tag), ...reviewNumbers(now, tag), tag, tags };
+  }],
+  // The numbers around the card without the card: for refreshing the page while a card is on screen.
+  ['GET', '/api/review/counts', ({ query }) => {
+    const { tag, tags } = reviewScope(query);
+    return { ...reviewNumbers(Date.now(), tag), tag, tags };
   }],
   ['POST', '/api/review/answer', ({ body }) => {
     answer(id(body.cardId), body.rating, {

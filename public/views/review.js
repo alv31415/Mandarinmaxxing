@@ -7,7 +7,7 @@ import { api } from '../ui/api.js';
 import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember } from '../ui/common.js';
 import { treeView, openCardPanel } from '../ui/tree.js';
 import { checkTyped } from '../shared/pinyin.js';
-import { reviewKeyAction, suggestedGrade, waitingNote } from '../shared/review-logic.js';
+import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';
 import { isSubmitEnter } from '../shared/keys.js';
 
@@ -107,23 +107,26 @@ export async function reviewView(ctx) {
   }
 
   /**
-   * A card was added, edited or deleted in the side panel while reviewing. Keep the card on screen
-   * as it is (flipped, breakdown open) and bring everything else up to date: the numbers, and the
-   * card's own text if it was the one edited.
+   * A card was added, edited or deleted in the side panel while reviewing.
+   * deckChangeAction (shared/review-logic.js) decides what to do; this function carries it out.
    */
   async function deckChanged() {
     const shown = card;
-    if (!shown) { await load(); return; } // nothing was due: a new card may be showable now
-    const r = await api('GET', '/review/next' + (scope ? '?tag=' + scope : ''));
-    const data = await api('GET', '/notes/' + shown.note_id).catch((e) => {
-      if (e.status === 404) return null; // the card on screen is the one that was deleted
-      throw e;
-    });
-    if (card !== shown || busy) return; // you moved on while this loaded; load() has fresher numbers
-    if (!data) { await load(); return; }
-    counts = r.counts;
-    tags = r.tags;
-    scope = r.tag || 0;
+    let numbers = null, data = null;
+    if (shown) {
+      numbers = await api('GET', '/review/counts' + (scope ? '?tag=' + scope : ''));
+      data = await api('GET', '/notes/' + shown.note_id).catch((e) => {
+        if (e.status === 404) return null; // the card on screen is the one that was deleted
+        throw e;
+      });
+    }
+    const action = deckChangeAction({ shown, current: card, busy, noteFound: Boolean(data) });
+    if (action === 'ignore') return;
+    if (action === 'reload') { await load(); return; }
+    counts = numbers.counts;
+    nextDue = numbers.nextDue;
+    tags = numbers.tags;
+    scope = numbers.tag || 0;
     const { hanzi, pinyin, english, notes, needs_check } = data.note;
     Object.assign(card, { hanzi, pinyin, english, notes, needs_check });
     if (tree) tree = data.tree; // a part you just added is now drawn as "already in your cards"

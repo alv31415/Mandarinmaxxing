@@ -1,6 +1,6 @@
 // The decisions of the Review page, kept apart from the code that draws it. These are "pure"
 // functions: they only look at their inputs and return an answer, without touching the page.
-// That is what lets test/core.test.js run them in Node, where there is no browser.
+// That is what lets test/page.test.js run them in Node, where there is no browser.
 
 /**
  * What a key press means on the Review page.
@@ -43,4 +43,25 @@ export function waitingNote(counts) {
       + 'and seeing both on one day would give the answer away.';
   }
   return '';
+}
+
+/**
+ * What the Review page does when the deck was changed from the side panel (a card added, edited
+ * or deleted) while it is open. The page first asks the server for fresh data, which takes a
+ * moment, so by the time it decides, things may have moved on.
+ * @param shown      the card that was on screen when the change happened (null: nothing was due)
+ * @param current    the card on screen now
+ * @param busy       an answer is being saved right now
+ * @param noteFound  the server still has the shown card
+ * @returns 'reload'  fetch the next card: nothing was due before (the new card may be showable),
+ *                    or the card on screen is the one that was deleted
+ *          'ignore'  you answered or changed card while the fresh data was loading; that already
+ *                    loaded newer data, and this older answer must not overwrite it
+ *          'update'  keep the card on screen as it is (flipped, breakdown open) and refresh its
+ *                    text and the numbers around it
+ */
+export function deckChangeAction({ shown, current, busy = false, noteFound = true }) {
+  if (!shown) return 'reload';
+  if (current !== shown || busy) return 'ignore';
+  return noteFound ? 'update' : 'reload';
 }

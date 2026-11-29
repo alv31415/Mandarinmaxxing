@@ -9,7 +9,7 @@ import { $, h, fill } from './ui/dom.js';
 import { api } from './ui/api.js';
 import { session, toast, installTooltips } from './ui/common.js';
 import { hasHint, showHint } from './ui/hints.js';
-import { closePanel } from './ui/tree.js';
+import { closePanel } from './ui/panel.js';
 import { latestOnly } from './shared/latest-only.js';
 import { reviewView } from './views/review.js';
 import { cardsView } from './views/cards.js';

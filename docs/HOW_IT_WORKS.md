@@ -62,7 +62,8 @@ When you press `3` (Good) on a card, this happens:
 | `public/ui/dom.js` | `h()`, the function every element on screen is built with |
 | `public/ui/api.js` | `api()`, the function every request to the server goes through |
 | `public/ui/common.js` | Shared small pieces: messages, Chinese text with pinyin, labels |
-| `public/ui/tree.js` | The breakdown tree and the side panel |
+| `public/ui/tree.js` | The breakdown tree |
+| `public/ui/panel.js` | The side panel that opens from the tree: details, adding a card, opening a card |
 | `public/ui/card-form.js` | The form for adding a card, shown by the Add page and by the side panel |
 | `public/ui/card-editor.js` | The memory table and edit form of an existing card, shown by the card's page and by the side panel |
 | `public/ui/tags.js`, `hints.js` | The tag picker; the first-visit hints |

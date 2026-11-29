@@ -2,7 +2,7 @@
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
 import { dayLabel, directionLabel } from '../ui/common.js';
-import { openPanel } from '../ui/tree.js';
+import { openPanel } from '../ui/panel.js';
 
 const percent = (fraction) => Math.round(fraction * 100) + '%';
 const headerRow = (...titles) => h('tr', {}, titles.map((title) => h('th', {}, title)));

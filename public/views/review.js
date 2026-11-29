@@ -5,7 +5,8 @@
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
 import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember } from '../ui/common.js';
-import { treeView, openCardPanel } from '../ui/tree.js';
+import { treeView } from '../ui/tree.js';
+import { openCardPanel } from '../ui/panel.js';
 import { checkTyped } from '../shared/pinyin.js';
 import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';

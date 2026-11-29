@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './helpers.js'; // first: it points the app at a throwaway data folder
-import { breakdown } from '../lib/hanzi.js';
+import { breakdown } from '../lib/breakdown.js';
 import { createNote, getNote } from '../lib/notes.js';
 import { nextCard, answer, undo, counts } from '../lib/scheduler.js';
 import { offlineSuggestions } from '../lib/suggest.js';

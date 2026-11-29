@@ -1,9 +1,10 @@
-// Chinese text (lib/hanzi.js, public/shared/pinyin.js): pinyin, word splitting, breakdown, answer checking.
+// Chinese text (lib/dictionary.js, lib/breakdown.js, public/shared/pinyin.js): pinyin, word splitting, breakdown, answer checking.
 // Run all tests with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './helpers.js'; // first: it points the app at a throwaway data folder
-import { numericToMarks, autoPinyin, segment, componentsOf, breakdown } from '../lib/hanzi.js';
+import { numericToMarks, autoPinyin, segment } from '../lib/dictionary.js';
+import { componentsOf, breakdown } from '../lib/breakdown.js';
 
 test('tone numbers become tone marks', () => {
   assert.equal(numericToMarks('hao3'), 'hǎo');
@@ -60,7 +61,7 @@ test('typed answers: spacing or numbering does not change the verdict', async ()
 });
 
 test('pinyin fits when it has one syllable per character, and empty pinyin never fits', async () => {
-  const { pinyinFits } = await import('../lib/hanzi.js');
+  const { pinyinFits } = await import('../lib/dictionary.js');
   assert.equal(pinyinFits('nǐ hǎo', '你好'), true);
   assert.equal(pinyinFits('  hóng ', '红'), true);
   assert.equal(pinyinFits('nǐ', '你好'), false);

@@ -7,7 +7,7 @@ import path from 'node:path';
 import { openDb, getSettings, setSettings, ROOT } from './lib/db.js';
 import { createNote, updateNote, deleteNote, getNote, listNotes } from './lib/notes.js';
 import { nextCard, answer, undo, counts, nextDue } from './lib/scheduler.js';
-import { breakdown, charDetail } from './lib/hanzi.js';
+import { breakdown, charDetail } from './lib/breakdown.js';
 import { describe, draft, why } from './lib/lookup.js';
 import { stats } from './lib/stats.js';
 import { offlineSuggestions, storedSuggestions, claudeSuggestions, dismissSuggestion } from './lib/suggest.js';

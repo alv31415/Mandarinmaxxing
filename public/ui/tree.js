@@ -6,7 +6,7 @@ import { openPanel } from './panel.js';
 import { DEPTHS, newTreeState, isOpen, toggle, setDepth } from '../shared/tree-depth.js';
 
 /**
- * Draws a tree returned by breakdown() in lib/hanzi.js.
+ * Draws a tree returned by breakdown() in lib/breakdown.js.
  *
  * How deep it opens comes from the "breakdown depth" setting. Above the tree are three buttons to
  * change the depth of the whole tree, and under every node that has parts is a small + or − to open

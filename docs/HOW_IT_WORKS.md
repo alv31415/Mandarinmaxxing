@@ -43,7 +43,8 @@ When you press `3` (Good) on a card, this happens:
 | `lib/errors.js` | How a refusal such as "that card already exists" is reported |
 | `lib/fsrs.js` | The memory model behind spaced repetition |
 | `lib/scheduler.js` | Which card comes next; recording answers; undo |
-| `lib/hanzi.js` | Splitting phrases into words, dictionary lookups, the breakdown tree |
+| `lib/dictionary.js` | Looking text up in the reference data: readings, meanings, splitting phrases into words |
+| `lib/breakdown.js` | What characters are made of, which cards share them, the breakdown tree, "why is it built like this?" |
 | `lib/lookup.js` | What the page asks about text that is not a card yet: its breakdown, a drafted card, "why is it built like this?" (dictionary plus Claude) |
 | `lib/notes.js` | Creating and editing cards |
 | `lib/tags.js` | Tags |
@@ -199,7 +200,7 @@ Two details worth knowing:
 - The study day starts at 04:00, so a late-night session counts for the day you started it.
 - A new card is held back if the other direction of the same note was studied today. Otherwise seeing 中 → EN would give away EN → 中 a minute later.
 
-## 5. Text: pinyin, words and the breakdown tree (`lib/hanzi.js`)
+## 5. Text: pinyin, words and the breakdown tree (`lib/dictionary.js`, `lib/breakdown.js`)
 
 ### Pinyin format
 
@@ -368,7 +369,7 @@ All styling is in `public/style.css`. Colours are variables at the top of the fi
 | Change a keyboard shortcut | `reviewKeyAction()` in `public/shared/review-logic.js`, and the Help page |
 | Change learning steps or intervals | `STEPS` and `schedule()` in `lib/fsrs.js` |
 | Change the order cards appear | `nextCard()` in `lib/scheduler.js` |
-| Fix a wrong reading for a character on its own | `PREFERRED_READING` in `lib/hanzi.js` |
+| Fix a wrong reading for a character on its own | `PREFERRED_READING` in `lib/dictionary.js` |
 | Change what Claude is asked | The `system` texts in `lib/claude.js` |
 | Change how offline suggestions are ranked | `offlineSuggestions()` in `lib/suggest.js` |
 | Change the example cards for new users | `STARTER` in `lib/starter.js` |

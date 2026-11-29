@@ -2,7 +2,7 @@
 // 得 is de/dé/děi) and to translate notes flagged as guesses. Usage: node scripts/polish.js
 import { openDb, tx } from '../lib/db.js';
 import { polishPinyin } from '../lib/claude.js';
-import { pinyinFits } from '../lib/hanzi.js';
+import { pinyinFits } from '../lib/dictionary.js';
 
 const db = openDb();
 const notes = db.prepare('SELECT id, hanzi, pinyin, english, needs_check FROM notes ORDER BY id').all();

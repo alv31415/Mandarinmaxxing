@@ -1,4 +1,4 @@
-// Pinyin and answer-checking helpers. The page uses all of them; the server (lib/hanzi.js) uses
+// Pinyin and answer-checking helpers. The page uses all of them; the server (lib/dictionary.js) uses
 // the character helpers and the tone-mark table. The browser can only load files inside public/,
 // so shared code lives here and the server imports it from this folder. One copy means the tests
 // in test/core.test.js exercise exactly the code the page runs.

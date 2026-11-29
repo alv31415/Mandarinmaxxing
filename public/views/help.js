@@ -1,0 +1,45 @@
+// The Help page (the "?" link): shortcuts, what each page is for, and how tags work.
+import { h, fill } from '../ui/dom.js';
+import { toast, kbd } from '../ui/common.js';
+import { resetHints } from '../ui/hints.js';
+
+const row = (what, text) => h('tr', {}, h('td', {}, what), h('td', { class: 'muted' }, text));
+
+export function helpView(ctx) {
+  const showHintsAgain = () => {
+    resetHints();
+    toast('Hints will show again on each page');
+  };
+  fill(ctx.page, h('div', { class: 'help' },
+    h('h1', {}, 'Help'),
+    h('p', {}, 'Each card is shown again just before you are likely to forget it. '
+      + 'Review what is due each day; the app works out the timing from your grades.'),
+
+    h('h2', {}, 'Keyboard shortcuts on the Review page'),
+    h('table', {},
+      row(kbd('space'), 'Flip the card. Pressed again, it grades the card Good.'),
+      row([kbd('1'), kbd('2'), kbd('3'), kbd('4')], 'Grade: Again (forgot), Hard, Good, Easy.'),
+      row(kbd('u'), 'Undo the last grade.'),
+      row(kbd('b'), 'Show or hide the breakdown of the characters.'),
+      row(kbd('t'), 'Switch between flipping cards and typing the answer.')),
+
+    h('h2', {}, 'Pages'),
+    h('table', {},
+      row('Review', 'Study the cards that are due today.'),
+      row('Cards', 'Search, open and edit your deck.'),
+      row('Add', 'Make a new card from any Chinese word or phrase.'),
+      row('Discover', 'Suggestions for what to learn next.'),
+      row('Stats', 'Your activity, and the radicals and components in your deck.'),
+      row('Settings', 'New cards per day, card directions, tone colours.')),
+
+    h('h2', {}, 'Tags'),
+    h('p', {}, 'Tags are labels you make up to group cards, such as “colours” or “top 100”. '
+      + 'A card can have several. Add them when creating a card or on its page.'),
+    h('p', {}, 'On the Cards page, click a tag to see only its cards. On the Review page, the menu next to the counts '
+      + 'switches between all cards and one tag. Each card has a single schedule: reviewing it under one tag counts '
+      + 'everywhere, and the daily limit of new cards is shared.'),
+
+    h('h2', {}, 'Tips'),
+    h('p', {}, 'Click any character in a breakdown tree to see its meaning, its parts and why it is built that way.'),
+    h('div', { class: 'row' }, h('button', { class: 'btn', onclick: showHintsAgain }, 'Show the page hints again'))));
+}

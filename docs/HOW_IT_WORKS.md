@@ -11,7 +11,7 @@ The app is three things:
 ┌────────────────────┐  HTTP  ┌──────────────────────────┐  SQL  ┌───────────────┐
 │ index.html         │ ─────▶ │ routes: /api/...         │ ────▶ │ user.db       │
 │ style.css          │  JSON  │ lib/scheduler, hanzi,    │       │ reference.db  │
-│ app.js             │ ◀───── │ stats, suggest, claude   │ ◀──── │               │
+│ app.js, views/, ui/│ ◀───── │ stats, suggest, claude   │ ◀──── │               │
 └────────────────────┘        └──────────────────────────┘       └───────────────┘
                                           │ HTTPS (optional)
                                           ▼
@@ -24,7 +24,7 @@ The app is three things:
 
 When you press `3` (Good) on a card, this happens:
 
-1. `public/app.js` sends `POST /api/review/answer` with `{ cardId, rating: 3 }`.
+1. `public/views/review.js` sends `POST /api/review/answer` with `{ cardId, rating: 3 }`.
 2. `server.js` finds the matching route and calls `answer()` in `lib/scheduler.js`.
 3. `answer()` reads the card row from SQLite, asks `lib/fsrs.js` for the new schedule, writes the updated card and a row in the review log.
 4. The browser asks `GET /api/review/next` and draws the next card.
@@ -35,21 +35,54 @@ When you press `3` (Good) on a card, this happens:
 
 ## 2. Files, in reading order
 
+**The server** (runs in Node.js)
+
 | File | Read it to understand |
 |---|---|
-| `lib/db.js` | The database tables and settings |
+| `lib/db.js` | The database tables, settings, and upgrades to an existing database |
+| `lib/errors.js` | How a refusal such as "that card already exists" is reported |
 | `lib/fsrs.js` | The memory model behind spaced repetition |
 | `lib/scheduler.js` | Which card comes next; recording answers; undo |
-| `lib/hanzi.js` | Pinyin, splitting phrases into words, the breakdown tree |
+| `lib/hanzi.js` | Splitting phrases into words, dictionary lookups, the breakdown tree |
 | `lib/notes.js` | Creating and editing cards |
+| `lib/tags.js` | Tags |
+| `lib/starter.js` | The example cards offered to a new user |
 | `lib/stats.js` | Statistics |
 | `lib/suggest.js` | Suggestions, offline and via Claude |
 | `lib/claude.js` | All communication with the Claude API |
 | `server.js` | The list of API routes; serving the pages |
-| `public/app.js` | The whole user interface |
+
+**The page** (runs in the browser; section 10 explains how these fit together)
+
+| File | Read it to understand |
+|---|---|
+| `public/index.html` | The fixed frame: header, navigation, and the empty `<main>` the pages are drawn into |
+| `public/app.js` | The router: which page to show for which address |
+| `public/views/*.js` | One file per page: `review`, `cards`, `note`, `add`, `discover`, `stats`, `settings`, `help` |
+| `public/ui/dom.js` | `h()`, the function every element on screen is built with |
+| `public/ui/api.js` | `api()`, the function every request to the server goes through |
+| `public/ui/common.js` | Shared small pieces: messages, Chinese text with pinyin, labels |
+| `public/ui/tree.js` | The breakdown tree and the side panel |
+| `public/ui/tags.js`, `hints.js` | The tag picker; the first-visit hints |
+| `public/style.css` | All styling |
+
+**Used by both**
+
+| File | Read it to understand |
+|---|---|
+| `public/shared/pinyin.js` | Pinyin handling and checking a typed answer |
+| `public/shared/review-logic.js` | What a key press means on the Review page, and other decisions with no drawing in them |
+
+These two live under `public/` because a browser can only load files from that folder; the server imports them from there. Having one copy means the tests exercise the same code the page runs.
+
+**Scripts and tests**
+
+| File | Read it to understand |
+|---|---|
 | `scripts/setup.js` | Building the reference database from downloads |
 | `scripts/import-deck.js` | Importing a flashcard export |
 | `scripts/polish.js` | One-off pinyin correction with Claude |
+| `scripts/sandbox.js` | Running a safe test copy of the app |
 | `test/core.test.js` | Examples of how each piece is expected to behave |
 
 A note on JavaScript modules: `import { x } from './file.js'` pulls a function out of another file, and `export function x` makes it available. That is the only mechanism connecting the files.
@@ -172,7 +205,7 @@ This is simple and usually right, but it can take a character that belongs to th
 
 ### Choosing a reading
 
-Many characters have several readings (得 is `de`, `dé` or `děi`). Offline, the app uses the dictionary's reading for the word, a short table of grammar particles (`PARTICLES`), and otherwise the most common reading of the character. This is a guess. Claude does better because it reads the whole phrase, which is why the Add page offers "Draft with Claude" and why `scripts/polish.js` was run once over your imported deck.
+Many characters have several readings (得 is `de`, `dé` or `děi`). Offline, the app uses the dictionary's reading for the word, a short table of preferred readings for characters standing alone, mostly grammar particles (`PREFERRED_READING`), and otherwise the most common reading of the character. This is a guess. Claude does better because it reads the whole phrase, which is why the Add page offers "Draft with Claude" and why `scripts/polish.js` was run once over your imported deck.
 
 ### The breakdown tree
 
@@ -238,40 +271,106 @@ The model is a setting (`model` in `lib/db.js`, default `claude-opus-5-5`).
 
 ## 9. The server (`server.js`)
 
-The `routes` array is the table of contents of the backend: each line is a method, a path and a function. Reading that array top to bottom tells you everything the app can do.
+The `routes` array is the table of contents of the backend: each entry is a method, a path and a function. Reading that array top to bottom tells you everything the app can do.
 
-Around it is plumbing: parse the request body as JSON, match the path, call the function, send the result as JSON, and turn thrown errors into error responses. Errors created with a `status` (such as 404 or 409) are sent to the browser as messages; anything else is logged and reported as a generic failure.
+Below it, `handle()` is the plumbing every request goes through: work out the path, check the request comes from the app's own page, find the matching route, read the body as JSON, call the route's function, and send back what it returns as JSON.
 
-## 10. The interface (`public/app.js`)
+**How errors travel.** Code anywhere in `lib/` refuses a request by throwing `httpError(status, message)` from `lib/errors.js`, for example `httpError(409, 'That card already exists.')`. `handle()` catches it and sends that status and message to the page. The status says whose fault it is:
 
-There is no framework. Three ideas carry the whole file:
+| Status | Meaning | Example |
+|---|---|---|
+| 400 | The request itself is wrong | a setting outside its allowed range, invalid JSON |
+| 403 | Not allowed | a request from another website |
+| 404 | No such thing | a card that was deleted |
+| 409 | It clashes with what is stored | a duplicate card; a card that was already answered |
+| 500 | A bug in the app | anything thrown without a status |
 
-1. **`h(tag, attributes, ...children)`** creates one HTML element. Nested calls build a page. Because text goes in as text and never as HTML, content from your cards cannot break the page.
-2. **A view is a function** that fetches data and fills `<main id="app">`. When something changes, the view draws itself again from scratch. That is wasteful in theory and unnoticeable at this size, and it means there is never stale UI to track down.
-3. **The router** reads the part of the URL after `#` (`#/stats`, `#/note/12`) and calls the matching view. Browser back and forward work for free.
+Only a 500 is printed in the terminal, so the terminal shows real bugs and nothing else.
 
-Styling is in `public/style.css`. Colours are variables at the top of the file, with a second set for dark mode, so restyling means editing a dozen lines.
+**Starting.** `start(port)` creates the server. Running `node server.js` calls it for you; the tests and the sandbox script import the file and call `start()` themselves, the tests with port 0, which means "any free port".
+
+## 10. The interface (`public/`)
+
+There is no framework. The page is plain JavaScript split into small files, loaded by the browser directly: `index.html` loads `app.js`, and each file `import`s what it needs. There is no build step, so a change to any file shows up on the next page reload.
+
+### Four ideas carry all of it
+
+1. **`h(tag, attributes, ...children)` creates one HTML element** (`ui/dom.js`). Nested calls build a page:
+
+   ```js
+   h('button', { class: 'btn', onclick: save }, 'Save')
+   ```
+
+   Text always goes in as text and never as HTML, so content from your cards cannot break or hijack the page.
+
+2. **A view is a function that draws one page** (`views/*.js`). It fetches what it needs with `api()` and builds the page with `h()`. Pages that change while you use them (Review most of all) keep their state in a few local variables and call a `render()` function that redraws everything from those variables. Redrawing from scratch is wasteful in theory and unnoticeable at this size, and it means the screen can never disagree with the state.
+
+3. **The router picks the view** (`app.js`). It reads the part of the address after `#` (`#/stats`, `#/note/12`) and calls the matching view. Because the address changes on every navigation, the browser's back and forward buttons work for free.
+
+4. **Decisions are kept apart from drawing** (`shared/*.js`). "What does this key press do?" and "is this typed answer right?" are plain functions that take values and return values. They never touch the page, so `npm test` can run them without a browser.
+
+### What happens when you navigate
+
+`route()` in `app.js` runs at start-up and whenever the address changes:
+
+1. It asks the server for `/api/state` (settings, whether Claude is set up, how many cards you have) and stores the answer in `session` (`ui/common.js`), where any view can read it.
+2. It creates a new, empty `<main>` element that is not on screen yet, and hands it to the view inside a small object called `ctx`.
+3. The view loads its data and draws into that element.
+4. When the view is done, the new element replaces the old page.
+
+Two useful properties fall out of step 2. The old page stays visible until the new one is ready, so there is no blank flash. And if you click somewhere else while a slow page is still loading, the slow page is never put on screen, so it cannot overwrite the newer one. `latestOnly()` in `shared/review-logic.js` is the few lines that implement this "latest wins" rule; the Add page uses the same helper for its as-you-type lookups.
+
+### What a view receives: `ctx`
+
+| | |
+|---|---|
+| `ctx.page` | The element to draw into |
+| `ctx.arg` | The part after the page name: `'12'` for `#/note/12` |
+| `ctx.params` | Anything after `?` in the address, e.g. `ctx.params.get('tag')` |
+| `ctx.onKey(fn)` | Sets this page's keyboard shortcuts |
+| `ctx.hint(name)` | Shows or hides the first-visit hint strip |
+| `ctx.reload()` | Draws the page again from fresh data |
+
+Everything a view does outside its own page goes through `ctx`. That is what stops a page you have already left from changing the shortcuts or hints of the page you are on.
+
+### Reading one view: Review
+
+`views/review.js` is the busiest file and shows the pattern the others follow:
+
+- **State at the top:** `card`, `flipped`, `verdict`, `mode` and a few more variables describe everything on screen.
+- **Actions in the middle:** `flip()`, `grade()`, `undo()`, `toggleMode()`. Each changes the state, usually talks to the server, then calls `render()`.
+- **Drawing at the bottom:** `render()` chooses between the welcome screen, the "done" screen and a card, and builds it from the state.
+- **Keys:** the handler asks `reviewKeyAction()` what the key means, then calls the matching action. The rule that a held-down key does nothing lives there, with a test.
+
+### When something fails
+
+`api()` throws if the server refuses. A view catches the errors it can explain in context (the Add page shows "That card already exists"). Anything not caught reaches a single listener in `app.js` that shows the message on screen, so a failed click is never silent.
+
+### Styling
+
+All styling is in `public/style.css`. Colours are variables at the top of the file, with a second set for dark mode, so restyling means editing a dozen lines.
 
 ## 11. How to change things
 
 | I want to… | Start here |
 |---|---|
 | Change colours, sizes, spacing | `public/style.css`, variables at the top |
-| Change what a card shows | `reviewView()` in `public/app.js` |
+| Change what a card shows | `renderCard()` in `public/views/review.js` |
+| Change a keyboard shortcut | `reviewKeyAction()` in `public/shared/review-logic.js`, and the Help page |
 | Change learning steps or intervals | `STEPS` and `schedule()` in `lib/fsrs.js` |
 | Change the order cards appear | `nextCard()` in `lib/scheduler.js` |
-| Fix a wrong reading for a particle | `PARTICLES` in `lib/hanzi.js` |
+| Fix a wrong reading for a character on its own | `PREFERRED_READING` in `lib/hanzi.js` |
 | Change what Claude is asked | The `system` texts in `lib/claude.js` |
 | Change how offline suggestions are ranked | `offlineSuggestions()` in `lib/suggest.js` |
-| Add a statistic | Compute it in `lib/stats.js`, draw it in `statsView()` |
-| Add a field to cards | Add the column in `lib/db.js`, then `lib/notes.js`, then the forms in `app.js` |
-| Add a new page | A view function in `app.js`, an entry in `views`, a link in `index.html` |
+| Change the example cards for new users | `STARTER` in `lib/starter.js` |
+| Add a statistic | Compute it in `lib/stats.js`, draw it in `public/views/stats.js` |
+| Add a setting | A default and a validity rule in `lib/db.js`, a control in `public/views/settings.js` |
+| Add a field to cards | The column in `lib/db.js` (see below), then `lib/notes.js`, then the forms in `views/add.js` and `views/note.js` |
+| Add a new page | A file in `public/views/`, an entry in `VIEWS` in `public/app.js`, a link in `index.html` |
 
-Adding a column to an existing database needs one manual step, because `CREATE TABLE IF NOT EXISTS` does not alter a table that already exists:
+Adding a column to a table that already exists takes two edits in `lib/db.js`: add it to `USER_SCHEMA` (for new databases) and append a step to `MIGRATIONS` (for existing ones). Section 3 explains why. The app then upgrades your `user.db` by itself the next time it starts.
 
-```bash
-sqlite3 data/user.db "ALTER TABLE notes ADD COLUMN example TEXT NOT NULL DEFAULT ''"
-```
+When you fix a bug, add a test that fails without the fix. `test/core.test.js` has a block of "regression" tests that each reproduce one past bug; copy the nearest one.
 
 ### Trying changes safely: the sandbox
 
@@ -292,4 +391,6 @@ How it works: `lib/db.js` decides where the data lives from an environment varia
 - **See what the server returns** by opening an API address directly, for example <http://localhost:4747/api/stats>.
 - **Inspect the data** with `sqlite3 data/user.db`.
 - **Check you broke nothing** with `npm test`. The tests run against a temporary copy and never touch your cards.
+- **A message popped up at the bottom of the page**: that is a request the server refused or could not complete. The same message, with more detail, is in the browser console; if the terminal also printed an error, it is a bug on the server side.
+- **Find which file draws something** by its text: search the `public/` folder for the words you see on screen.
 - **After editing server code**, stop and restart `npm start`. Changes to files in `public/` only need a page reload.

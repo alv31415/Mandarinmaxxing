@@ -1,0 +1,24 @@
+// Talking to the server. Every request the page makes goes through api().
+
+/**
+ * api('GET', '/notes?q=你')  or  api('POST', '/notes', { hanzi: '你好' })
+ * Resolves with the JSON the server sent. If the server refuses (any 4xx/5xx status) it throws an
+ * Error whose message is the server's explanation and whose .status is the HTTP status, so a
+ * caller can react to one case (e.status === 409) and let the rest reach the on-screen error toast.
+ */
+export async function api(method, path, body) {
+  const options = { method };
+  if (body) {
+    options.headers = { 'content-type': 'application/json' };
+    options.body = JSON.stringify(body);
+  }
+  const res = await fetch('/api' + path, options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const error = new Error(data.error || 'Request failed');
+    error.status = res.status;
+    error.data = data;
+    throw error;
+  }
+  return data;
+}

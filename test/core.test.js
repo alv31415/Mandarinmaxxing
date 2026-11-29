@@ -205,7 +205,7 @@ let week = 0;
 const quietDay = () => { const d = new Date(Date.now() + (1000 + 30 * week++) * DAY); d.setHours(12, 0, 0, 0); return d.getTime(); };
 
 test('regression: a held key never acts, so holding space cannot grade an unseen card', async () => {
-  const { reviewKeyAction } = await import('../public/review-keys.js');
+  const { reviewKeyAction } = await import('../public/shared/review-logic.js');
   assert.deepEqual(reviewKeyAction({ key: ' ' }, { flipped: false }), { do: 'flip' });
   assert.equal(reviewKeyAction({ key: ' ', repeat: true }, { flipped: true }), null);      // auto-repeat after the flip
   assert.equal(reviewKeyAction({ key: '3', repeat: true }, { flipped: true }), null);
@@ -492,4 +492,44 @@ test('re-audit: the API only answers this computer\'s own pages, and ids must be
     assert.equal(await get('/api/notes', json, 'POST', '{"hanzi":"类型二","english":5}'), 400);
     assert.equal(await get('/api/settings', json, 'PUT', '{"__proto__":1,"toString":2}'), 200); // ignored, not stored
   } finally { server.close(); }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Page logic that needs no browser (public/shared/review-logic.js).
+
+test('page logic: suggested grade, the done-screen note, and "latest wins"', async () => {
+  const { suggestedGrade, waitingNote, latestOnly } = await import('../public/shared/review-logic.js');
+  assert.deepEqual(['ok', 'near', 'no', null].map(suggestedGrade), [3, 2, 1, 0]);
+
+  assert.equal(waitingNote({ newTotal: 0, newHeld: 0, limitReached: true }), '');
+  assert.match(waitingNote({ newTotal: 5, newHeld: 0, limitReached: true }), /^5 new cards waiting; today's limit/);
+  assert.match(waitingNote({ newTotal: 2, newHeld: 1, limitReached: false }), /^1 new card held until tomorrow/);
+  assert.equal(waitingNote({ newTotal: 2, newHeld: 0, limitReached: false }), ''); // they are simply next in line
+
+  const begin = latestOnly();
+  const first = begin();
+  assert.equal(first(), true);
+  const second = begin();                       // a newer job starts before the first has finished
+  assert.deepEqual([first(), second()], [false, true]);
+});
+
+test('page files: every import points at a file and a name that exists', async () => {
+  // The browser only reports a broken import when the page is opened. This catches it in `npm test`
+  // by reading each page file and checking its import lines against what the target file exports.
+  const { readFileSync, readdirSync, existsSync } = await import('node:fs');
+  const root = new URL('../public/', import.meta.url);
+  const files = ['app.js', ...['ui', 'views', 'shared'].flatMap((dir) => readdirSync(new URL(dir + '/', root)).map((f) => `${dir}/${f}`))];
+  assert.ok(files.length >= 16);
+  for (const file of files) {
+    const source = readFileSync(new URL(file, root), 'utf8');
+    for (const [, names, target] of source.matchAll(/^import \{([^}]+)\} from '([^']+)';$/gm)) {
+      const url = new URL(target, new URL(file, root));
+      assert.ok(existsSync(url), `${file} imports a missing file: ${target}`);
+      const exported = readFileSync(url, 'utf8');
+      for (const name of names.split(',').map((n) => n.trim()).filter(Boolean)) {
+        const escaped = name.replace(/[$]/g, '\\$&'); // $ is a legal name in JavaScript but special in a pattern
+        assert.match(exported, new RegExp(`export (async )?(function|const|let) ${escaped}(?![\\w$])`), `${file}: ${target} does not export ${name}`);
+      }
+    }
+  }
 });

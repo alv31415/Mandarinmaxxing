@@ -1,0 +1,100 @@
+// Small pieces used by several pages: what we know about the session, messages, Chinese text, labels.
+import { $, h } from './dom.js';
+import { HAN, toneOf } from '../shared/pinyin.js';
+
+/** Facts refreshed from GET /api/state on every navigation (see route() in app.js). */
+export const session = {
+  settings: { toneColors: true },
+  ai: false,          // is a Claude key set up?
+  deckSize: 0,        // number of notes; 0 means a first-time user
+  starterCount: 0,    // how many example cards the welcome screen offers
+};
+
+// ---------- messages ----------
+let toastTimer;
+/** A short message at the bottom of the screen that fades after a moment. */
+export function toast(message) {
+  const el = $('#toast');
+  el.textContent = message;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+}
+
+/** Hover tooltips: any element with a data-tip attribute shows that text next to the mouse. */
+export function installTooltips() {
+  const tip = $('#tip');
+  document.addEventListener('mousemove', (e) => {
+    const el = e.target.closest?.('[data-tip]');
+    if (!el) { tip.hidden = true; return; }
+    tip.textContent = el.dataset.tip;
+    tip.hidden = false;
+    tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + 'px';
+    tip.style.top = e.clientY - 34 + 'px';
+  });
+}
+
+// ---------- things the browser remembers between visits ----------
+// localStorage is a small key/value store the browser keeps per site address. It can be switched
+// off (private windows), so reads and writes must not be allowed to break the page.
+export function recall(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+export function remember(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, String(value));
+  } catch { /* storage unavailable: the choice just will not be remembered */ }
+}
+
+// ---------- Chinese text ----------
+/**
+ * Chinese text, with pinyin above each character and tone colours.
+ *   showPinyin  false to hide the pinyin (lists, and the question side of a card)
+ *   color       false to hide tone colours as well, so the question side does not give tones away
+ * Pinyin is matched to characters one syllable each; if the counts differ it is shown underneath instead.
+ */
+export function zh(hanzi, pinyin = '', { cls = '', showPinyin = true, color = true } = {}) {
+  const syllables = pinyin.trim().split(/\s+/).filter(Boolean);
+  const chars = [...hanzi];
+  const aligned = syllables.length === chars.filter((c) => HAN.test(c)).length;
+  const tones = session.settings.toneColors && color ? 'tones' : '';
+  const out = h('span', { class: `zh ${tones} ${cls}`, lang: 'zh-Hans' });
+  let i = 0;
+  for (const c of chars) {
+    if (!HAN.test(c) || !aligned) { out.append(c); continue; }
+    const syllable = syllables[i++];
+    const tone = 't' + toneOf(syllable);
+    out.append(showPinyin ? h('ruby', { class: tone }, c, h('rt', { class: tone }, syllable)) : h('span', { class: tone }, c));
+  }
+  if (!aligned && showPinyin && pinyin) return h('span', {}, out, h('div', { class: 'py' }, pinyin));
+  return out;
+}
+
+// ---------- labels ----------
+export const directionLabel = (direction) => (direction === 'zh2en' ? '中 → EN' : 'EN → 中');
+
+/** plural(1, 'card') -> "1 card";  plural(3, 'card') -> "3 cards" */
+export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** "in 5 min", "in 3 h", "in 12 d", or "due now" for a time in ms since 1970. */
+export function fmtDue(ms) {
+  const minutes = (ms - Date.now()) / 60000;
+  if (minutes <= 0) return 'due now';
+  if (minutes < 60) return `in ${Math.ceil(minutes)} min`;
+  if (minutes < 60 * 24) return `in ${Math.round(minutes / 60)} h`;
+  return `in ${Math.round(minutes / 1440)} d`;
+}
+
+export const dayLabel = (ms) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+
+/** A keyboard key drawn as a small box. */
+export const kbd = (key) => h('kbd', {}, key);
+
+// ---------- forms ----------
+/** { hanzi: <input>, english: <input> }  ->  { hanzi: '你好', english: 'Hello' } */
+export const formValues = (fields) => Object.fromEntries(Object.entries(fields).map(([name, el]) => [name, el.value]));
+
+/** Opens the Add page with this text filled in. */
+export function goAdd(hanzi) {
+  location.hash = '#/add?text=' + encodeURIComponent(hanzi);
+}

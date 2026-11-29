@@ -1,0 +1,220 @@
+// The Review page: shows the next due card, lets you flip and grade it, and repeats.
+// It keeps a little state in local variables (which card, flipped or not, …) and redraws the whole
+// page from that state with render() whenever something changes. That is simpler to reason about
+// than patching individual elements: the page always matches the variables.
+import { h, fill } from '../ui/dom.js';
+import { api } from '../ui/api.js';
+import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember } from '../ui/common.js';
+import { treeView } from '../ui/tree.js';
+import { checkTyped } from '../shared/pinyin.js';
+import { reviewKeyAction, suggestedGrade, waitingNote } from '../shared/review-logic.js';
+
+const GRADE_NAMES = { 1: 'Again', 2: 'Hard', 3: 'Good', 4: 'Easy' };
+
+export async function reviewView(ctx) {
+  const { page } = ctx;
+  let mode = recall('mode') === 'type' ? 'type' : 'flip'; // flip and self-grade, or type the answer
+  let scope = Number(recall('scope')) || 0;               // 0 = all cards, otherwise a tag id
+  let tags = [];
+  let card = null, counts = null, nextDue = null;
+  let flipped = false;   // is the answer side showing?
+  let verdict = null;    // result of checking a typed answer: 'ok' | 'near' | 'no' | null
+  let tree = null;       // the breakdown, once "Break down" was pressed
+  let started = 0;       // when this card was shown, to record how long the answer took
+  let busy = false;      // true while an answer is being saved, so a second press cannot grade the same card again
+
+  // ---------- actions ----------
+  async function load() {
+    const r = await api('GET', '/review/next' + (scope ? '?tag=' + scope : ''));
+    tags = r.tags;
+    scope = r.tag || 0; // the server answers with tag = null if that tag no longer exists
+    card = r.card;
+    counts = r.counts;
+    nextDue = r.nextDue;
+    flipped = false;
+    verdict = null;
+    tree = null;
+    started = Date.now();
+    render();
+  }
+
+  function flip() {
+    flipped = true;
+    render();
+  }
+
+  async function grade(rating) {
+    if (!card || !flipped || busy) return;
+    busy = true;
+    try {
+      // `reps` tells the server which version of the card we saw. It answers 409 if the card was
+      // answered since (a double press, another tab); then there is nothing to save, just move on.
+      const answer = { cardId: card.id, rating, mode, durationMs: Date.now() - started, reps: card.reps };
+      try { await api('POST', '/review/answer', answer); } catch (e) { if (e.status !== 409) throw e; }
+      await load();
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function undo() {
+    const r = await api('POST', '/review/undo');
+    if (!r.cardId) { toast('Nothing to undo'); return; }
+    toast('Undid the last answer');
+    await load();
+  }
+
+  function checkAnswer(typed) {
+    verdict = checkTyped(typed, card);
+    flip();
+  }
+
+  function toggleMode() {
+    mode = mode === 'type' ? 'flip' : 'type';
+    remember('mode', mode);
+    render();
+  }
+
+  async function toggleTree() {
+    tree = tree ? null : (await api('GET', '/notes/' + card.note_id)).tree;
+    render();
+  }
+
+  function chooseScope(e) {
+    scope = Number(e.target.value);
+    remember('scope', scope);
+    load();
+  }
+
+  async function addStarter() {
+    const r = await api('POST', '/starter');
+    session.deckSize = r.added;
+    toast(`Added ${r.added} example cards`);
+    ctx.hint('review');
+    await load();
+  }
+
+  // ---------- drawing ----------
+  /** The menu that switches between all cards and one tag. Nothing is drawn until a tag exists. */
+  function scopePicker() {
+    if (!tags.length) return null;
+    return h('select', { class: 'scope', title: 'Review all cards, or only one tag', onchange: chooseScope },
+      h('option', { value: 0, selected: !scope }, 'All cards'),
+      tags.map((t) => h('option', { value: t.id, selected: t.id === scope }, `${t.name} (${t.count})`)));
+  }
+
+  function render() {
+    if (!card && !session.deckSize) return renderWelcome();
+    if (!card) return renderDone();
+    renderCard();
+  }
+
+  /** Empty deck: a first-time user. */
+  function renderWelcome() {
+    ctx.onKey(null);
+    ctx.hint(null);
+    fill(page, h('div', { class: 'welcome' },
+      h('div', { class: 'zh' }, '你好'),
+      h('p', {}, 'Welcome. This is a flashcard app for learning Mandarin.'),
+      h('ul', {},
+        h('li', {}, h('b', {}, 'Review. '), 'Cards come back just before you would forget them.'),
+        h('li', {}, h('b', {}, 'Break down. '), 'See the characters and components each word is built from.'),
+        h('li', {}, h('b', {}, 'Grow. '), 'Get suggestions that reuse the characters you already know.')),
+      h('div', { class: 'row', style: 'justify-content:center' },
+        h('button', { class: 'btn primary', onclick: addStarter }, `Start with ${session.starterCount} example cards`),
+        h('a', { class: 'btn', href: '#/add' }, 'Add my own first card')),
+      h('p', { class: 'muted small', style: 'margin-top:16px' },
+        'The examples are ordinary cards: you can edit or delete them later.')));
+  }
+
+  /** Nothing to study right now. */
+  function renderDone() {
+    ctx.onKey((e) => { if (e.key === 'u' && !e.repeat) undo(); });
+    const scopeName = tags.find((t) => t.id === scope)?.name;
+    let headline = 'Nothing is due.';
+    if (scope) headline = `Nothing is due in “${scopeName}”.`;
+    else if (counts.doneToday) headline = `Done for now — ${counts.doneToday} reviews today.`;
+    fill(page, h('div', { class: 'done' },
+      h('div', { class: 'zh' }, '完成'),
+      h('p', {}, headline),
+      scope ? h('p', {}, scopePicker()) : null, // so you can switch back to all cards
+      h('p', { class: 'muted small' }, nextDue ? `Next card ${fmtDue(nextDue)}. ` : '', waitingNote(counts)),
+      h('div', { class: 'row', style: 'justify-content:center' },
+        h('a', { class: 'btn', href: '#/add' }, 'Add a phrase'),
+        h('a', { class: 'btn', href: '#/discover' }, 'Discover'))));
+  }
+
+  function renderCard() {
+    const zh2en = card.direction === 'zh2en';
+    const typing = mode === 'type' && !flipped;
+    const suggested = suggestedGrade(verdict);
+
+    // The two faces. Before flipping, a Chinese question hides pinyin and tone colours unless the
+    // "show pinyin on the question side" setting is on; otherwise they would give the answer away.
+    const reveal = flipped || session.settings.showPinyinOnFront;
+    const size = 'big' + ([...card.hanzi].length > 7 ? ' long' : '');
+    const chinese = (shown) => zh(card.hanzi, card.pinyin, { cls: size, showPinyin: shown, color: shown });
+    const english = () => h('div', { class: 'en' + (card.english.length > 60 ? ' long' : '') }, card.english);
+    const question = zh2en ? chinese(reveal) : english();
+    const answer = !flipped ? null : [
+      h('hr'),
+      zh2en ? english() : chinese(true),
+      card.notes && h('div', { class: 'muted small' }, card.notes),
+      card.needs_check ? h('div', { class: 'chip flag' }, 'translation was auto-filled — check it') : null,
+    ];
+
+    const input = !typing ? null : h('input', {
+      type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, autofocus: true,
+      placeholder: zh2en ? 'Type the pinyin (ni3 hao3 or nǐ hǎo), then Enter' : 'Type pinyin or characters, then Enter',
+      onkeydown: (e) => {
+        e.stopPropagation(); // keys typed here are text, not shortcuts
+        if (e.key !== 'Enter' || e.repeat) return;
+        e.preventDefault();
+        checkAnswer(e.target.value);
+      },
+    });
+
+    const verdictText = { ok: 'Correct.', near: 'Right syllables, but check the tones.', no: 'Not quite.' }[verdict];
+    const gradeButton = (g) => h('button', { class: 'btn' + (g === suggested ? ' suggested' : ''), onclick: () => grade(g) },
+      h('b', {}, GRADE_NAMES[g], kbd(g)),
+      h('span', {}, card.intervals[g])); // when the card would come back, e.g. "10m" or "4d"
+
+    fill(page,
+      h('div', { class: 'counts' },
+        h('span', {}, h('b', {}, counts.new), ' new'),
+        h('span', {}, h('b', {}, counts.learning), ' learning'),
+        h('span', {}, h('b', {}, counts.review), ' to review'),
+        h('span', {}, directionLabel(card.direction)),
+        scopePicker()),
+      h('div', { class: 'card', onclick: () => { if (!flipped && !typing) flip(); } },
+        question,
+        answer,
+        !flipped && !typing ? h('div', { class: 'hint' }, 'Recall it, then press space') : null),
+      typing ? h('div', { class: 'typed' }, input) : null,
+      flipped && verdict ? h('p', { class: `verdict center ${verdict}`, style: 'margin-top:12px' }, verdictText) : null,
+      flipped ? h('div', { class: 'grades' }, [1, 2, 3, 4].map(gradeButton)) : null,
+      h('div', { class: 'row spread under' },
+        h('div', { class: 'row' },
+          h('button', { class: 'btn quiet', onclick: toggleMode }, `Typing mode: ${mode === 'type' ? 'on' : 'off'}`, kbd('t')),
+          h('button', { class: 'btn quiet', onclick: undo }, 'Undo', kbd('u'))),
+        flipped ? h('div', { class: 'row' },
+          h('button', { class: 'btn quiet', onclick: toggleTree }, tree ? 'Hide breakdown' : 'Break down', kbd('b')),
+          h('a', { class: 'btn quiet', href: '#/note/' + card.note_id }, 'Edit')) : null),
+      tree ? treeView(tree) : null);
+    input?.focus();
+
+    ctx.onKey((e) => {
+      const inTextBox = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA';
+      if ((e.key === ' ' || e.key === 'Enter') && !inTextBox) e.preventDefault(); // stop space from scrolling the page
+      const action = reviewKeyAction({ key: e.key, repeat: e.repeat, typing: inTextBox }, { flipped, suggested });
+      if (!action) return;
+      if (action.do === 'flip') flip();
+      else if (action.do === 'grade') grade(action.rating);
+      else if (action.do === 'undo') undo();
+      else if (action.do === 'mode') toggleMode();
+      else if (action.do === 'tree') toggleTree();
+    });
+  }
+
+  await load();
+}

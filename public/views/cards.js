@@ -1,0 +1,87 @@
+// The Cards page: every card in the deck, with search and a tag filter.
+import { h, fill } from '../ui/dom.js';
+import { api } from '../ui/api.js';
+import { session, zh, fmtDue, plural } from '../ui/common.js';
+
+export async function cardsView(ctx) {
+  const list = h('div', { class: 'list' });
+  const count = h('span', { class: 'muted small' });
+  const tagBar = h('div', { class: 'tags' });
+  let query = '';   // the search text
+  let tag = 0;      // the selected tag id, 0 for all
+  let tags = [];
+
+  const refresh = () => Promise.all([drawTags(), drawList()]);
+
+  function selectTag(id) {
+    tag = id;
+    return refresh();
+  }
+
+  async function renameTag(current) {
+    const name = prompt('Rename this tag', current.name);
+    if (name == null) return; // cancelled
+    await api('PUT', '/tags/' + current.id, { name });
+    await refresh();
+  }
+
+  async function deleteTag(current) {
+    if (!confirm(`Delete the tag “${current.name}”? Its ${plural(current.count, 'card')} are kept.`)) return;
+    await api('DELETE', '/tags/' + current.id);
+    await selectTag(0);
+  }
+
+  async function drawTags() {
+    tags = await api('GET', '/tags');
+    if (!tags.some((t) => t.id === tag)) tag = 0; // the selected tag was deleted
+    if (!tags.length) {
+      fill(tagBar, h('span', { class: 'muted small' },
+        'No tags yet. Open a card to give it one, for example “colours” or “top 100”.'));
+      return;
+    }
+    const chip = (id, label) => h('button', { class: 'chip pick' + (id === tag ? ' on' : ''), onclick: () => selectTag(id) }, label);
+    const current = tags.find((t) => t.id === tag);
+    const actions = !current ? null : h('span', { class: 'row', style: 'gap:0; margin-left:auto' },
+      session.ai ? h('a', {
+        class: 'btn quiet', href: '#/discover?tag=' + current.id, title: 'Ask Claude for more cards that belong in this tag',
+      }, 'Suggest more') : null,
+      h('button', { class: 'btn quiet', onclick: () => renameTag(current) }, 'Rename'),
+      h('button', { class: 'btn quiet danger', onclick: () => deleteTag(current) }, 'Delete tag'));
+    fill(tagBar, chip(0, 'All'), tags.map((t) => chip(t.id, `${t.name} ${t.count}`)), actions);
+  }
+
+  /** Where a note is in its life: never studied, partly studied, due, or the time until it is due. */
+  function status(note) {
+    if (note.max_state === 0) return 'new';        // neither direction studied
+    if (note.min_state === 0) return 'started';    // one direction studied
+    return note.next_due <= Date.now() ? 'due' : fmtDue(note.next_due);
+  }
+
+  async function drawList() {
+    const notes = await api('GET', '/notes?q=' + encodeURIComponent(query) + (tag ? '&tag=' + tag : ''));
+    count.textContent = plural(notes.length, 'card');
+    const row = (n) => h('a', { class: 'item', href: '#/note/' + n.id },
+      h('div', {}, zh(n.hanzi, n.pinyin, { showPinyin: false }), h('div', { class: 'sub' }, n.pinyin)),
+      h('div', { class: 'mid' }, n.english),
+      h('div', { class: 'row end' },
+        n.tags.map((t) => h('span', { class: 'chip tag' }, t)),
+        n.needs_check ? h('span', { class: 'chip flag' }, 'check') : null,
+        h('span', { class: 'chip' }, status(n))));
+    const empty = h('p', { class: 'muted', style: 'padding:24px 4px' }, query || tag ? 'No matches.' : 'No cards yet.');
+    fill(list, notes.length ? notes.map(row) : empty);
+  }
+
+  // Search as you type, but wait for a 150 ms pause so each keystroke does not send a request.
+  let timer;
+  const onSearch = (e) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { query = e.target.value; drawList(); }, 150);
+  };
+
+  fill(ctx.page,
+    h('div', { class: 'row spread' }, h('h1', {}, 'Cards'), count),
+    h('input', { type: 'search', placeholder: 'Search characters, pinyin or English', oninput: onSearch }),
+    tagBar,
+    list);
+  await refresh();
+}

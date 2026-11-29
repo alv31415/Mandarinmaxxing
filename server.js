@@ -15,15 +15,16 @@ import { addStarterDeck, STARTER } from './lib/starter.js';
 import { listTags, renameTag, deleteTag } from './lib/tags.js';
 import { httpError } from './lib/errors.js';
 import { fileURLToPath } from 'node:url';
+import { realpathSync } from 'node:fs';
 
 const PUBLIC = path.join(ROOT, 'public');
 const db = openDb();
 
 /** A number from the URL or the request body that must be a whole number, such as a card id. */
-const id = (s) => {
-  const n = Number(s);
-  if (!Number.isInteger(n)) throw httpError(400, 'bad id');
-  return n;
+const id = (value) => {
+  const ok = typeof value === 'number' ? Number.isSafeInteger(value) && value >= 0 : typeof value === 'string' && /^\d{1,15}$/.test(value);
+  if (!ok) throw httpError(400, 'bad id');
+  return Number(value);
 };
 
 // Each route: [METHOD, /path/with/:params, handler({ params, query, body }) -> JSON-able value]
@@ -120,7 +121,7 @@ const routes = [
     tagId: body.tagId ? id(body.tagId) : null,
   })],
   ['POST', '/api/suggestions/dismiss', ({ body }) => {
-    dismissSuggestion(String(body.hanzi));
+    dismissSuggestion(body.hanzi);
     return { ok: true };
   }],
 ];
@@ -136,8 +137,9 @@ const MIME = {
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
 };
 
-// The three helpers below turn malformed input into a 400 ("your request is wrong") so that it is
-// not logged as a 500 ("the app has a bug"). That keeps the terminal log meaningful when debugging.
+// The helpers below turn malformed or unwelcome requests into a 400 or 403 ("your request is wrong
+// or not allowed") so that they are not logged as a 500 ("the app has a bug"). That keeps the
+// terminal log meaningful when debugging.
 
 /** The JSON body of a request. Always an object, so handlers can read body.x without checking. */
 async function readBody(req) {
@@ -160,13 +162,27 @@ function decodePath(pathname) {
   try { return decodeURIComponent(pathname); } catch { throw httpError(400, 'malformed URL'); }
 }
 
-/** Only pages this server serves may call the API (blocks other websites open in your browser). */
+/**
+ * Only pages this server serves may call the API. Without this, any website open in your browser
+ * could read your deck or spend your Claude credits by sending requests to localhost. Three checks:
+ */
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 function checkOrigin(req) {
-  const origin = req.headers.origin;
-  if (!origin) return; // not sent by same-page GETs or by tools like curl
+  // 1. The request must be addressed to this computer by a local name. A hostile site can point
+  //    its own domain at 127.0.0.1 ("DNS rebinding"); its requests then arrive with that domain here.
   let host = null;
-  try { host = new URL(origin).host; } catch { /* "null" or junk: not one of our pages */ }
-  if (host !== req.headers.host) throw httpError(403, 'forbidden');
+  try { host = new URL('http://' + req.headers.host).hostname; } catch { /* missing or junk */ }
+  if (!LOCAL_HOSTS.has(host)) throw httpError(403, 'forbidden');
+  // 2. Browsers label each request with where it came from. Only our own pages ("same-origin") and
+  //    an address typed by hand ("none") are accepted. Tools such as curl send no label at all.
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') throw httpError(403, 'forbidden');
+  // 3. When the page's address is sent (Origin), it must be this server's own address.
+  const origin = req.headers.origin;
+  if (!origin) return;
+  let originHost = null;
+  try { originHost = new URL(origin).host; } catch { /* "null" or junk: not one of our pages */ }
+  if (originHost !== req.headers.host) throw httpError(403, 'forbidden');
 }
 
 async function handle(req, res) {
@@ -219,4 +235,5 @@ export function start(port = Number(process.env.PORT) || 4747) {
 
 // Start straight away when run as `node server.js`, but not when another file imports this one
 // (the tests and scripts/sandbox.js call start() themselves).
-if (process.argv[1] === fileURLToPath(import.meta.url)) start();
+// realpathSync: compare real locations, so starting through a shortcut (symlink) still counts.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) start();

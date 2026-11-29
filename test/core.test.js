@@ -233,9 +233,7 @@ test('regression: the new-card count never promises a card that nextCard will no
   setSettings({ newPerDay: 500 });
   try {
     await withNotes([['回归二', 'regression two'], ['回归三', 'regression three']], ({ ids, db, cardOf }) => {
-      const { listTags } = { listTags: () => db.prepare("SELECT id FROM tags WHERE name = 'reg-scope'").get() };
-      db.prepare("INSERT INTO tags(name) VALUES('reg-scope')").run();
-      const tag = listTags().id;
+      const tag = Number(db.prepare("INSERT INTO tags(name) VALUES('reg-scope')").run().lastInsertRowid);
       ids.forEach((i) => db.prepare('INSERT INTO note_tags(note_id, tag_id) VALUES(?, ?)').run(i, tag));
       const now = quietDay();
       assert.equal(counts(now, db, tag).new, 4);
@@ -246,6 +244,11 @@ test('regression: the new-card count never promises a card that nextCard will no
       const tomorrow = counts(now + DAY, db, tag);
       assert.equal(tomorrow.new, 2);
       assert.equal(nextCard(now + DAY, db, tag).direction, 'en2zh');
+      // studying one direction only: the other direction's cards are neither counted nor offered
+      setSettings({ directions: 'zh2en' });
+      const oneWay = counts(now + DAY, db, tag);
+      assert.deepEqual([oneWay.new, oneWay.newTotal, nextCard(now + DAY, db, tag)], [0, 0, null]);
+      setSettings({ directions: 'both' });
       db.prepare('DELETE FROM tags WHERE id = ?').run(tag);
     });
   } finally { setSettings({ newPerDay: before }); }
@@ -291,11 +294,11 @@ test('regression: settings reject values that would break scheduling', async () 
 // ---------------------------------------------------------------------------------------------
 // Cleanup-stage tests: behaviours that were made consistent and should stay that way.
 
-test('one pinyin module: the page and the server check answers with the same code', async () => {
+test('typed answers: one pinyin module, and spacing or numbering does not change the verdict', async () => {
   const shared = await import('../public/shared/pinyin.js');
   const server = await import('../lib/hanzi.js');
-  assert.equal(server.normalizePinyin, shared.normalizePinyin);        // literally the same function
-  assert.equal(server.toneOf, shared.toneOf);
+  assert.equal(server.normalizePinyin, shared.normalizePinyin);        // lib/hanzi.js re-exports the page's functions,
+  assert.equal(server.toneOf, shared.toneOf);                          // so there is no second copy to drift
   const card = { hanzi: '你好！', pinyin: 'nǐ hǎo' };
   assert.equal(shared.checkTyped('ni3 hao3', card), 'ok');
   assert.equal(shared.checkTyped('Nǐ Hǎo', card), 'ok');
@@ -306,6 +309,17 @@ test('one pinyin module: the page and the server check answers with the same cod
   assert.equal(shared.checkTyped('你们', card), 'no');
   assert.equal(shared.checkTyped('ni men', card), 'no');
   assert.equal(shared.checkTyped('   ', card), null);
+  // tone marks typed without spaces: the syllables cannot be counted, the written tones still can
+  assert.equal(shared.checkTyped('nǐhǎo', card), 'ok');
+  assert.equal(shared.checkTyped('níhǎo', card), 'near');
+  assert.equal(shared.checkTyped('ni2hao3', card), 'near');            // numbered, unspaced, one wrong tone
+  assert.equal(shared.checkTyped('nihao', card), 'near');
+  // neutral-tone syllables
+  const thanks = { hanzi: '谢谢', pinyin: 'xiè xie' };
+  for (const good of ['xiè xie', 'xie4 xie5', 'xie4xie', 'xie4 xie', 'xièxie']) assert.equal(shared.checkTyped(good, thanks), 'ok', good);
+  for (const off of ['xie xie4', 'xie4 xie4', 'xie xie']) assert.equal(shared.checkTyped(off, thanks), 'near', off);
+  assert.equal(shared.normalizePinyin('Ni3hao3', { tones: false }), 'nihao');
+  assert.equal(shared.normalizePinyin('lu:4 se4'), shared.normalizePinyin('lǜ sè'));
 });
 
 test('one rule for "the same card": punctuation and spaces do not make a new card', async () => {
@@ -357,4 +371,125 @@ test('server: malformed requests are answered as client errors, not crashes', as
     assert.equal(await status('/shared/pinyin.js'), 200);
     assert.deepEqual(errors, []);
   } finally { console.error = realError; server.close(); }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Found by the re-audit of the fixes above.
+
+test('re-audit: look-alike cards from an older version can still be edited', async () => {
+  const { updateNote, deleteNote } = await import('../lib/notes.js');
+  const { openDb } = await import('../lib/db.js');
+  const db = openDb();
+  const a = createNote({ hanzi: '双胞胎', english: 'twins' });
+  // an older version allowed this second card; put it in the way it would have been stored
+  const b = Number(db.prepare("INSERT INTO notes(hanzi, pinyin, english, created_at) VALUES('双胞胎！', 'x', 'twins!', 0)").run().lastInsertRowid);
+  try {
+    assert.equal(updateNote(a, { english: 'a pair of twins' }).english, 'a pair of twins');
+    assert.deepEqual(updateNote(b, { tags: ['legacy'] }).tags, ['legacy']);
+    assert.equal(updateNote(b, { hanzi: '双胞胎？' }).hanzi, '双胞胎？');       // same characters as before: allowed
+    // changing a different card's characters into theirs is still refused
+    const c = createNote({ hanzi: '独生子', english: 'only child' });
+    try { assert.throws(() => updateNote(c, { hanzi: '双胞胎。' }), (e) => e.status === 409); } finally { deleteNote(c); }
+  } finally { deleteNote(a); deleteNote(b); }
+});
+
+test('re-audit: wrong kinds of values are refused as bad requests and nothing is stored', async () => {
+  const { updateNote } = await import('../lib/notes.js');
+  const { dismissSuggestion } = await import('../lib/suggest.js');
+  const { setSettings, getSettings, openDb } = await import('../lib/db.js');
+  const db = openDb();
+  const bad = (fn, label) => assert.throws(fn, (e) => e.status === 400, label);
+  const before = db.prepare('SELECT COUNT(*) n FROM notes').get().n;
+  for (const body of [{ hanzi: '类型', english: 5 }, { hanzi: '类型', pinyin: ['a'] }, { hanzi: '类型', notes: {} }, { hanzi: 5 }, null, 'x']) {
+    bad(() => createNote(body), JSON.stringify(body));
+  }
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM notes').get().n, before);
+  await withNotes([['类型', 'type']], ({ ids }) => {
+    for (const patch of [{ pinyin: 5 }, { english: {} }, { notes: [] }, null]) bad(() => updateNote(ids[0], patch), JSON.stringify(patch));
+    // emptied fields are filled in again, never stored blank
+    const emptied = updateNote(ids[0], { english: '', pinyin: ' ' });
+    assert.ok(emptied.english && emptied.pinyin);
+    assert.equal(emptied.needs_check, 1);
+  });
+  for (const junk of [undefined, null, 5, '', 'abc']) bad(() => dismissSuggestion(junk), String(junk));
+  // names every object inherits are not settings
+  const settings = getSettings();
+  assert.deepEqual(setSettings({ toString: 1, constructor: 2, valueOf: 3, __proto__: 4 }), settings);
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM settings WHERE key IN ('toString', 'constructor', 'valueOf', '__proto__')").get().n, 0);
+});
+
+test('re-audit: "do I already have this?" ignores punctuation everywhere', async () => {
+  const { openDb } = await import('../lib/db.js');
+  const { storedSuggestions } = await import('../lib/suggest.js');
+  const db = openDb();
+  db.prepare("INSERT INTO suggestions(hanzi, source, created_at) VALUES('颜色', 'claude', 0)").run();
+  const hskBefore = stats().hsk.reduce((n, r) => n + r.known, 0);
+  await withNotes([['颜色！', 'colour!'], ['你们。', 'you (plural).']], () => {
+    assert.equal(storedSuggestions().some((s) => s.hanzi === '颜色'), false);   // no longer offered as new
+    assert.equal(db.prepare("SELECT status FROM suggestions WHERE hanzi = '颜色'").get().status, 'added');
+    assert.equal(stats().hsk.reduce((n, r) => n + r.known, 0), hskBefore + 2);  // both are HSK words
+    assert.equal(offlineSuggestions(200).some((s) => s.hanzi === '你们' || s.hanzi === '颜色'), false);
+  });
+  db.prepare("DELETE FROM suggestions WHERE hanzi = '颜色'").run();
+});
+
+test('re-audit: study days follow the calendar and the 04:00 rollover', async () => {
+  const { dayStart, shiftDay } = await import('../lib/scheduler.js');
+  const at = (y, m, d, h, min = 0) => new Date(y, m - 1, d, h, min).getTime();
+  assert.equal(dayStart(at(2026, 3, 10, 3, 59)), at(2026, 3, 9, 4));    // before 04:00 still belongs to yesterday
+  assert.equal(dayStart(at(2026, 3, 10, 4, 0)), at(2026, 3, 10, 4));
+  // a whole year of consecutive study days, crossing any clock changes in this time zone
+  let day = dayStart(at(2026, 1, 1, 12));
+  for (let i = 0; i < 365; i++) {
+    const next = shiftDay(day, 1);
+    assert.equal(new Date(next).getHours(), 4);
+    assert.equal(shiftDay(next, -1), day);
+    assert.equal(dayStart(next + 12 * 3600000), next);
+    day = next;
+  }
+  // reviews at 03:30 and 04:30 on the same morning fall on two different study days
+  await withNotes([['凌晨', 'small hours']], ({ ids, db, cardOf }) => {
+    const card = cardOf(ids[0], 'zh2en').id, base = quietDay();
+    const morning = new Date(base); morning.setHours(3, 30, 0, 0);
+    const log = db.prepare("INSERT INTO reviews(card_id, ts, rating, mode, prev) VALUES(?, ?, 3, 'flip', '{}')");
+    log.run(card, morning.getTime());
+    log.run(card, morning.getTime() + 3600000);
+    const s = stats(morning.getTime() + 2 * 3600000);
+    assert.equal(s.totals.streak, 2);
+    assert.deepEqual(s.activity.slice(-2).map((d) => d.reviews), [1, 1]);
+    assert.equal(s.activity.length, 30);
+    assert.equal(s.forecast.length, 14);
+  });
+});
+
+test('re-audit: the API only answers this computer\'s own pages, and ids must be whole numbers', async () => {
+  const http = await import('node:http');
+  const { start } = await import('../server.js');
+  const server = await start(0);
+  const port = server.address().port;
+  // fetch() will not let a program choose the Host header, so these requests are made by hand
+  const get = (path, headers = {}, method = 'GET', body = null) => new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path, method, headers }, (res) => { res.resume(); resolve(res.statusCode); });
+    req.on('error', reject);
+    req.end(body);
+  });
+  const json = { 'content-type': 'application/json' };
+  try {
+    assert.equal(await get('/api/state'), 200);
+    assert.equal(await get('/api/state', { host: `localhost:${port}` }), 200);
+    assert.equal(await get('/api/state', { host: 'evil.example' }), 403);                       // DNS rebinding
+    assert.equal(await get('/api/state', { host: 'evil.example', origin: 'http://evil.example' }), 403);
+    assert.equal(await get('/api/state', { 'sec-fetch-site': 'cross-site' }), 403);             // another website
+    assert.equal(await get('/api/state', { 'sec-fetch-site': 'same-site' }), 403);
+    assert.equal(await get('/api/state', { 'sec-fetch-site': 'same-origin' }), 200);
+    assert.equal(await get('/api/state', { 'sec-fetch-site': 'none' }), 200);                   // typed into the address bar
+    assert.equal(await get('/', { host: 'evil.example' }), 200);                                // the page itself holds no data
+    for (const id of ['true', '0x1', '%201', '1.5', '-1']) assert.equal(await get(`/api/notes/${id}`), 400, id);
+    for (const cardId of [true, [2], '0x1', null, 1.5]) {
+      assert.equal(await get('/api/review/answer', json, 'POST', JSON.stringify({ cardId, rating: 3 })), 400, JSON.stringify(cardId));
+    }
+    assert.equal(await get('/api/suggestions/dismiss', json, 'POST', '{}'), 400);
+    assert.equal(await get('/api/notes', json, 'POST', '{"hanzi":"类型二","english":5}'), 400);
+    assert.equal(await get('/api/settings', json, 'PUT', '{"__proto__":1,"toString":2}'), 200); // ignored, not stored
+  } finally { server.close(); }
 });

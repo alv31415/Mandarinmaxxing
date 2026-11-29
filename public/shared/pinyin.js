@@ -1,6 +1,7 @@
-// Pinyin and answer-checking helpers used by BOTH the server (lib/hanzi.js) and the page.
-// The browser can only load files inside public/, so code that both sides need lives here and
-// the server imports it from this folder. One copy means the tests cover the code that really runs.
+// Pinyin and answer-checking helpers. The page uses all of them; the server (lib/hanzi.js) uses
+// the character helpers and the tone-mark table. The browser can only load files inside public/,
+// so shared code lives here and the server imports it from this folder. One copy means the tests
+// in test/core.test.js exercise exactly the code the page runs.
 // Nothing in this file touches the page or the database: plain functions, text in, text out.
 
 export const HAN = /\p{Script=Han}/u;
@@ -21,34 +22,59 @@ export function toneOf(syl) {
 }
 
 /**
- * Comparison form of pinyin, so differently typed answers can be compared:
- * "nǐ hǎo", "ni3 hao3" and "Ni3hao3" all become "ni3hao3". With { tones: false }: "nihao".
+ * Breaks typed pinyin into what can be compared:
+ *   letters  the sounds with tones removed and everything joined: "nihao"
+ *   tones    one tone per syllable, when the syllables can be told apart; otherwise null
+ *   marked   the tones that were written (neutral ones left out), in order
+ * Syllables can be told apart when they are separated by spaces or each end in a number
+ * ("nǐ hǎo", "ni3hao3"). In "nǐhǎo" they cannot: the text is one run with two tone marks, and
+ * working out where one syllable ends would need a full table of Mandarin syllables.
+ */
+function parsePinyin(s) {
+  const runs = s.toLowerCase().replace(/u:|v/g, 'ü').match(/[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+[1-5]?/g) || [];
+  let letters = '', countable = true;
+  const tones = [], marked = [];
+  for (const run of runs) {
+    const number = /[1-5]$/.test(run) ? Number(run.at(-1)) : 0;
+    const found = [];
+    for (const ch of number ? run.slice(0, -1) : run) {
+      if (MARK_TO_BASE[ch]) { letters += MARK_TO_BASE[ch][0]; found.push(MARK_TO_BASE[ch][1]); } else letters += ch;
+    }
+    if (number) found.push(number);
+    if (found.length > 1) countable = false; // several tones in one run: more than one syllable in it
+    tones.push(found[0] || 5);
+    marked.push(...found.filter((t) => t !== 5));
+  }
+  return { letters, tones: countable ? tones : null, marked };
+}
+
+/**
+ * Comparison form of pinyin: "nǐ hǎo", "ni3 hao3" and "Ni3hao3" all become "ni3hao3".
+ * With { tones: false } only the sounds are kept: "nihao".
  */
 export function normalizePinyin(s, { tones = true } = {}) {
-  let out = '';
-  const syllables = s.toLowerCase().replace(/u:|v/g, 'ü').split(/[^a-zü1-5āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+/);
-  for (const syl of syllables) {
-    if (!syl) continue;
-    if (/[1-5]$/.test(syl)) { out += tones ? syl : syl.slice(0, -1); continue; } // already numbered: "hao3"
-    let tone = 5, base = '';
-    for (const ch of syl) {
-      if (MARK_TO_BASE[ch]) { base += MARK_TO_BASE[ch][0]; tone = MARK_TO_BASE[ch][1]; } else base += ch;
-    }
-    out += tones ? base + tone : base;
-  }
-  return out;
+  const p = parsePinyin(s);
+  if (!tones) return p.letters;
+  return (s.toLowerCase().replace(/u:|v/g, 'ü').match(/[^\s\d'·,.-]+[1-5]?/g) || []).map((run) => {
+    const one = parsePinyin(run);
+    return one.letters + (one.marked[0] || 5);
+  }).join('');
 }
 
 /**
  * Marks a typed answer against a card. The answer may be characters or pinyin.
- * Returns 'ok', 'near' (right syllables, wrong tones), 'no', or null when nothing was typed.
+ * Returns 'ok', 'near' (right sounds, wrong or missing tones), 'no', or null when nothing was typed.
  */
 export function checkTyped(typed, { hanzi, pinyin }) {
   typed = typed.trim();
   if (!typed) return null;
   const han = hanChars(typed).join('');
   if (han) return han === hanChars(hanzi).join('') ? 'ok' : 'no';
-  if (normalizePinyin(typed) === normalizePinyin(pinyin)) return 'ok';
-  if (normalizePinyin(typed, { tones: false }) === normalizePinyin(pinyin, { tones: false })) return 'near';
-  return 'no';
+  const answer = parsePinyin(typed), card = parsePinyin(pinyin);
+  if (answer.letters !== card.letters) return 'no';
+  const same = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
+  // Syllable by syllable when both sides can be counted the same way…
+  if (answer.tones && card.tones && answer.tones.length === card.tones.length) return same(answer.tones, card.tones) ? 'ok' : 'near';
+  // …otherwise (tone marks typed without spaces) compare the written tones in order.
+  return same(answer.marked, card.marked) ? 'ok' : 'near';
 }

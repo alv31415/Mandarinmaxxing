@@ -62,12 +62,29 @@ Running it again is safe: cards you already have are skipped. Other export forma
 
 | Page | What it is for |
 |---|---|
-| **Review** | Study the cards that are due, all of them or one tag at a time. `Space` flips, `1`–`4` grade, `u` undoes, `t` switches typing mode, `b` shows the breakdown. |
-| **Cards** | Search, open and edit everything in your deck. Group cards with tags of your own ("colours", "top 100"); a card can have several. |
+| **Review** | Study the cards that are due, all of them or one tag at a time. `Space` flips, `1`–`4` grade, `u` undoes, `t` switches typing mode, `b` shows the breakdown. From the breakdown you can add a new card or edit an existing one in a side panel, without leaving the review. |
+| **Cards** | Search, open, edit and delete everything in your deck. Group cards with tags of your own ("colours", "top 100"); a card can have several. |
 | **Add** | Type a phrase; see its breakdown and which parts you already know; save it as a card. |
 | **Discover** | Suggestions: semantic ones from Claude, and offline ones built from characters you know. |
 | **Stats** | Review activity, radicals and components across your deck, hardest cards. |
-| **Settings** | New cards per day, directions, target recall, tone colours. |
+| **Settings** | New cards per day, directions, target recall, tone colours, how deep a breakdown opens. |
+
+A breakdown of a long phrase can get large. The buttons above it choose how deep it goes (words, characters or components), and the small **+** and **−** under a word or character open or close just that one.
+
+## Try changes safely
+
+`npm run sandbox` starts a second copy of the app at <http://localhost:4748> with its own cards, so nothing you do there touches your real deck. It can run next to the real app.
+
+| Command | What you get |
+|---|---|
+| `npm run sandbox` | The sandbox as you last left it (empty the first time) |
+| `npm run sandbox -- --reset` | An empty deck, as a new user sees the app |
+| `npm run sandbox -- --copy` | A fresh copy of your real deck to experiment on |
+| `npm run sandbox -- --no-ai` | Claude switched off for this run; combine it with the others |
+
+The sandbox uses your real Claude key, and so your real credits, unless you add `--no-ai`.
+
+`npm test` runs the automated tests. They use a temporary deck and never contact Claude.
 
 ## Troubleshooting
 

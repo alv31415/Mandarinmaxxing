@@ -1,7 +1,7 @@
 // Pinyin and answer-checking helpers. The page uses all of them; the server (lib/dictionary.js) uses
 // the character helpers and the tone-mark table. The browser can only load files inside public/,
 // so shared code lives here and the server imports it from this folder. One copy means the tests
-// in test/core.test.js exercise exactly the code the page runs.
+// in test/text.test.js exercise exactly the code the page runs.
 // Nothing in this file touches the page or the database: plain functions, text in, text out.
 
 export const HAN = /\p{Script=Han}/u;

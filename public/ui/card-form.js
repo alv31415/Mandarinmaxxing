@@ -1,7 +1,7 @@
 // The form for adding a card. There is one form and two places that show it: the Add page, and the
 // side panel when you press "Add as card" in a breakdown. Both call cardForm(), so a change made
 // here appears in both.
-import { h, fill } from './dom.js';
+import { h } from './dom.js';
 import { api } from './api.js';
 import { session, toast, formValues, saveOnEnter, escapeTo, deckChanged, withBusy } from './common.js';
 import { tagEditor } from './tags.js';

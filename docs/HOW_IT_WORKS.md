@@ -29,9 +29,11 @@ When you press `3` (Good) on a card, this happens:
 3. `answer()` reads the card row from SQLite, asks `lib/fsrs.js` for the new schedule, writes the updated card and a row in the review log.
 4. The browser asks `GET /api/review/next` and draws the next card.
 
+Step 1 also sends how many times the card had been answered when you saw it. If the card was answered since (a double key press, a second tab), the server refuses with a 409 and nothing is recorded twice.
+
 **Why this shape.** A browser UI needs no installation and is easy to restyle. A local server is needed because a web page cannot read files on your disk or keep an API key secret. Everything runs on `127.0.0.1`, which means only this Mac can reach it.
 
-**Why so few dependencies.** Node 26 ships with an HTTP server, SQLite and a test runner. The only installed package is the Anthropic SDK, and the app runs without it.
+**Why so few dependencies.** Node.js (version 24 or newer) ships with an HTTP server, SQLite and a test runner. The only installed package is the Anthropic SDK, and the app runs without it.
 
 ## 2. Files, in reading order
 
@@ -62,26 +64,26 @@ When you press `3` (Good) on a card, this happens:
 | `public/app.js` | The router: which page to show for which address |
 | `public/views/*.js` | One file per page: `review`, `cards`, `note`, `add`, `discover`, `stats`, `settings`, `help` |
 | `public/ui/dom.js` | `h()`, the function every element on screen is built with |
-| `public/ui/api.js` | `api()`, the function every request to the server goes through |
-| `public/ui/common.js` | Shared small pieces: messages, Chinese text with pinyin, labels |
-| `public/ui/tree.js` | The breakdown tree |
+| `public/ui/api.js` | `api()`, the function every request to the server goes through, and `apiOrNull()` for things that may have been deleted |
+| `public/ui/common.js` | Shared small pieces: messages, Chinese text with pinyin, labels, form helpers |
+| `public/ui/tree.js` | The breakdown tree, with its depth buttons and the + / − under each node |
 | `public/ui/panel.js` | The side panel that opens from the tree: details, adding a card, opening a card |
 | `public/ui/card-form.js` | The form for adding a card, shown by the Add page and by the side panel |
 | `public/ui/card-editor.js` | The memory table and edit form of an existing card, shown by the card's page and by the side panel |
 | `public/ui/tags.js`, `hints.js` | The tag picker; the first-visit hints |
 | `public/style.css` | All styling |
 
-**Used by both**
+**Logic with no drawing in it** (used by the page and run by the tests; `pinyin.js` is also used by the server)
 
 | File | Read it to understand |
 |---|---|
-| `public/shared/pinyin.js` | Pinyin handling and checking a typed answer |
+| `public/shared/pinyin.js` | Pinyin handling, checking a typed answer, and the "same card" key |
 | `public/shared/review-logic.js` | What a key press means on the Review page, and other decisions with no drawing in them |
 | `public/shared/latest-only.js` | The "latest wins" guard for anything that waits on the server |
 | `public/shared/keys.js` | Which Enter presses mean "save" (not the one that confirms characters on a Chinese keyboard) |
 | `public/shared/tree-depth.js` | How much of a breakdown is open: the depth of the whole tree, and nodes opened or closed by hand |
 
-These live under `public/` because a browser can only load files from that folder; the server imports them from there. Having one copy means the tests exercise the same code the page runs.
+These live under `public/` because a browser can only load files from that folder; the server and the tests import them from there. Having one copy means the tests exercise the same code the page runs.
 
 **Scripts and tests**
 
@@ -92,7 +94,7 @@ These live under `public/` because a browser can only load files from that folde
 | `scripts/polish.js` | One-off pinyin correction with Claude |
 | `scripts/sandbox.js` | Running a safe test copy of the app |
 | `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |
-| `test/helpers.js` | The set-up every test file shares: a throwaway data folder |
+| `test/helpers.js` | The set-up every test file shares: a throwaway data folder, and Claude switched off |
 
 A note on JavaScript modules: `import { x } from './file.js'` pulls a function out of another file, and `export function x` makes it available. That is the only mechanism connecting the files.
 
@@ -120,12 +122,12 @@ sqlite> .quit
 
 | Table | One row is | Key columns |
 |---|---|---|
-| `notes` | A phrase you are learning | `hanzi`, `pinyin`, `english`, `notes`, `needs_check` |
+| `notes` | A phrase you are learning | `hanzi`, `card_key`, `pinyin`, `english`, `notes`, `needs_check` |
 | `cards` | One review direction of a note | `note_id`, `direction`, `state`, `due`, `stability`, `difficulty` |
 | `reviews` | One time you answered a card | `card_id`, `ts`, `rating`, `mode`, `duration_ms`, `prev` |
 | `tags` | A label you invented, such as "colours" | `name` |
 | `note_tags` | One tag on one note | `note_id`, `tag_id` |
-| `suggestions` | A Claude suggestion, or a dismissed word | `hanzi`, `reason`, `status` |
+| `suggestions` | A Claude suggestion, or a dismissed word | `hanzi`, `reason`, `status`, `tag` |
 | `ai_cache` | A stored Claude answer | `key`, `response` |
 | `settings` | One setting | `key`, `value` |
 
@@ -133,7 +135,7 @@ sqlite> .quit
 
 **Why tags need two tables.** A note can have several tags, and a tag can be on many notes. A single `tag` column on `notes` could hold only one, and a comma-separated list in that column would be awkward to search and rename. The standard answer is a third table with one row per pairing: `note_tags` says "note 12 has tag 3". Finding a tag's cards, or a card's tags, is then one lookup in that table. Renaming a tag changes one row in `tags` and every card follows. The code is in `lib/tags.js`.
 
-**Tags and review.** Choosing a tag on the Review page only filters which cards the queue offers (`scopeFilter` in `lib/scheduler.js`). Progress lives on the card, never on the tag, so a card with two tags has one schedule and is done for both once reviewed. The daily limit of new cards is likewise counted across the whole deck.
+**Tags and review.** Choosing a tag on the Review page only filters which cards the queue offers (the `SCOPE` condition in `lib/scheduler.js`). Progress lives on the card, never on the tag, so a card with two tags has one schedule and is done for both once reviewed. The daily limit of new cards is likewise counted across the whole deck.
 
 **Tags elsewhere.** Stats has a "By tag" table (`stats()` in `lib/stats.js` joins `note_tags` to `cards` and `reviews`). On Discover, Claude can be asked for ideas to grow one tag: the tag's name and cards are sent along with the deck, each idea is stored with that tag name in `suggestions.tag`, and adding the idea gives the new card the tag. The offline suggestions do not use tags, because the dictionary knows which characters a word shares with yours but not what topic it belongs to.
 
@@ -147,16 +149,16 @@ sqlite> .quit
 
 ### Reading the SQL
 
-Queries look like this one from `scheduler.js`:
+Queries look like this one, simplified from `nextCard()` in `scheduler.js`:
 
 ```sql
 SELECT c.*, n.hanzi, n.pinyin, n.english
 FROM cards c JOIN notes n ON n.id = c.note_id
-WHERE c.state = 2 AND c.due <= ?
+WHERE c.state = 2 AND c.due <= :now
 ORDER BY c.due LIMIT 1
 ```
 
-Read it as: take cards (`c`) together with the note each belongs to (`n`); keep those in review state that are due; return the earliest one. The `?` is filled in safely by the code (`.get(now)`), which avoids building SQL out of strings.
+Read it as: take cards (`c`) together with the note each belongs to (`n`); keep those in review state that are due; return the earliest one. `:now` is a *named parameter*: the code supplies its value separately (`.get({ now })`), and SQLite treats it strictly as data. Values are never pasted into the SQL text, which is what makes it impossible for odd input to change the query.
 
 `tx(db, fn)` in `db.js` runs several writes as one *transaction*: either all of them happen or none do. `answer()` uses it so a card can never be updated without its log row.
 
@@ -243,6 +245,16 @@ Claude is given the recorded etymology and told to keep history and memory trick
 
 **Why components stop where they do.** Decomposing all the way down ends in single strokes (二 into 一 and 一), which teaches nothing. A component is opened further only if one of its own parts is itself a compound.
 
+### How much of the tree is showing
+
+A long phrase makes a tree too big to take in, so the page does not have to draw all of it. The server always sends the whole tree; what is open is decided in the browser, by the small functions in `public/shared/tree-depth.js`:
+
+- The **breakdown depth** setting (`words`, `chars` or `parts`) says how far a tree opens at first.
+- Three buttons above each tree change the depth of the whole tree.
+- A small + or − under any node opens or closes just that node, one layer at a time.
+
+A drawn tree remembers its depth and the nodes you changed by hand in a small object (`newTreeState()`). Nodes are remembered by position ("second child of the first word"), not by object, so the memory survives the tree being fetched again, for instance after you add a card from the side panel. Review keeps one such object per card on screen; the card's page and the Add page keep one too.
+
 **Why the tree is computed and not stored.** `deckIndex()` scans all notes once and builds lookup tables (character → notes, component → characters). Adding or deleting a card needs no bookkeeping: the next request simply sees the new deck.
 
 ## 6. Statistics (`lib/stats.js`)
@@ -261,7 +273,7 @@ Both kinds of suggestion follow one principle: a good next word is useful and cl
 
 **Offline.** For every word in the HSK list, count how many of its characters are in your deck. Keep words with at most one unknown character, rank by how common the word is, and limit how many hang off the same known character so the list stays varied. Words already inside one of your phrases are skipped.
 
-**Claude.** The server sends your deck (characters and meanings only) and asks for opposites, missing members of sets, same-topic words, and register variants, each tied to a specific card with a one-line reason. The reply is then checked by code: duplicates are dropped, pinyin with the wrong syllable count is replaced from the dictionary, and new characters are counted the same way as offline.
+**Claude.** The server sends your deck (characters and meanings only) and asks for opposites, missing members of sets, same-topic words, and register variants, each tied to a specific card with a one-line reason. The reply is then checked by code: duplicates are dropped, pinyin that is empty or has the wrong syllable count is replaced from the dictionary (`pinyinFits()`), and new characters are counted the same way as offline.
 
 **Why both.** The dictionary knows which characters words share but not that 早安 is the counterpart of 晚安. Claude knows that, but needs a network and credits. The offline list is always there.
 
@@ -275,6 +287,7 @@ Design rules it follows:
 - **Structured output.** Each request includes a JSON schema, so the reply is guaranteed to be parseable data with the expected fields, not free text.
 - **Cached.** Answers are stored in `ai_cache`, keyed by a hash of the question. Asking for the same phrase twice costs nothing. Suggestions are not cached, because asking again should produce new ideas.
 - **The key stays on the server.** The browser never sees it. It is read from `.env`, which git ignores.
+- **It can be switched off for one run.** Starting the app with `MANDARIN_NO_AI=1` makes it behave as if there were no key, whatever `.env` holds. The tests always run this way, and the sandbox can (`--no-ai`), so trying things out cannot spend credits. Answers already stored in `ai_cache` are still shown.
 
 The model is a setting (`model` in `lib/db.js`, default `claude-opus-5-5`).
 
@@ -282,7 +295,9 @@ The model is a setting (`model` in `lib/db.js`, default `claude-opus-5-5`).
 
 The `routes` array is the table of contents of the backend: each entry is a method, a path and a function. Reading that array top to bottom tells you everything the app can do.
 
-Below it, `handle()` is the plumbing every request goes through: work out the path, check the request comes from the app's own page, find the matching route, read the body as JSON, call the route's function, and send back what it returns as JSON.
+Most routes are one line that calls a function in `lib/`. That is deliberate: a route says *what* is offered, and the decisions (for example, whether to keep Claude's pinyin or the dictionary's, in `lib/lookup.js`) live where the tests can call them without starting a server.
+
+Below the list, `handle()` is the plumbing every request goes through: work out the path, check the request comes from the app's own page, find the matching route, read the body as JSON, call the route's function, and send back what it returns as JSON.
 
 **How errors travel.** Code anywhere in `lib/` refuses a request by throwing `httpError(status, message)` from `lib/errors.js`, for example `httpError(409, 'That card already exists.')`. `handle()` catches it and sends that status and message to the page. The status says whose fault it is:
 
@@ -336,6 +351,7 @@ Two useful properties fall out of step 2. The old page stays visible until the n
 | `ctx.page` | The element to draw into |
 | `ctx.arg` | The part after the page name: `'12'` for `#/note/12` |
 | `ctx.params` | Anything after `?` in the address, e.g. `ctx.params.get('tag')` |
+| `ctx.isCurrent()` | `false` once you have navigated away; a view checks it after waiting for the server |
 | `ctx.onKey(fn)` | Sets this page's keyboard shortcuts |
 | `ctx.onDeckChanged(fn)` | Runs `fn` when a card is added, edited or deleted in the side panel, so the page can update itself |
 | `ctx.hint(name)` | Shows or hides the first-visit hint strip |
@@ -351,6 +367,17 @@ Everything a view does outside its own page goes through `ctx`. That is what sto
 - **Actions in the middle:** `flip()`, `grade()`, `undo()`, `toggleMode()`. Each changes the state, usually talks to the server, then calls `render()`.
 - **Drawing at the bottom:** `render()` chooses between the welcome screen, the "done" screen and a card, and builds it from the state.
 - **Keys:** the handler asks `reviewKeyAction()` what the key means, then calls the matching action. The rule that a held-down key does nothing lives there, with a test.
+
+### The side panel, and not leaving the page you are on
+
+Clicking anything in a breakdown tree opens the side panel (`ui/panel.js`) over the right edge of the page. It can show three things: details of a character or word, the form to add a card, and one of your cards with its edit form. Adding and editing happen there so that the page behind is left exactly as it was. In a review that means the card stays flipped with its breakdown open; you only leave Review by clicking a link in the navigation yourself.
+
+Two pieces make this work without duplicating code:
+
+- **One form, two places.** `cardForm()` in `ui/card-form.js` is the add form; the Add page shows it, and so does the panel. `cardEditor()` in `ui/card-editor.js` is the edit form; the card's own page shows it, and so does the panel. A change to either appears in both places.
+- **Telling the page behind.** After a card is added, edited or deleted, the form calls `deckChanged()`. The page on screen hears that through `ctx.onDeckChanged()` and brings itself up to date: Review refreshes its counts and the text of the card on screen, the card's page redraws if its own card changed, the Add page refreshes its breakdown. What Review does in each case (keep the card, load the next one, or ignore an answer that arrived too late) is decided by `deckChangeAction()` in `shared/review-logic.js`, which has a test.
+
+Keys pressed inside the panel never reach the page behind it, so typing "3" in a form cannot grade the card. Enter saves a form, except the Enter that confirms characters on a Chinese keyboard (`isSubmitEnter()` in `shared/keys.js`).
 
 ### When something fails
 
@@ -374,7 +401,7 @@ All styling is in `public/style.css`: the page code only names classes. The one 
 | Change how offline suggestions are ranked | `offlineSuggestions()` in `lib/suggest.js` |
 | Change the example cards for new users | `STARTER` in `lib/starter.js` |
 | Add a statistic | Compute it in `lib/stats.js`, draw it in `public/views/stats.js` |
-| Add a setting | A default and a validity rule in `lib/db.js`, a control in `public/views/settings.js` |
+| Add a setting | A default and a validity rule in `lib/db.js`, a control in `public/views/settings.js`. No database upgrade step is needed: settings are stored as key/value rows |
 | Add a field to cards | The column in `lib/db.js` (see below), then `lib/notes.js`, then the forms in `ui/card-form.js` (adding: shown by the Add page and by the side panel) and `ui/card-editor.js` (editing: shown by the card's page and by the side panel) |
 | Add a new page | A file in `public/views/`, an entry in `VIEWS` in `public/app.js`, a link in `index.html` |
 
@@ -391,6 +418,7 @@ When you fix a bug, add a test that fails without the fix. Put it in the file fo
 | `npm run sandbox` | The sandbox as you last left it (empty the first time). |
 | `npm run sandbox -- --reset` | An empty deck: the welcome screen and first-time hints. |
 | `npm run sandbox -- --copy` | A fresh copy of your real deck to experiment on. |
+| `npm run sandbox -- --no-ai` | Claude switched off for this run. Without it the sandbox uses your real key, and so your real credits. Can be combined with the others. |
 
 How it works: `lib/db.js` decides where the data lives from an environment variable, `MANDARIN_DATA_DIR`. [scripts/sandbox.js](../scripts/sandbox.js) sets that variable to `data/sandbox`, picks another port, and then starts the ordinary server. The same code runs; only the data folder differs. The page shows a "sandbox" label next to the title so you can tell the two apart. Page hints are remembered separately as well, because the browser stores them per address and the port is part of the address.
 
@@ -400,7 +428,7 @@ How it works: `lib/db.js` decides where the data lives from an environment varia
 - **Browser errors** show in Safari under Develop → Show JavaScript Console (enable the Develop menu in Safari's Advanced settings).
 - **See what the server returns** by opening an API address directly, for example <http://localhost:4747/api/stats>.
 - **Inspect the data** with `sqlite3 data/user.db`.
-- **Check you broke nothing** with `npm test`. The tests run against a temporary copy and never touch your cards.
+- **Check you broke nothing** with `npm test`. The tests run against a temporary copy and never touch your cards, and Claude is switched off for them, so they cost nothing.
 - **A message popped up at the bottom of the page**: that is a request the server refused or could not complete. The same message, with more detail, is in the browser console; if the terminal also printed an error, it is a bug on the server side.
 - **Find which file draws something** by its text: search the `public/` folder for the words you see on screen.
 - **After editing server code**, stop and restart `npm start`. Changes to files in `public/` only need a page reload.

@@ -78,3 +78,22 @@ test('/api/review/counts gives the same numbers as /api/review/next, without the
     server.close();
   }
 });
+
+test('MANDARIN_NO_AI switches Claude off even when a key is present', async () => {
+  const { aiConfigured, draftCard } = await import('../lib/claude.js');
+  const realKey = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = 'a-key-that-must-never-be-used';
+  try {
+    assert.equal(process.env.MANDARIN_NO_AI, '1', 'test/helpers.js sets it for every test');
+    assert.equal(aiConfigured(), false, 'the page hides its Claude buttons');
+    // 好好好好 is not in any cache, so this would have to go to Claude; it must come straight back instead
+    assert.deepEqual(await draftCard('好好好好'), { ok: false, reason: 'Claude is switched off for this run.' });
+    process.env.MANDARIN_NO_AI = '0';
+    assert.equal(aiConfigured(), true, 'only the value 1 switches it off');
+    delete process.env.MANDARIN_NO_AI;
+    assert.equal(aiConfigured(), true, 'without the switch, a key means Claude is available');
+  } finally {
+    process.env.MANDARIN_NO_AI = '1';
+    if (realKey === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = realKey;
+  }
+});

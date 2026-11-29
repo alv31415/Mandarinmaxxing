@@ -13,6 +13,8 @@ import path from 'node:path';
 const dir = mkdtempSync(path.join(tmpdir(), 'mandarin-test-'));
 copyFileSync(new URL('../data/reference.db', import.meta.url), path.join(dir, 'reference.db'));
 process.env.MANDARIN_DATA_DIR = dir;
+// Safety net: no test may reach Claude, even through the server and even with a key in .env.
+process.env.MANDARIN_NO_AI = '1';
 
 export const DAY = 86400000, MIN = 60000; // milliseconds
 

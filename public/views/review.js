@@ -27,8 +27,11 @@ export async function reviewView(ctx) {
 
   // ---------- actions ----------
   async function load() {
-    beginTree(); // a breakdown still loading belongs to the card we are leaving
     const r = await api('GET', '/review/next' + (scope ? '?tag=' + scope : ''));
+    // Any breakdown requested before this point was for the card we are leaving, including one
+    // asked for while the line above was waiting. Cancelling here, after the wait, covers every
+    // way of changing card: grading, undo and switching tag.
+    beginTree();
     tags = r.tags;
     scope = r.tag || 0; // the server answers with tag = null if that tag no longer exists
     card = r.card;
@@ -79,6 +82,7 @@ export async function reviewView(ctx) {
   }
 
   async function toggleTree() {
+    if (busy) return; // an answer is being saved: the card on screen is about to be replaced
     const stillLatest = beginTree();
     if (tree) { tree = null; render(); return; }
     const loaded = (await api('GET', '/notes/' + card.note_id)).tree;

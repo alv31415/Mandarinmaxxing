@@ -1,14 +1,64 @@
 # Mandarinmaxxing
 
-A personal Mandarin flashcard app: spaced repetition, character breakdowns, statistics and suggestions for what to learn next. It runs entirely on this Mac.
+A personal Mandarin flashcard app: spaced repetition, character breakdowns, statistics and suggestions for what to learn next. It runs entirely on your own computer.
 
-## Use it
+## Install
+
+You need a Mac with an internet connection for the first run. Windows and Linux are untested.
+
+**1. Install Node.js 24 or newer.** Download the installer from <https://nodejs.org> (or run `brew install node` if you use Homebrew). Check it worked:
+
+```bash
+node --version    # must print v24 or higher
+```
+
+**2. Download the app and its one dependency.**
+
+```bash
+git clone https://github.com/alv31415/Mandarinmaxxing.git
+cd Mandarinmaxxing
+npm install
+```
+
+**3. Build the dictionary.** This downloads three open datasets (about 25 MB) and takes a minute or so. You only do it once.
+
+```bash
+npm run setup
+```
+
+**4. Start the app.**
 
 ```bash
 npm start
 ```
 
-Then open <http://localhost:4747>. Stop it with `Ctrl+C` in the terminal.
+Open <http://localhost:4747> in your browser. Stop the app with `Ctrl+C` in the terminal. From now on, `npm start` is the only command you need.
+
+You start with an empty deck: add your first cards on the **Add** page.
+
+### Optional: Claude features
+
+Claude can draft cards, suggest related words and explain why a character is built the way it is. Without it the app still works fully and uses the dictionary instead.
+
+To turn it on, get an API key from <https://platform.claude.com>, then:
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` in a text editor, replace the placeholder with your key, and restart the app. Keep this file private; git already ignores it.
+
+### Optional: import an existing deck
+
+If you have a deck exported from the AlgoApp flashcards app (a `.zip` or `.xml` file):
+
+```bash
+npm run import -- "/path/to/deck.zip"
+```
+
+Running it again is safe: cards you already have are skipped. Other export formats are not supported.
+
+## Use it
 
 | Page | What it is for |
 |---|---|
@@ -19,15 +69,12 @@ Then open <http://localhost:4747>. Stop it with `Ctrl+C` in the terminal.
 | **Stats** | Review activity, radicals and components across your deck, hardest cards. |
 | **Settings** | New cards per day, directions, target recall, tone colours. |
 
-## First-time setup (already done on this Mac)
+## Troubleshooting
 
-```bash
-npm install                                   # one package: the Anthropic SDK
-npm run setup                                 # downloads dictionary data, builds data/reference.db
-npm run import -- "/path/to/deck.zip"         # imports a flashcard export
-```
-
-Claude features read `ANTHROPIC_API_KEY` from `.env`. Without a key, or without credits or a network connection, the app keeps working and falls back to the dictionary.
+- **No pinyin, breakdowns or suggestions appear.** The dictionary was not built. Stop the app, run `npm run setup`, start it again.
+- **`npm start` fails with an error mentioning `node:sqlite`.** Your Node.js is too old. Install version 24 or newer.
+- **"Address already in use".** Another copy is running. Close it, or start on another port: `PORT=4800 npm start`.
+- **Claude features do nothing.** Check that `.env` exists and contains `ANTHROPIC_API_KEY=` followed by your key, then restart.
 
 ## Your data
 

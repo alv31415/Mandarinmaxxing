@@ -117,4 +117,10 @@ const server = http.createServer(async (req, res) => {
 });
 
 // 127.0.0.1 = reachable from this Mac only.
-server.listen(PORT, '127.0.0.1', () => console.log(`Mandarinmaxxing → http://localhost:${PORT}`));
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`Mandarinmaxxing → http://localhost:${PORT}`);
+  // Without the dictionary the app still runs, but cannot fill in pinyin, breakdowns or suggestions.
+  if (!db.prepare('SELECT 1 FROM ref.dict LIMIT 1').get()) {
+    console.warn('\n⚠  The dictionary is empty. Stop the app (Ctrl+C), run `npm run setup`, then `npm start` again.\n');
+  }
+});

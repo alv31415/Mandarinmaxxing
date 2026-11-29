@@ -5,7 +5,7 @@ import { session, toast, formValues } from '../ui/common.js';
 import { treeView } from '../ui/tree.js';
 import { tagEditor } from '../ui/tags.js';
 import { HAN } from '../shared/pinyin.js';
-import { latestOnly } from '../shared/review-logic.js';
+import { latestOnly } from '../shared/latest-only.js';
 
 export async function addView(ctx) {
   const fields = {

@@ -12,7 +12,10 @@ export async function noteView(ctx) {
   let data;
   try {
     data = await api('GET', '/notes/' + id);
-  } catch {
+  } catch (e) {
+    // Only "404 not found" means the card is gone. Anything else (the server stopped, a bug) is
+    // rethrown so the router shows the real error.
+    if (e.status !== 404) throw e;
     fill(ctx.page, h('p', {}, 'That card no longer exists. ', h('a', { href: '#/cards' }, 'Back to cards')));
     return;
   }

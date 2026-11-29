@@ -4,6 +4,7 @@ import { $, h, add } from './dom.js';
 import { api } from './api.js';
 import { session, zh, goAdd } from './common.js';
 import { HAN } from '../shared/pinyin.js';
+import { latestOnly } from '../shared/latest-only.js';
 
 /** Draws a tree returned by breakdown() in lib/hanzi.js. */
 export function treeView(tree) {
@@ -53,14 +54,17 @@ function whyBox(text, offline) {
 
 // ---------- side panel ----------
 const panel = $('#panel');
+const beginPanel = latestOnly(); // only the newest thing clicked may fill the panel
 
 export function closePanel() {
+  beginPanel(); // anything still loading for the panel is now out of date
   panel.hidden = true;
   panel.replaceChildren();
 }
 
 /** Opens the panel for a tree node, or for anything shaped like one: { text, type }. */
 export async function openPanel(node) {
+  const stillLatest = beginPanel();
   const text = node.text;
   panel.hidden = false;
   panel.replaceChildren(h('div', { class: 'row spread' },
@@ -81,6 +85,7 @@ export async function openPanel(node) {
 
   // a single character or component: ask the server for the details
   const d = await api('GET', '/char/' + encodeURIComponent(text));
+  if (!stillLatest()) return; // something else was clicked, or the panel was closed, while this loaded
   const noMeaning = h('span', { class: 'muted' }, 'A building block with no meaning of its own on record.');
   const canBeCard = HAN.test(text) && d.definition;
   add(panel,

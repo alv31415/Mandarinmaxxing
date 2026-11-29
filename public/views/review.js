@@ -8,6 +8,7 @@ import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember } fro
 import { treeView } from '../ui/tree.js';
 import { checkTyped } from '../shared/pinyin.js';
 import { reviewKeyAction, suggestedGrade, waitingNote } from '../shared/review-logic.js';
+import { latestOnly } from '../shared/latest-only.js';
 
 const GRADE_NAMES = { 1: 'Again', 2: 'Hard', 3: 'Good', 4: 'Easy' };
 
@@ -22,9 +23,11 @@ export async function reviewView(ctx) {
   let tree = null;       // the breakdown, once "Break down" was pressed
   let started = 0;       // when this card was shown, to record how long the answer took
   let busy = false;      // true while an answer is being saved, so a second press cannot grade the same card again
+  const beginTree = latestOnly(); // a breakdown that arrives after the card has changed is dropped
 
   // ---------- actions ----------
   async function load() {
+    beginTree(); // a breakdown still loading belongs to the card we are leaving
     const r = await api('GET', '/review/next' + (scope ? '?tag=' + scope : ''));
     tags = r.tags;
     scope = r.tag || 0; // the server answers with tag = null if that tag no longer exists
@@ -76,7 +79,11 @@ export async function reviewView(ctx) {
   }
 
   async function toggleTree() {
-    tree = tree ? null : (await api('GET', '/notes/' + card.note_id)).tree;
+    const stillLatest = beginTree();
+    if (tree) { tree = null; render(); return; }
+    const loaded = (await api('GET', '/notes/' + card.note_id)).tree;
+    if (!stillLatest()) return;
+    tree = loaded;
     render();
   }
 

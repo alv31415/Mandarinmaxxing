@@ -44,18 +44,3 @@ export function waitingNote(counts) {
   }
   return '';
 }
-
-/**
- * "Latest wins" guard for work that takes time. Call begin() when a job starts; it returns a function
- * that says whether that job is still the newest one. A slow older job checks it before showing
- * its result, so it cannot overwrite a newer one.
- *   const begin = latestOnly();
- *   const stillLatest = begin();  await slowThing();  if (!stillLatest()) return;
- */
-export function latestOnly() {
-  let newest = 0;
-  return () => {
-    const mine = ++newest;
-    return () => mine === newest;
-  };
-}

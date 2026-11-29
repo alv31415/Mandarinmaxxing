@@ -2,6 +2,7 @@
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
 import { session, zh, fmtDue, plural } from '../ui/common.js';
+import { latestOnly } from '../shared/latest-only.js';
 
 export async function cardsView(ctx) {
   const list = h('div', { class: 'list' });
@@ -10,6 +11,7 @@ export async function cardsView(ctx) {
   let query = '';   // the search text
   let tag = 0;      // the selected tag id, 0 for all
   let tags = [];
+  const beginList = latestOnly(); // results for an earlier search must not replace a later one
 
   const refresh = () => Promise.all([drawTags(), drawList()]);
 
@@ -58,7 +60,9 @@ export async function cardsView(ctx) {
   }
 
   async function drawList() {
+    const stillLatest = beginList();
     const notes = await api('GET', '/notes?q=' + encodeURIComponent(query) + (tag ? '&tag=' + tag : ''));
+    if (!stillLatest()) return;
     count.textContent = plural(notes.length, 'card');
     const row = (n) => h('a', { class: 'item', href: '#/note/' + n.id },
       h('div', {}, zh(n.hanzi, n.pinyin, { showPinyin: false }), h('div', { class: 'sub' }, n.pinyin)),

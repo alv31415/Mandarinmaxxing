@@ -10,7 +10,7 @@
     "setup": "node scripts/setup.js",
     "import": "node scripts/import-deck.js",
     "sandbox": "node scripts/sandbox.js",
-    "test": "node --test"
+    "test": "node --test \"test/*.test.js\""
   },
   "engines": {
     "node": ">=24"

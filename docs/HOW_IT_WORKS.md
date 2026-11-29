@@ -72,8 +72,9 @@ When you press `3` (Good) on a card, this happens:
 |---|---|
 | `public/shared/pinyin.js` | Pinyin handling and checking a typed answer |
 | `public/shared/review-logic.js` | What a key press means on the Review page, and other decisions with no drawing in them |
+| `public/shared/latest-only.js` | The "latest wins" guard for anything that waits on the server |
 
-These two live under `public/` because a browser can only load files from that folder; the server imports them from there. Having one copy means the tests exercise the same code the page runs.
+These live under `public/` because a browser can only load files from that folder; the server imports them from there. Having one copy means the tests exercise the same code the page runs.
 
 **Scripts and tests**
 
@@ -83,7 +84,8 @@ These two live under `public/` because a browser can only load files from that f
 | `scripts/import-deck.js` | Importing a flashcard export |
 | `scripts/polish.js` | One-off pinyin correction with Claude |
 | `scripts/sandbox.js` | Running a safe test copy of the app |
-| `test/core.test.js` | Examples of how each piece is expected to behave |
+| `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |
+| `test/helpers.js` | The set-up every test file shares: a throwaway data folder |
 
 A note on JavaScript modules: `import { x } from './file.js'` pulls a function out of another file, and `export function x` makes it available. That is the only mechanism connecting the files.
 
@@ -128,9 +130,9 @@ sqlite> .quit
 
 **Tags elsewhere.** Stats has a "By tag" table (`stats()` in `lib/stats.js` joins `note_tags` to `cards` and `reviews`). On Discover, Claude can be asked for ideas to grow one tag: the tag's name and cards are sent along with the deck, each idea is stored with that tag name in `suggestions.tag`, and adding the idea gives the new card the tag. The offline suggestions do not use tags, because the dictionary knows which characters a word shares with yours but not what topic it belongs to.
 
-**Upgrading an existing database.** `USER_SCHEMA` in `lib/db.js` describes the newest shape of every table, and `CREATE TABLE IF NOT EXISTS` builds it for a brand-new file. It does nothing to a table that already exists, so a change to an existing table is also written as a numbered step in the `MIGRATIONS` list. Every SQLite file has one spare integer called `user_version`; the app stores in it how many steps that file has had, and `migrate()` runs only the missing ones when the app starts. To change the schema: edit `USER_SCHEMA`, then append one function to `MIGRATIONS`. Never edit or reorder old steps, because existing files have already run them.
+**Upgrading an existing database.** `USER_SCHEMA` in `lib/db.js` describes the newest shape of every table, and `CREATE TABLE IF NOT EXISTS` builds it for a brand-new file. It does nothing to a table that already exists, so a change to an existing table is also written as a numbered step in the `MIGRATIONS` list. Every SQLite file has one spare integer called `user_version`; the app stores in it how many steps that file has had. A brand-new file is marked as fully up to date straight away; an existing file runs only the steps it is missing, when the app starts. To change the schema: edit `USER_SCHEMA`, then append one function to `MIGRATIONS`. Never edit or reorder old steps, because existing files have already run them.
 
-**What counts as the same card.** Two cards are the same when their Chinese characters match, ignoring punctuation and spaces, so 你好 and 你好！ cannot both exist. `sameCardId()` in `lib/notes.js` enforces this when creating and when editing, and the Add page's "you already have this card" uses the same comparison.
+**What counts as the same card.** Two cards are the same when their Chinese characters match, ignoring punctuation and spaces, so 你好 and 你好！ cannot both exist. Each note stores those characters in a second column, `card_key`, which has a `UNIQUE` index. An index is a sorted lookup table the database keeps beside the real one: it makes "is there a note with this key?" instant however big the deck is, and `UNIQUE` makes the database itself refuse a second note with the same key. So the rule holds even if some future code forgets to check. `createNote` and `updateNote` in `lib/notes.js` look the key up first so they can give a friendly message, and the Add page, suggestions and statistics compare the same way (`cardKey()`).
 
 **Why a review log.** `reviews` is never needed to schedule the next review; `cards` already has the current state. It exists so statistics can be computed, so undo is possible (`prev` stores the card as it was before the answer), and so the scheduler's parameters could one day be tuned to your own memory.
 
@@ -318,7 +320,7 @@ There is no framework. The page is plain JavaScript split into small files, load
 3. The view loads its data and draws into that element.
 4. When the view is done, the new element replaces the old page.
 
-Two useful properties fall out of step 2. The old page stays visible until the new one is ready, so there is no blank flash. And if you click somewhere else while a slow page is still loading, the slow page is never put on screen, so it cannot overwrite the newer one. `latestOnly()` in `shared/review-logic.js` is the few lines that implement this "latest wins" rule; the Add page uses the same helper for its as-you-type lookups.
+Two useful properties fall out of step 2. The old page stays visible until the new one is ready, so there is no blank flash. And if you click somewhere else while a slow page is still loading, the slow page is never put on screen, so it cannot overwrite the newer one. `latestOnly()` in `shared/latest-only.js` is the few lines that implement this "latest wins" rule. The same helper guards every other place where an answer from the server could arrive out of order: the Add page's as-you-type lookups, the Cards search, the side panel, and the breakdown on the Review page.
 
 ### What a view receives: `ctx`
 
@@ -370,7 +372,7 @@ All styling is in `public/style.css`. Colours are variables at the top of the fi
 
 Adding a column to a table that already exists takes two edits in `lib/db.js`: add it to `USER_SCHEMA` (for new databases) and append a step to `MIGRATIONS` (for existing ones). Section 3 explains why. The app then upgrades your `user.db` by itself the next time it starts.
 
-When you fix a bug, add a test that fails without the fix. `test/core.test.js` has a block of "regression" tests that each reproduce one past bug; copy the nearest one.
+When you fix a bug, add a test that fails without the fix. Put it in the file for that area (`test/scheduler.test.js`, `test/notes.test.js`, …), name it after the behaviour it protects, and copy the shape of a neighbouring test. Any new file named `test/<something>.test.js` is picked up by `npm test` automatically; start it with `import './helpers.js'`.
 
 ### Trying changes safely: the sandbox
 

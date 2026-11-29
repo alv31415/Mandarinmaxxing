@@ -1,0 +1,85 @@
+// The review queue and the study-day calendar (lib/scheduler.js, and the day maths lib/stats.js builds on).
+// Run all tests with: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DAY, MIN, withNotes, quietDay } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { nextCard, answer, counts } from '../lib/scheduler.js';
+import { stats } from '../lib/stats.js';
+
+test('one showing of a card can be answered only once', async () => {
+  await withNotes([['回归一', 'regression one']], ({ ids, db, cardOf }) => {
+    const now = quietDay(), card = cardOf(ids[0], 'zh2en');
+    answer(card.id, 3, { now, expectReps: card.reps });
+    assert.throws(() => answer(card.id, 3, { now: now + 50, expectReps: card.reps }), (e) => e.status === 409);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM reviews WHERE card_id = ?').get(card.id).n, 1);
+    answer(card.id, 3, { now: now + 11 * MIN, expectReps: cardOf(ids[0], 'zh2en').reps }); // the next showing is fine
+  });
+});
+
+test('the new-card count never promises a card the queue will not give', async () => {
+  const { setSettings, getSettings } = await import('../lib/db.js');
+  const before = getSettings().newPerDay;
+  setSettings({ newPerDay: 500 });
+  try {
+    await withNotes([['回归二', 'regression two'], ['回归三', 'regression three']], ({ ids, db, cardOf }) => {
+      const tag = Number(db.prepare("INSERT INTO tags(name) VALUES('reg-scope')").run().lastInsertRowid);
+      ids.forEach((i) => db.prepare('INSERT INTO note_tags(note_id, tag_id) VALUES(?, ?)').run(i, tag));
+      const now = quietDay();
+      assert.equal(counts(now, db, tag).new, 4);
+      ids.forEach((i) => answer(cardOf(i, 'zh2en').id, 4, { now })); // "easy": both leave the learning queue
+      const c = counts(now + 1000, db, tag);
+      assert.equal(nextCard(now + 1000, db, tag), null);
+      assert.deepEqual([c.new, c.newTotal, c.newHeld, c.limitReached], [0, 2, 2, false]); // held, not "limit reached"
+      const tomorrow = counts(now + DAY, db, tag);
+      assert.equal(tomorrow.new, 2);
+      assert.equal(nextCard(now + DAY, db, tag).direction, 'en2zh');
+      // studying one direction only: the other direction's cards are neither counted nor offered
+      setSettings({ directions: 'zh2en' });
+      const oneWay = counts(now + DAY, db, tag);
+      assert.deepEqual([oneWay.new, oneWay.newTotal, nextCard(now + DAY, db, tag)], [0, 0, null]);
+      setSettings({ directions: 'both' });
+      db.prepare('DELETE FROM tags WHERE id = ?').run(tag);
+    });
+  } finally { setSettings({ newPerDay: before }); }
+});
+
+test('study days follow the calendar and roll over at 04:00', async () => {
+  const { dayStart, shiftDay } = await import('../lib/scheduler.js');
+  const at = (y, m, d, h, min = 0) => new Date(y, m - 1, d, h, min).getTime();
+  assert.equal(dayStart(at(2026, 3, 10, 3, 59)), at(2026, 3, 9, 4));    // before 04:00 still belongs to yesterday
+  assert.equal(dayStart(at(2026, 3, 10, 4, 0)), at(2026, 3, 10, 4));
+  // a whole year of consecutive study days, crossing any clock changes in this time zone
+  let day = dayStart(at(2026, 1, 1, 12));
+  for (let i = 0; i < 365; i++) {
+    const next = shiftDay(day, 1);
+    assert.equal(new Date(next).getHours(), 4);
+    assert.equal(shiftDay(next, -1), day);
+    assert.equal(dayStart(next + 12 * 3600000), next);
+    day = next;
+  }
+  // reviews at 03:30 and 04:30 on the same morning fall on two different study days
+  await withNotes([['凌晨', 'small hours']], ({ ids, db, cardOf }) => {
+    const card = cardOf(ids[0], 'zh2en').id, base = quietDay();
+    const morning = new Date(base); morning.setHours(3, 30, 0, 0);
+    const log = db.prepare("INSERT INTO reviews(card_id, ts, rating, mode, prev) VALUES(?, ?, 3, 'flip', '{}')");
+    log.run(card, morning.getTime());
+    log.run(card, morning.getTime() + 3600000);
+    const s = stats(morning.getTime() + 2 * 3600000);
+    assert.equal(s.totals.streak, 2);
+    assert.deepEqual(s.activity.slice(-2).map((d) => d.reviews), [1, 1]);
+    assert.equal(s.activity.length, 30);
+    assert.equal(s.forecast.length, 14);
+  });
+});
+
+test('the streak counts every consecutive study day, however many', async () => {
+  await withNotes([['回归四', 'regression four']], ({ ids, db, cardOf }) => {
+    const card = cardOf(ids[0], 'zh2en').id, now = quietDay();
+    const log = db.prepare("INSERT INTO reviews(card_id, ts, rating, mode, prev) VALUES(?, ?, 3, 'flip', '{}')");
+    for (let d = 1; d <= 45; d++) log.run(card, now - d * DAY);       // 45 days in a row, none yet today
+    assert.equal(stats(now).totals.streak, 45);
+    log.run(card, now);
+    assert.equal(stats(now).totals.streak, 46);
+    assert.equal(stats(now + 2 * DAY).totals.streak, 0);              // a missed day ends it
+  });
+});

@@ -7,6 +7,8 @@
 export const HAN = /\p{Script=Han}/u;
 /** Just the Chinese characters of a string, as an array: "你好！" -> ["你", "好"] */
 export const hanChars = (s) => [...s].filter((c) => HAN.test(c));
+/** What makes a card "the same card": its Chinese characters only, so 你好 and 你好！ share a key. */
+export const cardKey = (s) => hanChars(String(s ?? '')).join('');
 
 // For each vowel: its four tone-marked forms, then the plain one.
 export const MARKS = { a: 'āáǎàa', e: 'ēéěèe', i: 'īíǐìi', o: 'ōóǒòo', u: 'ūúǔùu', 'ü': 'ǖǘǚǜü' };
@@ -46,19 +48,6 @@ function parsePinyin(s) {
     marked.push(...found.filter((t) => t !== 5));
   }
   return { letters, tones: countable ? tones : null, marked };
-}
-
-/**
- * Comparison form of pinyin: "nǐ hǎo", "ni3 hao3" and "Ni3hao3" all become "ni3hao3".
- * With { tones: false } only the sounds are kept: "nihao".
- */
-export function normalizePinyin(s, { tones = true } = {}) {
-  const p = parsePinyin(s);
-  if (!tones) return p.letters;
-  return (s.toLowerCase().replace(/u:|v/g, 'ü').match(/[^\s\d'·,.-]+[1-5]?/g) || []).map((run) => {
-    const one = parsePinyin(run);
-    return one.letters + (one.marked[0] || 5);
-  }).join('');
 }
 
 /**

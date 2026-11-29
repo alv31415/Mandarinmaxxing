@@ -9,7 +9,13 @@ const notes = db.prepare('SELECT id, hanzi, pinyin, english, needs_check FROM no
 let changed = 0, translated = 0;
 for (let i = 0; i < notes.length; i += 60) {
   const batch = notes.slice(i, i + 60);
-  const res = await polishPinyin(batch.map((n) => ({ id: n.id, hanzi: n.hanzi, pinyin_guess: n.pinyin, english: n.needs_check ? '' : n.english, english_is_guess: Boolean(n.needs_check) })));
+  const res = await polishPinyin(batch.map((n) => ({
+    id: n.id,
+    hanzi: n.hanzi,
+    pinyin_guess: n.pinyin,
+    english: n.needs_check ? '' : n.english, // an auto-filled translation is not sent as if it were trusted
+    english_is_guess: Boolean(n.needs_check),
+  })));
   if (!res.ok) { console.error('stopped:', res.reason); process.exit(1); }
   tx(db, () => {
     for (const c of res.data.cards) {

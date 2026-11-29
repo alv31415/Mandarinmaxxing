@@ -30,9 +30,15 @@ const VIEWS = {
 let keyHandler = null;
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closePanel();
+  if (e.target.closest?.('#panel')) return; // keys pressed inside the side panel are not for the page behind it
   if (!keyHandler || e.metaKey || e.ctrlKey || e.altKey) return; // leave browser shortcuts such as Cmd+R alone
   keyHandler(e);
 });
+
+// What the page on screen does when a card is added, edited or deleted in the side panel.
+// A view sets it with ctx.onDeckChanged().
+let deckChangedHandler = null;
+document.addEventListener('deckchanged', () => deckChangedHandler?.());
 
 // Safety net: if any click or key handler fails (network down, server refusal) and nothing caught
 // it, say so on screen instead of failing silently. Views still catch the errors they can explain better.
@@ -61,6 +67,7 @@ async function route() {
   const viewName = name in VIEWS ? name : 'review';
 
   keyHandler = null;
+  deckChangedHandler = null;
   closePanel();
   const navName = viewName === 'note' ? 'cards' : viewName; // a card's page belongs to the Cards tab
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#/' + navName));
@@ -77,6 +84,7 @@ async function route() {
     params: new URLSearchParams(query),     // ?text=… or ?tag=…
     isCurrent,
     onKey: (handler) => { if (isCurrent()) keyHandler = handler; },
+    onDeckChanged: (handler) => { if (isCurrent()) deckChangedHandler = handler; },
     hint: (hintName) => { hint = hintName; if (onScreen && isCurrent()) showHint(hint); },
     reload: route,
   };

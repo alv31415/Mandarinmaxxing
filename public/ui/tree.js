@@ -2,7 +2,9 @@
 // when you click something in it.
 import { $, h, add } from './dom.js';
 import { api } from './api.js';
-import { session, zh, goAdd } from './common.js';
+import { session, zh, toast } from './common.js';
+import { cardEditor, memoryTable } from './card-editor.js';
+import { cardForm } from './card-form.js';
 import { HAN } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
 
@@ -71,8 +73,12 @@ export async function openPanel(node) {
     h('span', { class: 'muted small' }, node.type === 'char' ? 'character' : node.type),
     h('button', { class: 'btn quiet', onclick: closePanel }, 'Close')));
 
-  const addButton = (hanzi) => h('button', { class: 'btn', onclick: () => { closePanel(); goAdd(hanzi); } }, 'Add as card');
-  const openCard = (noteId) => h('a', { class: 'btn', href: '#/note/' + noteId, onclick: closePanel }, 'Open card');
+  // Adding or opening a card happens here in the panel, so the page behind it (a review in
+  // progress, say) is left alone. Afterwards the panel shows this same item again.
+  const back = () => openPanel(node);
+  const addHere = (hanzi) => showAddForm(hanzi, back);
+  const addButton = (hanzi) => h('button', { class: 'btn', onclick: () => addHere(hanzi) }, 'Add as card');
+  const openCard = (noteId) => h('button', { class: 'btn', onclick: () => openCardPanel(noteId, { back }) }, 'Open card');
 
   if ([...text].length > 1) { // a word or phrase: everything needed is already in the node
     add(panel,
@@ -96,7 +102,7 @@ export async function openPanel(node) {
     d.notes.length ? [
       h('h2', {}, `In ${d.notes.length} of your cards`),
       h('div', { class: 'pills' }, d.notes.map((n) =>
-        h('a', { class: 'pill', href: '#/note/' + n.id, title: n.english, onclick: closePanel }, n.hanzi))),
+        h('button', { class: 'pill', title: n.english, onclick: () => openCardPanel(n.id, { back }) }, n.hanzi))),
     ] : null,
     d.inChars.length ? [
       h('h2', {}, `Inside ${d.inChars.length} characters you know`),
@@ -110,6 +116,54 @@ export async function openPanel(node) {
         h('span', { class: 'muted' }, `${w.pinyin} · ${w.meaning}`),
         w.known
           ? h('span', { class: 'chip' }, 'have')
-          : h('button', { class: 'btn quiet', title: 'Add', onclick: () => { closePanel(); goAdd(w.simp); } }, '+'))),
+          : h('button', { class: 'btn quiet', title: 'Add', onclick: () => addHere(w.simp) }, '+'))),
     ] : null);
+}
+
+/** Replaces the panel's content with the form for adding `hanzi`. `back` redraws what was there before. */
+async function showAddForm(hanzi, back) {
+  const stillLatest = beginPanel();
+  const form = await cardForm({ text: hanzi, onSaved: back, onCancel: back });
+  if (!stillLatest()) return;
+  panel.replaceChildren(
+    h('div', { class: 'row spread' },
+      h('span', { class: 'muted small' }, 'new card'),
+      h('button', { class: 'btn quiet', onclick: closePanel }, 'Close')),
+    form.el);
+  form.focus();
+}
+
+/**
+ * Shows one of your cards in the panel: how well you remember it, and the form to edit it.
+ *   back   what Save and Cancel return to; by default the panel closes
+ *   focus  true to put the cursor in the form straight away (the Edit button on the Review page)
+ */
+export async function openCardPanel(noteId, { back = closePanel, focus = false } = {}) {
+  const stillLatest = beginPanel();
+  let data;
+  try {
+    data = await api('GET', '/notes/' + noteId);
+  } catch (e) {
+    if (e.status !== 404) throw e;
+    if (stillLatest()) toast('That card no longer exists.');
+    return;
+  }
+  const { note } = data;
+  // After a delete there is nothing to go back to: the item behind may be the deleted card itself.
+  const editor = await cardEditor({ note, onSaved: back, onCancel: back, onDeleted: closePanel });
+  if (!stillLatest()) return;
+  panel.hidden = false;
+  panel.replaceChildren(
+    h('div', { class: 'row spread' },
+      h('span', { class: 'muted small' }, 'your card'),
+      h('button', { class: 'btn quiet', onclick: closePanel }, 'Close')),
+    h('div', { class: 'glyph' }, zh(note.hanzi, note.pinyin)),
+    h('p', {}, note.english),
+    h('h2', {}, 'Memory'),
+    memoryTable(note),
+    h('h2', {}, 'Edit'),
+    editor.el,
+    h('p', { style: 'margin-top:20px' },
+      h('a', { class: 'muted small', href: '#/note/' + note.id, onclick: closePanel }, 'Open the full page (leaves this one) →')));
+  if (focus) editor.focus();
 }

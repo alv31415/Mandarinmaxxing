@@ -94,6 +94,36 @@ export const kbd = (key) => h('kbd', {}, key);
 /** { hanzi: <input>, english: <input> }  ->  { hanzi: '你好', english: 'Hello' } */
 export const formValues = (fields) => Object.fromEntries(Object.entries(fields).map(([name, el]) => [name, el.value]));
 
+/**
+ * Enter in one of these single-line boxes runs `save`.
+ * isComposing: Enter is also how a Chinese keyboard confirms the characters being typed, and that
+ * Enter must not save the card.
+ */
+export function saveOnEnter(inputs, save) {
+  for (const input of inputs) {
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.repeat || e.isComposing) return;
+      e.preventDefault();
+      save();
+    });
+  }
+}
+
+/** Escape pressed anywhere inside `el` runs `cancel`, and goes no further (it would otherwise close the whole side panel). */
+export function escapeTo(el, cancel) {
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    cancel();
+  });
+}
+
+/**
+ * Call after a card was added, edited or deleted from a shared form. The page on screen hears it
+ * through ctx.onDeckChanged() and brings itself up to date (see route() in app.js).
+ */
+export const deckChanged = () => document.dispatchEvent(new Event('deckchanged'));
+
 /** Opens the Add page with this text filled in. */
 export function goAdd(hanzi) {
   location.hash = '#/add?text=' + encodeURIComponent(hanzi);

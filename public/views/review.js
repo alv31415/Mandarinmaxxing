@@ -5,7 +5,7 @@
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
 import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember } from '../ui/common.js';
-import { treeView } from '../ui/tree.js';
+import { treeView, openCardPanel } from '../ui/tree.js';
 import { checkTyped } from '../shared/pinyin.js';
 import { reviewKeyAction, suggestedGrade, waitingNote } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';
@@ -103,6 +103,30 @@ export async function reviewView(ctx) {
     toast(`Added ${r.added} example cards`);
     ctx.hint('review');
     await load();
+  }
+
+  /**
+   * A card was added, edited or deleted in the side panel while reviewing. Keep the card on screen
+   * as it is (flipped, breakdown open) and bring everything else up to date: the numbers, and the
+   * card's own text if it was the one edited.
+   */
+  async function deckChanged() {
+    const shown = card;
+    if (!shown) { await load(); return; } // nothing was due: a new card may be showable now
+    const r = await api('GET', '/review/next' + (scope ? '?tag=' + scope : ''));
+    const data = await api('GET', '/notes/' + shown.note_id).catch((e) => {
+      if (e.status === 404) return null; // the card on screen is the one that was deleted
+      throw e;
+    });
+    if (card !== shown || busy) return; // you moved on while this loaded; load() has fresher numbers
+    if (!data) { await load(); return; }
+    counts = r.counts;
+    tags = r.tags;
+    scope = r.tag || 0;
+    const { hanzi, pinyin, english, notes, needs_check } = data.note;
+    Object.assign(card, { hanzi, pinyin, english, notes, needs_check });
+    if (tree) tree = data.tree; // a part you just added is now drawn as "already in your cards"
+    render();
   }
 
   // ---------- drawing ----------
@@ -210,7 +234,7 @@ export async function reviewView(ctx) {
           h('button', { class: 'btn quiet', onclick: undo }, 'Undo', kbd('u'))),
         flipped ? h('div', { class: 'row' },
           h('button', { class: 'btn quiet', onclick: toggleTree }, tree ? 'Hide breakdown' : 'Break down', kbd('b')),
-          h('a', { class: 'btn quiet', href: '#/note/' + card.note_id }, 'Edit')) : null),
+          h('button', { class: 'btn quiet', onclick: () => openCardPanel(card.note_id, { focus: true }) }, 'Edit')) : null),
       tree ? treeView(tree) : null);
     input?.focus();
 
@@ -227,5 +251,6 @@ export async function reviewView(ctx) {
     });
   }
 
+  ctx.onDeckChanged(deckChanged);
   await load();
 }

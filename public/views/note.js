@@ -1,11 +1,10 @@
 // One card's page: its breakdown, how well you remember it, and the form to edit it.
+// The memory table and the form live in ui/card-editor.js, because the side panel shows them too.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { toast, zh, fmtDue, directionLabel, formValues } from '../ui/common.js';
+import { toast, zh } from '../ui/common.js';
 import { treeView } from '../ui/tree.js';
-import { tagEditor } from '../ui/tags.js';
-
-const STATE_NAMES = ['new', 'learning', 'review', 'relearning']; // cards.state 0-3
+import { cardEditor, memoryTable } from '../ui/card-editor.js';
 
 export async function noteView(ctx) {
   const id = ctx.arg;
@@ -20,24 +19,6 @@ export async function noteView(ctx) {
     return;
   }
   const { note, tree } = data;
-  const tags = tagEditor(note.tags, await api('GET', '/tags'));
-  const fields = {
-    hanzi: h('input', { type: 'text', value: note.hanzi, class: 'zh' }),
-    pinyin: h('input', { type: 'text', value: note.pinyin }),
-    english: h('input', { type: 'text', value: note.english }),
-    notes: h('textarea', { rows: 2, value: note.notes }),
-  };
-
-  async function save() {
-    try {
-      await api('PUT', '/notes/' + id, { ...formValues(fields), tags: tags.get() });
-    } catch (e) {
-      toast(e.message); // e.g. "Another card already has that text."
-      return;
-    }
-    toast('Saved');
-    ctx.reload(); // redraw from the saved data (the breakdown may have changed)
-  }
 
   async function suggestRelated(e) {
     const button = e.target;
@@ -50,19 +31,12 @@ export async function noteView(ctx) {
     button.textContent = 'Suggest related';
   }
 
-  async function remove() {
-    if (!confirm(`Delete “${note.hanzi}” and its review history?`)) return;
-    await api('DELETE', '/notes/' + id);
-    location.hash = '#/cards';
-  }
-
-  const memoryRow = (c) => h('tr', {},
-    h('td', {}, directionLabel(c.direction)),
-    h('td', {}, STATE_NAMES[c.state]),
-    h('td', {}, c.attempts),
-    h('td', {}, c.failures),
-    h('td', { 'data-tip': 'Days until you would have a 90% chance of recalling it' }, c.stability ? c.stability.toFixed(1) + ' d' : '—'),
-    h('td', {}, c.state === 0 ? '—' : fmtDue(c.due)));
+  const editor = await cardEditor({
+    note,
+    onSaved: ctx.reload, // redraw from the saved data (the breakdown may have changed)
+    onDeleted: () => { location.hash = '#/cards'; },
+    extra: h('button', { class: 'btn', onclick: suggestRelated }, 'Suggest related'),
+  });
 
   fill(ctx.page,
     h('p', {}, h('a', { class: 'muted small', href: '#/cards' }, '← Cards')),
@@ -79,19 +53,8 @@ export async function noteView(ctx) {
     treeView(tree),
 
     h('h2', {}, 'Memory'),
-    h('table', {},
-      h('tr', {}, ['Direction', 'State', 'Attempts', 'Forgot', 'Stability', 'Next'].map((title) => h('th', {}, title))),
-      note.cards.map(memoryRow)),
+    memoryTable(note),
 
     h('h2', {}, 'Edit'),
-    h('label', {}, 'Chinese'), fields.hanzi,
-    h('label', {}, 'Pinyin (one syllable per character)'), fields.pinyin,
-    h('label', {}, 'English'), fields.english,
-    h('label', {}, 'Notes'), fields.notes,
-    h('label', {}, 'Tags (click to switch on or off; a card can have several)'), tags.el,
-    h('div', { class: 'row spread', style: 'margin-top:16px' },
-      h('div', { class: 'row' },
-        h('button', { class: 'btn primary', onclick: save }, 'Save'),
-        h('button', { class: 'btn', onclick: suggestRelated }, 'Suggest related')),
-      h('button', { class: 'btn quiet danger', onclick: remove }, 'Delete')));
+    editor.el);
 }

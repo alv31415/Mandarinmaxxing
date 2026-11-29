@@ -63,6 +63,8 @@ When you press `3` (Good) on a card, this happens:
 | `public/ui/api.js` | `api()`, the function every request to the server goes through |
 | `public/ui/common.js` | Shared small pieces: messages, Chinese text with pinyin, labels |
 | `public/ui/tree.js` | The breakdown tree and the side panel |
+| `public/ui/card-form.js` | The form for adding a card, shown by the Add page and by the side panel |
+| `public/ui/card-editor.js` | The memory table and edit form of an existing card, shown by the card's page and by the side panel |
 | `public/ui/tags.js`, `hints.js` | The tag picker; the first-visit hints |
 | `public/style.css` | All styling |
 
@@ -330,6 +332,7 @@ Two useful properties fall out of step 2. The old page stays visible until the n
 | `ctx.arg` | The part after the page name: `'12'` for `#/note/12` |
 | `ctx.params` | Anything after `?` in the address, e.g. `ctx.params.get('tag')` |
 | `ctx.onKey(fn)` | Sets this page's keyboard shortcuts |
+| `ctx.onDeckChanged(fn)` | Runs `fn` when a card is added, edited or deleted in the side panel, so the page can update itself |
 | `ctx.hint(name)` | Shows or hides the first-visit hint strip |
 | `ctx.reload()` | Draws the page again from fresh data |
 
@@ -367,7 +370,7 @@ All styling is in `public/style.css`. Colours are variables at the top of the fi
 | Change the example cards for new users | `STARTER` in `lib/starter.js` |
 | Add a statistic | Compute it in `lib/stats.js`, draw it in `public/views/stats.js` |
 | Add a setting | A default and a validity rule in `lib/db.js`, a control in `public/views/settings.js` |
-| Add a field to cards | The column in `lib/db.js` (see below), then `lib/notes.js`, then the forms in `views/add.js` and `views/note.js` |
+| Add a field to cards | The column in `lib/db.js` (see below), then `lib/notes.js`, then the forms in `ui/card-form.js` (adding: shown by the Add page and by the side panel) and `ui/card-editor.js` (editing: shown by the card's page and by the side panel) |
 | Add a new page | A file in `public/views/`, an entry in `VIEWS` in `public/app.js`, a link in `index.html` |
 
 Adding a column to a table that already exists takes two edits in `lib/db.js`: add it to `USER_SCHEMA` (for new databases) and append a step to `MIGRATIONS` (for existing ones). Section 3 explains why. The app then upgrades your `user.db` by itself the next time it starts.

@@ -34,7 +34,7 @@ npm start
 
 Open <http://localhost:4747> in your browser. Stop the app with `Ctrl+C` in the terminal. From now on, `npm start` is the only command you need.
 
-You start with an empty deck: add your first cards on the **Add** page.
+You start with an empty deck. The welcome screen offers 16 example cards to try the app with, or you can add your own on the **Add** page. The **?** link in the header lists the keyboard shortcuts.
 
 ### Optional: Claude features
 
@@ -62,8 +62,8 @@ Running it again is safe: cards you already have are skipped. Other export forma
 
 | Page | What it is for |
 |---|---|
-| **Review** | Study the cards that are due. `Space` flips, `1`–`4` grade, `u` undoes, `t` switches typing mode, `b` shows the breakdown. |
-| **Cards** | Search, open and edit everything in your deck. |
+| **Review** | Study the cards that are due, all of them or one tag at a time. `Space` flips, `1`–`4` grade, `u` undoes, `t` switches typing mode, `b` shows the breakdown. |
+| **Cards** | Search, open and edit everything in your deck. Group cards with tags of your own ("colours", "top 100"); a card can have several. |
 | **Add** | Type a phrase; see its breakdown and which parts you already know; save it as a card. |
 | **Discover** | Suggestions: semantic ones from Claude, and offline ones built from characters you know. |
 | **Stats** | Review activity, radicals and components across your deck, hardest cards. |

@@ -81,11 +81,21 @@ sqlite> .quit
 | `notes` | A phrase you are learning | `hanzi`, `pinyin`, `english`, `notes`, `needs_check` |
 | `cards` | One review direction of a note | `note_id`, `direction`, `state`, `due`, `stability`, `difficulty` |
 | `reviews` | One time you answered a card | `card_id`, `ts`, `rating`, `mode`, `duration_ms`, `prev` |
+| `tags` | A label you invented, such as "colours" | `name` |
+| `note_tags` | One tag on one note | `note_id`, `tag_id` |
 | `suggestions` | A Claude suggestion, or a dismissed word | `hanzi`, `reason`, `status` |
 | `ai_cache` | A stored Claude answer | `key`, `response` |
 | `settings` | One setting | `key`, `value` |
 
 **Why notes and cards are separate.** A phrase has one set of facts (characters, pinyin, meaning) but two things to remember: reading it (中 → EN) and producing it (EN → 中). You forget these at different rates, so each gets its own schedule. Editing the note fixes both cards at once. This is the same model Anki uses.
+
+**Why tags need two tables.** A note can have several tags, and a tag can be on many notes. A single `tag` column on `notes` could hold only one, and a comma-separated list in that column would be awkward to search and rename. The standard answer is a third table with one row per pairing: `note_tags` says "note 12 has tag 3". Finding a tag's cards, or a card's tags, is then one lookup in that table. Renaming a tag changes one row in `tags` and every card follows. The code is in `lib/tags.js`.
+
+**Tags and review.** Choosing a tag on the Review page only filters which cards the queue offers (`scopeFilter` in `lib/scheduler.js`). Progress lives on the card, never on the tag, so a card with two tags has one schedule and is done for both once reviewed. The daily limit of new cards is likewise counted across the whole deck.
+
+**Tags elsewhere.** Stats has a "By tag" table (`stats()` in `lib/stats.js` joins `note_tags` to `cards` and `reviews`). On Discover, Claude can be asked for ideas to grow one tag: the tag's name and cards are sent along with the deck, each idea is stored with that tag name in `suggestions.tag`, and adding the idea gives the new card the tag. The offline suggestions do not use tags, because the dictionary knows which characters a word shares with yours but not what topic it belongs to.
+
+**Upgrading an existing database.** `suggestions.tag` was added after your `user.db` already existed. `CREATE TABLE IF NOT EXISTS` skips a table that is already there, so `openDb()` in `lib/db.js` checks for the column and adds it with `ALTER TABLE` when missing. Any future new column on an existing table needs the same treatment.
 
 **Why a review log.** `reviews` is never needed to schedule the next review; `cards` already has the current state. It exists so statistics can be computed, so undo is possible (`prev` stores the card as it was before the answer), and so the scheduler's parameters could one day be tuned to your own memory.
 
@@ -260,6 +270,18 @@ Adding a column to an existing database needs one manual step, because `CREATE T
 ```bash
 sqlite3 data/user.db "ALTER TABLE notes ADD COLUMN example TEXT NOT NULL DEFAULT ''"
 ```
+
+### Trying changes safely: the sandbox
+
+`npm run sandbox` starts a second copy of the app at <http://localhost:4748> that keeps its cards in `data/sandbox/` instead of `data/user.db`. Use it to try a new feature, or to see the app as a new user would, without risking your real deck. It can run at the same time as the real app.
+
+| Command | What you get |
+|---|---|
+| `npm run sandbox` | The sandbox as you last left it (empty the first time). |
+| `npm run sandbox -- --reset` | An empty deck: the welcome screen and first-time hints. |
+| `npm run sandbox -- --copy` | A fresh copy of your real deck to experiment on. |
+
+How it works: `lib/db.js` decides where the data lives from an environment variable, `MANDARIN_DATA_DIR`. [scripts/sandbox.js](../scripts/sandbox.js) sets that variable to `data/sandbox`, picks another port, and then starts the ordinary server. The same code runs; only the data folder differs. The page shows a "sandbox" label next to the title so you can tell the two apart. Page hints are remembered separately as well, because the browser stores them per address and the port is part of the address.
 
 ## 12. Debugging
 

@@ -10,6 +10,8 @@ import { breakdown, charDetail, autoPinyin, autoEnglish, deckIndex, hanChars, wh
 import { stats } from './lib/stats.js';
 import { offlineSuggestions, storedSuggestions, claudeSuggestions, dismissSuggestion } from './lib/suggest.js';
 import { draftCard, explainWhy, aiConfigured } from './lib/claude.js';
+import { addStarterDeck, STARTER } from './lib/starter.js';
+import { listTags, renameTag, deleteTag } from './lib/tags.js';
 
 const PORT = Number(process.env.PORT) || 4747;
 const PUBLIC = path.join(ROOT, 'public');
@@ -20,15 +22,23 @@ const id = (s) => { const n = Number(s); if (!Number.isInteger(n)) throw fail(40
 
 // Each route: [METHOD, /path/with/:params, handler({ params, query, body }) -> JSON-able value]
 const routes = [
-  ['GET', '/api/state', () => ({ counts: counts(), nextDue: nextDue(), settings: getSettings(), ai: aiConfigured(), notes: db.prepare('SELECT COUNT(*) n FROM notes').get().n })],
+  ['GET', '/api/state', () => ({ counts: counts(), nextDue: nextDue(), settings: getSettings(), ai: aiConfigured(), notes: db.prepare('SELECT COUNT(*) n FROM notes').get().n, starterCount: STARTER.length, sandbox: !!process.env.MANDARIN_SANDBOX })],
   ['PUT', '/api/settings', ({ body }) => setSettings(body)],
 
-  ['GET', '/api/review/next', () => ({ card: nextCard(), counts: counts(), nextDue: nextDue() })],
+  // ?tag=<id> narrows the review to one tag; an unknown tag falls back to all cards
+  ['GET', '/api/review/next', ({ query }) => {
+    const tags = listTags(), tag = tags.find((t) => t.id === Number(query.get('tag')))?.id ?? null;
+    return { card: nextCard(Date.now(), db, tag), counts: counts(Date.now(), db, tag), nextDue: nextDue(db, tag), tag, tags };
+  }],
   ['POST', '/api/review/answer', ({ body }) => { answer(id(body.cardId), body.rating, { mode: body.mode === 'type' ? 'type' : 'flip', durationMs: Number(body.durationMs) || null }); return { ok: true }; }],
   ['POST', '/api/review/undo', () => ({ cardId: undo() })],
 
-  ['GET', '/api/notes', ({ query }) => listNotes(query.get('q') || '')],
+  ['GET', '/api/notes', ({ query }) => listNotes(query.get('q') || '', query.get('tag') ? id(query.get('tag')) : null)],
+  ['GET', '/api/tags', () => listTags()],
+  ['PUT', '/api/tags/:id', ({ params, body }) => renameTag(id(params.id), body.name)],
+  ['DELETE', '/api/tags/:id', ({ params }) => { deleteTag(id(params.id)); return { ok: true }; }],
   ['POST', '/api/notes', ({ body }) => getNote(createNote(body))],
+  ['POST', '/api/starter', () => addStarterDeck()],
   ['GET', '/api/notes/:id', ({ params }) => {
     const note = getNote(id(params.id));
     if (!note) throw fail(404, 'No such card.');
@@ -65,7 +75,7 @@ const routes = [
   ['GET', '/api/stats', () => stats()],
 
   ['GET', '/api/suggestions', () => ({ claude: storedSuggestions(), offline: offlineSuggestions(), ai: aiConfigured() })],
-  ['POST', '/api/suggestions/generate', async ({ body }) => claudeSuggestions({ focusNoteId: body.noteId ? id(body.noteId) : null })],
+  ['POST', '/api/suggestions/generate', async ({ body }) => claudeSuggestions({ focusNoteId: body.noteId ? id(body.noteId) : null, tagId: body.tagId ? id(body.tagId) : null })],
   ['POST', '/api/suggestions/dismiss', ({ body }) => { dismissSuggestion(String(body.hanzi)); return { ok: true }; }],
 ];
 

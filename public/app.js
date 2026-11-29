@@ -174,17 +174,98 @@ async function openPanel(node) {
 
 // ---------------------------------------------------------------- review
 let keyHandler = null;
+let deckSize = 0; // number of notes; 0 means a first-time user
+let STARTER_COUNT = 0;
+
+// ---------------------------------------------------------------- first-time help
+// One short hint per page, shown above the page until dismissed. Dismissals are remembered in
+// localStorage (a small key/value store the browser keeps for this site), so they survive restarts.
+const k = (key) => h('kbd', {}, key);
+const HINTS = {
+  review: () => ['Recall the answer, press ', k('space'), ' to flip, then grade yourself ', k('1'), '–', k('4'),
+    '. Honest grades decide when the card comes back. ', k('b'), ' shows how the characters are built, ', k('t'), ' switches to typing your answer.'],
+  cards: () => ['Everything in your deck. Click a card to edit it, see its breakdown and give it tags. Tags group cards any way you like (a card can have several); click one below to filter, or pick it on the Review page to study just that group.'],
+  add: () => ['Type or paste Chinese. Pinyin and a translation are filled in for you, and the tree shows which characters you already know.'],
+  discover: () => ['Ideas for what to learn next, chosen to reuse characters you already have. Add one with a click, or dismiss it. With Claude set up you can also ask for ideas to grow one tag.'],
+  stats: () => ['How much you review, which radicals and components keep turning up across your cards, and how far along each tag is.'],
+};
+const hintBox = $('#hint');
+const hintSeen = (name) => { try { return localStorage.getItem('hint:' + name) === '1'; } catch { return true; } };
+function showHint(name) {
+  if (!HINTS[name] || hintSeen(name)) { hintBox.hidden = true; return; }
+  fill(hintBox, h('div', {}, h('span', {}, HINTS[name]()),
+    h('button', { onclick: () => { localStorage.setItem('hint:' + name, '1'); hintBox.hidden = true; } }, 'Got it')));
+  hintBox.hidden = false;
+}
+
+function helpView() {
+  const row = (keys, text) => h('tr', {}, h('td', {}, keys), h('td', { class: 'muted' }, text));
+  fill(app, h('div', { class: 'help' },
+    h('h1', {}, 'Help'),
+    h('p', {}, 'Each card is shown again just before you are likely to forget it. Review what is due each day; the app works out the timing from your grades.'),
+    h('h2', {}, 'Keyboard shortcuts on the Review page'),
+    h('table', {},
+      row(k('space'), 'Flip the card. Pressed again, it grades the card Good.'),
+      row([k('1'), k('2'), k('3'), k('4')], 'Grade: Again (forgot), Hard, Good, Easy.'),
+      row(k('u'), 'Undo the last grade.'),
+      row(k('b'), 'Show or hide the breakdown of the characters.'),
+      row(k('t'), 'Switch between flipping cards and typing the answer.')),
+    h('h2', {}, 'Pages'),
+    h('table', {},
+      row('Review', 'Study the cards that are due today.'),
+      row('Cards', 'Search, open and edit your deck.'),
+      row('Add', 'Make a new card from any Chinese word or phrase.'),
+      row('Discover', 'Suggestions for what to learn next.'),
+      row('Stats', 'Your activity, and the radicals and components in your deck.'),
+      row('Settings', 'New cards per day, card directions, tone colours.')),
+    h('h2', {}, 'Tags'),
+    h('p', {}, 'Tags are labels you make up to group cards, such as “colours” or “top 100”. A card can have several. Add them when creating a card or on its page.'),
+    h('p', {}, 'On the Cards page, click a tag to see only its cards. On the Review page, the menu next to the counts switches between all cards and one tag. Each card has a single schedule: reviewing it under one tag counts everywhere, and the daily limit of new cards is shared.'),
+    h('h2', {}, 'Tips'),
+    h('p', {}, 'Click any character in a breakdown tree to see its meaning, its parts and why it is built that way.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn', onclick: () => {
+        Object.keys(HINTS).forEach((n) => localStorage.removeItem('hint:' + n)); toast('Hints will show again on each page');
+      } }, 'Show the page hints again'))));
+}
 document.addEventListener('keydown', (e) => {
   if (!keyHandler || e.metaKey || e.ctrlKey || e.altKey) return;
   keyHandler(e);
 });
 
+// ---------------------------------------------------------------- tags
+/** A row of tag chips you can switch on and off, plus a box to type a new tag. Used when adding and editing a card. */
+function tagEditor(selected = [], all = []) {
+  const chosen = new Set(selected);
+  const names = [...new Set([...all.map((t) => t.name), ...selected])];
+  const box = h('div', { class: 'tags' });
+  const input = h('input', { type: 'text', class: 'newtag', placeholder: 'New tag, then Enter', maxlength: 40,
+    onkeydown: (e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const name = input.value.replace(/[,\s]+/g, ' ').trim(); input.value = '';
+      if (!name) return;
+      const same = names.find((n) => n.toLowerCase() === name.toLowerCase()); // reuse an existing tag whatever the capitals
+      if (!same) names.push(name);
+      chosen.add(same || name); draw(); input.focus();
+    } });
+  function draw() {
+    fill(box, names.map((n) => h('button', { type: 'button', class: 'chip pick' + (chosen.has(n) ? ' on' : ''),
+      onclick: () => { chosen.has(n) ? chosen.delete(n) : chosen.add(n); draw(); } }, n)), input);
+  }
+  draw();
+  return { el: box, get: () => [...chosen], clear: () => { chosen.clear(); draw(); } };
+}
+
 async function reviewView() {
   let mode = localStorage.getItem('mode') === 'type' ? 'type' : 'flip';
   let card, counts, flipped, started, verdict, showTree;
+  // which cards to review: 0 = all, otherwise a tag id. Remembered between visits.
+  let scope = Number(localStorage.getItem('scope')) || 0, tags = [];
 
   async function load() {
-    const r = await api('GET', '/review/next');
+    const r = await api('GET', '/review/next' + (scope ? '?tag=' + scope : ''));
+    tags = r.tags; scope = r.tag || 0; // the server answers with tag = null if that tag no longer exists
     card = r.card; counts = r.counts; flipped = false; verdict = null; showTree = null; started = Date.now();
     render(r.nextDue);
   }
@@ -213,13 +294,39 @@ async function reviewView() {
     showTree = (await api('GET', '/notes/' + card.note_id)).tree; render();
   }
 
+  const scopePicker = () => !tags.length ? null : h('select', { class: 'scope', title: 'Review all cards, or only one tag',
+    onchange: (e) => { scope = Number(e.target.value); localStorage.setItem('scope', scope); load(); } },
+    h('option', { value: 0, selected: !scope }, 'All cards'),
+    tags.map((t) => h('option', { value: t.id, selected: t.id === scope }, `${t.name} (${t.count})`)));
+  const scopeName = () => tags.find((t) => t.id === scope)?.name;
+
+  async function addStarter() {
+    const r = await api('POST', '/starter');
+    deckSize = r.added; toast(`Added ${r.added} example cards`); showHint('review'); load();
+  }
+
   function render(nextDue) {
     app.className = '';
+    if (!card && !deckSize) { // empty deck: a first-time user
+      keyHandler = null; hintBox.hidden = true;
+      return fill(app, h('div', { class: 'welcome' },
+        h('div', { class: 'zh' }, '你好'),
+        h('p', {}, 'Welcome. This is a flashcard app for learning Mandarin.'),
+        h('ul', {},
+          h('li', {}, h('b', {}, 'Review. '), 'Cards come back just before you would forget them.'),
+          h('li', {}, h('b', {}, 'Break down. '), 'See the characters and components each word is built from.'),
+          h('li', {}, h('b', {}, 'Grow. '), 'Get suggestions that reuse the characters you already know.')),
+        h('div', { class: 'row', style: 'justify-content:center' },
+          h('button', { class: 'btn primary', onclick: addStarter }, `Start with ${STARTER_COUNT} example cards`),
+          h('a', { class: 'btn', href: '#/add' }, 'Add my own first card')),
+        h('p', { class: 'muted small', style: 'margin-top:16px' }, 'The examples are ordinary cards: you can edit or delete them later.')));
+    }
     if (!card) {
       keyHandler = (e) => { if (e.key === 'u') undo(); };
       return fill(app, h('div', { class: 'done' },
         h('div', { class: 'zh' }, '完成'),
-        h('p', {}, counts.doneToday ? `Done for now — ${counts.doneToday} reviews today.` : 'Nothing is due.'),
+        h('p', {}, scope ? `Nothing is due in “${scopeName()}”.` : counts.doneToday ? `Done for now — ${counts.doneToday} reviews today.` : 'Nothing is due.'),
+        scope ? h('p', {}, scopePicker()) : null,
         h('p', { class: 'muted small' }, nextDue ? `Next card ${fmtDue(nextDue)}.` : '',
           counts.newTotal ? ` ${counts.newTotal} new cards are waiting; today's limit of new cards is reached (change it in Settings).` : ''),
         h('div', { class: 'row', style: 'justify-content:center' }, h('a', { class: 'btn', href: '#/add' }, 'Add a phrase'), h('a', { class: 'btn', href: '#/discover' }, 'Discover'))));
@@ -247,7 +354,7 @@ async function reviewView() {
     fill(app, 
       h('div', { class: 'counts' },
         h('span', {}, h('b', {}, counts.new), ' new'), h('span', {}, h('b', {}, counts.learning), ' learning'), h('span', {}, h('b', {}, counts.review), ' to review'),
-        h('span', {}, zh2en ? '中 → EN' : 'EN → 中')),
+        h('span', {}, zh2en ? '中 → EN' : 'EN → 中'), scopePicker()),
       h('div', { class: 'card', onclick: () => { if (!flipped && !typing) { flipped = true; render(); } } },
         front, back, !flipped && !typing ? h('div', { class: 'hint' }, 'Recall it, then press space') : null),
       typing ? h('div', { class: 'typed' }, input) : null,
@@ -283,23 +390,45 @@ async function reviewView() {
 async function cardsView() {
   const list = h('div', { class: 'list' });
   const count = h('span', { class: 'muted small' });
-  async function load(q = '') {
-    const notes = await api('GET', '/notes?q=' + encodeURIComponent(q));
+  const tagBar = h('div', { class: 'tags' });
+  let q = '', tag = 0, tags = [];
+  async function drawTags() {
+    tags = await api('GET', '/tags');
+    if (!tags.some((t) => t.id === tag)) tag = 0;
+    const cur = tags.find((t) => t.id === tag);
+    fill(tagBar, !tags.length ? h('span', { class: 'muted small' }, 'No tags yet. Open a card to give it one, for example “colours” or “top 100”.') : [
+      h('button', { class: 'chip pick' + (!tag ? ' on' : ''), onclick: () => { tag = 0; drawTags(); load(); } }, 'All'),
+      tags.map((t) => h('button', { class: 'chip pick' + (t.id === tag ? ' on' : ''), onclick: () => { tag = t.id; drawTags(); load(); } }, `${t.name} ${t.count}`)),
+      cur ? h('span', { class: 'row', style: 'gap:0; margin-left:auto' },
+        settings.ai ? h('a', { class: 'btn quiet', href: '#/discover?tag=' + cur.id, title: 'Ask Claude for more cards that belong in this tag' }, 'Suggest more') : null,
+        h('button', { class: 'btn quiet', onclick: async () => {
+          const name = prompt('Rename this tag', cur.name);
+          if (name == null) return;
+          try { await api('PUT', '/tags/' + cur.id, { name }); drawTags(); load(); } catch (e) { toast(e.message); }
+        } }, 'Rename'),
+        h('button', { class: 'btn quiet danger', onclick: async () => {
+          if (!confirm(`Delete the tag “${cur.name}”? Its ${cur.count} card${cur.count === 1 ? '' : 's'} are kept.`)) return;
+          await api('DELETE', '/tags/' + cur.id); tag = 0; drawTags(); load();
+        } }, 'Delete tag')) : null]);
+  }
+  async function load() {
+    const notes = await api('GET', '/notes?q=' + encodeURIComponent(q) + (tag ? '&tag=' + tag : ''));
     count.textContent = `${notes.length} card${notes.length === 1 ? '' : 's'}`;
     list.replaceChildren(...notes.map((n) => h('a', { class: 'item', href: '#/note/' + n.id },
       h('div', {}, zh(n.hanzi, n.pinyin, { showPinyin: false }), h('div', { class: 'sub' }, n.pinyin)),
       h('div', { class: 'mid' }, n.english),
-      h('div', { class: 'row' },
+      h('div', { class: 'row end' },
+        n.tags.map((t) => h('span', { class: 'chip tag' }, t)),
         n.needs_check ? h('span', { class: 'chip flag' }, 'check') : null,
         h('span', { class: 'chip' }, n.max_state === 0 ? 'new' : n.min_state === 0 ? 'started' : n.next_due <= Date.now() ? 'due' : fmtDue(n.next_due))))));
-    if (!notes.length) list.append(h('p', { class: 'muted', style: 'padding:24px 4px' }, q ? 'No matches.' : 'No cards yet.'));
+    if (!notes.length) list.append(h('p', { class: 'muted', style: 'padding:24px 4px' }, q || tag ? 'No matches.' : 'No cards yet.'));
   }
   let timer;
   fill(app, 
     h('div', { class: 'row spread' }, h('h1', {}, 'Cards'), count),
-    h('input', { type: 'search', placeholder: 'Search characters, pinyin or English', oninput: (e) => { clearTimeout(timer); timer = setTimeout(() => load(e.target.value), 150); } }),
-    h('div', { style: 'height:16px' }), list);
-  await load();
+    h('input', { type: 'search', placeholder: 'Search characters, pinyin or English', oninput: (e) => { clearTimeout(timer); timer = setTimeout(() => { q = e.target.value; load(); }, 150); } }),
+    tagBar, list);
+  await Promise.all([drawTags(), load()]);
 }
 
 // ---------------------------------------------------------------- one note
@@ -307,6 +436,7 @@ async function noteView(id) {
   let data;
   try { data = await api('GET', '/notes/' + id); } catch { return fill(app, h('p', {}, 'That card no longer exists. ', h('a', { href: '#/cards' }, 'Back to cards'))); }
   const { note, tree } = data;
+  const tagEd = tagEditor(note.tags, await api('GET', '/tags'));
   const f = { hanzi: h('input', { type: 'text', value: note.hanzi, class: 'zh' }), pinyin: h('input', { type: 'text', value: note.pinyin }),
     english: h('input', { type: 'text', value: note.english }), notes: h('textarea', { rows: 2, value: note.notes }) };
   const stateName = ['new', 'learning', 'review', 'relearning'];
@@ -314,6 +444,7 @@ async function noteView(id) {
     h('p', {}, h('a', { class: 'muted small', href: '#/cards' }, '← Cards')),
     h('div', { class: 'center', style: 'font-size:44px; line-height:1.8' }, zh(note.hanzi, note.pinyin)),
     h('p', { class: 'center' }, note.english),
+    note.tags.length ? h('p', { class: 'center' }, note.tags.map((t) => h('span', { class: 'chip tag', style: 'margin:0 3px' }, t))) : null,
     note.needs_check ? h('p', { class: 'center' }, h('span', { class: 'chip flag' }, 'translation was auto-filled — edit or just save to confirm')) : null,
     h('h2', {}, 'Breakdown'), treeView(tree),
     h('h2', {}, 'Memory'),
@@ -325,10 +456,11 @@ async function noteView(id) {
     h('h2', {}, 'Edit'),
     h('label', {}, 'Chinese'), f.hanzi, h('label', {}, 'Pinyin (one syllable per character)'), f.pinyin,
     h('label', {}, 'English'), f.english, h('label', {}, 'Notes'), f.notes,
+    h('label', {}, 'Tags (click to switch on or off; a card can have several)'), tagEd.el,
     h('div', { class: 'row spread', style: 'margin-top:16px' },
       h('div', { class: 'row' },
         h('button', { class: 'btn primary', onclick: async () => {
-          try { await api('PUT', '/notes/' + id, Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value]))); toast('Saved'); noteView(id); }
+          try { await api('PUT', '/notes/' + id, { ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])), tags: tagEd.get() }); toast('Saved'); noteView(id); }
           catch (e) { toast(e.message); }
         } }, 'Save'),
         h('button', { class: 'btn', onclick: async (e) => {
@@ -344,6 +476,7 @@ async function addView(params) {
   const f = { hanzi: h('input', { type: 'text', class: 'zh', placeholder: '输入中文…', style: 'font-size:24px', value: params.get('text') || '' }),
     pinyin: h('input', { type: 'text' }), english: h('input', { type: 'text' }), notes: h('textarea', { rows: 2 }) };
   const treeBox = h('div'), status = h('span', { class: 'muted small' });
+  const tagEd = tagEditor([], await api('GET', '/tags'));
   const draftBtn = h('button', { class: 'btn', onclick: draft }, 'Draft with Claude');
   const saveBtn = h('button', { class: 'btn primary', onclick: save }, 'Save card');
   let touched = { pinyin: false, english: false }, seq = 0;
@@ -374,7 +507,8 @@ async function addView(params) {
   }
   async function save() {
     try {
-      const note = await api('POST', '/notes', Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])));
+      // the chosen tags are kept after saving, so adding a run of "colours" cards needs only one click
+      const note = await api('POST', '/notes', { ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value])), tags: tagEd.get() });
       toast(`Added ${note.hanzi}`);
       for (const el of Object.values(f)) el.value = '';
       touched = { pinyin: false, english: false }; fill(treeBox); status.textContent = ''; f.hanzi.focus();
@@ -387,6 +521,7 @@ async function addView(params) {
     h('p', { class: 'muted' }, 'Type or paste Chinese. You will see what it is made of and which parts you already know.'),
     f.hanzi,
     h('label', {}, 'Pinyin'), f.pinyin, h('label', {}, 'English'), f.english, h('label', {}, 'Notes (optional)'), f.notes,
+    h('label', {}, 'Tags (optional)'), tagEd.el,
     h('div', { class: 'row', style: 'margin-top:16px' }, saveBtn, settings.ai ? draftBtn : null, status),
     treeBox);
   f.hanzi.focus();
@@ -394,12 +529,17 @@ async function addView(params) {
 }
 
 // ---------------------------------------------------------------- discover
-async function discoverView() {
+async function discoverView(params) {
   const box = h('div');
+  // "Ask Claude" can aim at the whole deck or at one tag ("give me more colours")
+  const tags = settings.ai ? await api('GET', '/tags') : [];
+  const want = Number(params?.get('tag')) || 0;
+  const target = !tags.length ? null : h('select', { class: 'scope', title: 'Ideas for the whole deck, or to grow one tag' },
+    h('option', { value: 0 }, 'for the whole deck'), tags.map((t) => h('option', { value: t.id, selected: t.id === want }, `for “${t.name}”`)));
   const btn = h('button', { class: 'btn primary', onclick: generate }, 'Ask Claude for ideas');
   async function generate() {
     btn.disabled = true; btn.textContent = 'Thinking…';
-    const r = await api('POST', '/suggestions/generate', {}).catch((e) => ({ ok: false, reason: e.message }));
+    const r = await api('POST', '/suggestions/generate', { tagId: Number(target?.value) || null }).catch((e) => ({ ok: false, reason: e.message }));
     btn.disabled = false; btn.textContent = 'Ask Claude for ideas';
     if (!r.ok) toast(r.reason); else { toast(`${r.added} new ideas`); load(); }
   }
@@ -408,13 +548,14 @@ async function discoverView() {
       h('div', {}, zh(s.hanzi, s.pinyin)),
       h('div', {}, s.english),
       h('div', { class: 'why' }, s.reason),
-      h('div', { class: 'row', style: 'margin-top:6px' }, s.relation ? h('span', { class: 'chip' }, s.relation) : null,
+      h('div', { class: 'row', style: 'margin-top:6px' }, s.tag ? h('span', { class: 'chip tag', title: 'Adding this card gives it this tag' }, 'tag: ' + s.tag) : null,
+        s.relation ? h('span', { class: 'chip' }, s.relation) : null,
         s.related_to ? h('span', { class: 'chip' }, '↔ ' + s.related_to) : null,
         s.newChars?.length ? h('span', { class: 'chip' }, `new: ${s.newChars.join(' ')}`) : h('span', { class: 'chip' }, 'no new characters'),
         s.level ? h('span', { class: 'chip' }, 'HSK ' + (s.level === 7 ? '7–9' : s.level)) : null)),
     h('div', { class: 'row', style: 'align-self:start' },
       h('button', { class: 'btn', onclick: async () => {
-        try { await api('POST', '/notes', { hanzi: s.hanzi, pinyin: s.pinyin, english: s.english, notes: s.source === 'claude' ? s.reason : '', source: 'suggestion' }); toast(`Added ${s.hanzi}`); reload(); }
+        try { await api('POST', '/notes', { hanzi: s.hanzi, pinyin: s.pinyin, english: s.english, notes: s.source === 'claude' ? s.reason : '', source: 'suggestion', tags: s.tag ? [s.tag] : [] }); toast(`Added ${s.hanzi}`); reload(); }
         catch (e) { toast(e.message); }
       } }, 'Add'),
       h('button', { class: 'btn quiet', title: 'See what it is made of', onclick: () => (location.hash = '#/add?text=' + encodeURIComponent(s.hanzi)) }, 'Look'),
@@ -429,7 +570,7 @@ async function discoverView() {
       h('p', { class: 'muted small' }, 'Common words made of characters you already know plus at most one new one. Works offline.'),
       d.offline.map((s) => row(s, load)));
   }
-  fill(app, h('div', { class: 'row spread' }, h('h1', {}, 'Discover'), settings.ai ? btn : null), box);
+  fill(app, h('div', { class: 'row spread' }, h('h1', {}, 'Discover'), settings.ai ? h('div', { class: 'row', style: 'flex-wrap:nowrap' }, target, btn) : null), box);
   await load();
 }
 
@@ -474,6 +615,11 @@ async function statsView() {
     h('h2', {}, 'Cards coming due, next 14 days'),
     bars(s.forecast, (r) => r.due, (r) => `${dayLabel(r.day)}: ${r.due} due`),
     h('h2', {}, 'What your characters are made of'), tabs, partBox,
+    s.tags.length ? [h('h2', {}, 'By tag'),
+      h('p', { class: 'muted small' }, 'A card with several tags is counted under each of them. Each phrase is two cards, one per direction.'),
+      h('table', {}, h('tr', {}, ['Tag', 'Phrases', 'New', 'Learning', 'Long-term', 'Due now', 'Recalled'].map((x) => h('th', {}, x))),
+        s.tags.map((g) => h('tr', {}, h('td', {}, g.name), h('td', {}, g.notes), h('td', {}, g.new), h('td', {}, g.learning), h('td', {}, g.review), h('td', {}, g.due),
+          h('td', { 'data-tip': g.attempts ? `${g.attempts} answers so far` : 'No reviews yet' }, g.recall == null ? '—' : Math.round(g.recall * 100) + '%'))))] : null,
     h('h2', {}, 'Cards by difficulty'),
     s.cards.length ? h('table', {}, h('tr', {}, ['Card', 'Direction', 'Attempts', 'Forgot', 'Avg. time', 'Stability'].map((x) => h('th', {}, x))),
       s.cards.slice(0, 25).map((c) => h('tr', {},
@@ -509,7 +655,7 @@ async function settingsView() {
 }
 
 // ---------------------------------------------------------------- router
-const views = { review: reviewView, cards: cardsView, add: addView, discover: discoverView, stats: statsView, settings: settingsView };
+const views = { review: reviewView, cards: cardsView, add: addView, discover: discoverView, stats: statsView, settings: settingsView, help: helpView };
 async function route() {
   const [pathPart, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const [name = 'review', arg] = pathPart.split('/');
@@ -518,6 +664,9 @@ async function route() {
   try {
     const st = await api('GET', '/state');
     settings = { ...st.settings, ai: st.ai };
+    deckSize = st.notes; STARTER_COUNT = st.starterCount;
+    if (st.sandbox && !$('#sandbox')) $('.brand').after(h('span', { id: 'sandbox', class: 'chip flag', title: 'A test copy: nothing here affects your real deck' }, 'sandbox'));
+    showHint(name === 'note' ? '' : name || 'review');
     if (name === 'note') await noteView(arg);
     else await (views[name] || reviewView)(new URLSearchParams(query));
   } catch (e) {

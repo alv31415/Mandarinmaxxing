@@ -9,6 +9,7 @@
     "start": "node server.js",
     "setup": "node scripts/setup.js",
     "import": "node scripts/import-deck.js",
+    "sandbox": "node scripts/sandbox.js",
     "test": "node --test"
   },
   "engines": {

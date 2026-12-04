@@ -96,3 +96,22 @@ test('suggestions, HSK counts and offline ideas ignore punctuation when asking "
   });
   db.prepare("DELETE FROM suggestions WHERE hanzi = '颜色'").run();
 });
+
+test('search finds pinyin typed without tone marks, with tone numbers, or run together', async () => {
+  const { listNotes, deleteNote } = await import('../lib/notes.js');
+  const ids = [
+    createNote({ hanzi: '黄毛', pinyin: 'huáng máo', english: 'yellow hair' }),
+    createNote({ hanzi: '女儿', pinyin: 'nǚ ér', english: 'daughter' }),
+  ];
+  try {
+    const found = (q) => listNotes(q).map((n) => n.hanzi);
+    for (const q of ['huang mao', 'huangmao', 'Huang2 mao2', 'huáng máo', 'huang', 'mao', '黄', 'yellow']) {
+      assert.ok(found(q).includes('黄毛'), q);
+    }
+    for (const q of ['nv er', 'nu er', 'nǚ']) assert.ok(found(q).includes('女儿'), q); // ü typed three ways
+    assert.ok(!found('huang mei').includes('黄毛'));
+    assert.ok(!found('毛毛').includes('黄毛')); // characters with no letters must not match everything
+    assert.ok(!found('123').includes('黄毛'));
+    assert.ok(found('').includes('黄毛'));      // an empty search still lists every card
+  } finally { ids.forEach((id) => deleteNote(id)); }
+});

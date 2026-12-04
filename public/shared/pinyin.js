@@ -27,6 +27,17 @@ for (const [base, row] of Object.entries(MARKS)) {
   [...row].forEach((ch, i) => { if (i < 4) MARK_TO_BASE[ch] = [base, i + 1]; });
 }
 
+/**
+ * Pinyin reduced to its bare letters, for searching: "Huáng máo", "huang2 mao2" and "huangmao"
+ * all become "huangmao". Tone marks, tone numbers, spaces and capitals are dropped, and ü (also
+ * typed as v or u:) becomes u, so that whatever way you type a sound finds it.
+ */
+export function plainPinyin(s) {
+  return String(s ?? '').toLowerCase().replace(/u:|v/g, 'ü')
+    .normalize('NFD')            // splits "á" into "a" plus a separate accent character…
+    .replace(/[^a-z]/g, '');     // …which is then dropped with everything else that is not a letter
+}
+
 /** Tone (1-4, or 5 for neutral) of a syllable written with a tone mark: "hǎo" -> 3 */
 export function toneOf(syl) {
   for (const ch of syl.toLowerCase()) if (MARK_TO_BASE[ch]) return MARK_TO_BASE[ch][1];

@@ -63,7 +63,7 @@ Running it again is safe: cards you already have are skipped. Other export forma
 | Page | What it is for |
 |---|---|
 | **Review** | Study the cards that are due, all of them or one tag at a time. `Space` flips, `1`–`4` grade, `u` undoes, `t` switches typing mode, `b` shows the breakdown. From the breakdown you can add a new card or edit an existing one in a side panel, without leaving the review. |
-| **Cards** | Search, open, edit and delete everything in your deck. Group cards with tags of your own ("colours", "top 100"); a card can have several. |
+| **Cards** | Search, open, edit and delete everything in your deck. Pinyin can be typed without tones (`huang mao` finds 黄毛). Group cards with tags of your own ("colours", "top 100"); a card can have several. |
 | **Add** | Type a phrase; see its breakdown and which parts you already know; save it as a card. |
 | **Discover** | Suggestions: semantic ones from Claude, and offline ones built from characters you know. |
 | **Stats** | Review activity, radicals and components across your deck, hardest cards. |

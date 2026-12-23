@@ -253,3 +253,9 @@ h1.zh { font-family: var(--hanzi); }
 .roles { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: baseline; font-size: 14px; margin-top: 6px; }
 .roles .zh { font-size: 18px; }
 input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API key box fills the row beside its buttons */
+
+/* ---------- what you typed, shown back after checking ---------- */
+.typed-back .part { font-size: 20px; margin: 0 4px; }
+.typed-back .part.ok { color: var(--t3); }
+.typed-back .part.tone { color: var(--t2); text-decoration: underline dotted; }
+.typed-back .part.wrong { color: var(--danger); text-decoration: line-through; }

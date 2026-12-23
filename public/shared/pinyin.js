@@ -88,3 +88,36 @@ export function checkTyped(typed, { hanzi, pinyin }) {
   // …otherwise (tone marks typed without spaces) compare the written tones in order.
   return same(answer.marked, card.marked) ? 'ok' : 'near';
 }
+
+/**
+ * A typed answer cut into pieces, each marked against the card, so the page can show exactly
+ * where it went wrong:  [{ text, mark }]  with mark 'ok', 'tone' (right sound, wrong or missing
+ * tone) or 'wrong'.
+ * Pieces can only be matched to the card when both have the same number of them: one typed
+ * syllable per syllable of the card ("ni3 hao3", "ni3hao3"), or one character per character.
+ * Otherwise (tone marks typed without spaces, a syllable missing) the answer comes back as a
+ * single piece with mark null: it is still shown, just not marked part by part.
+ */
+export function compareTyped(typed, { hanzi, pinyin }) {
+  typed = typed.trim();
+  const whole = [{ text: typed, mark: null }];
+  const han = hanChars(typed);
+  if (han.length) {
+    const want = hanChars(hanzi);
+    if (han.length !== want.length) return whole;
+    return han.map((ch, i) => ({ text: ch, mark: ch === want[i] ? 'ok' : 'wrong' }));
+  }
+  const pieces = typed.toLowerCase().replace(/u:|v/g, 'ü').match(/[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+[1-5]?/g) || [];
+  const want = pinyin.trim().split(/\s+/).filter(Boolean);
+  if (pieces.length !== want.length) return whole;
+  const out = [];
+  for (let i = 0; i < pieces.length; i++) {
+    const got = parsePinyin(pieces[i]), card = parsePinyin(want[i]);
+    if (!got.tones) return whole; // two tone marks in one piece: it is more than one syllable
+    let mark = 'ok';
+    if (got.letters !== card.letters) mark = 'wrong';
+    else if (got.tones[0] !== card.tones[0]) mark = 'tone';
+    out.push({ text: pieces[i], mark });
+  }
+  return out;
+}

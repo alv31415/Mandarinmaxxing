@@ -58,6 +58,17 @@ test('typed answers: spacing or numbering does not change the verdict', async ()
   const green = { hanzi: '绿色', pinyin: 'lǜ sè' };
   for (const good of ['lu:4 se4', 'lv4se4', 'lǜ sè']) assert.equal(shared.checkTyped(good, green), 'ok', good);
   assert.equal(shared.checkTyped('lu4 se4', green), 'no');             // lu is a different sound from lü
+  // the typed answer cut into pieces, each marked against the card
+  const marks = (typed, c) => shared.compareTyped(typed, c).map((p) => `${p.text}:${p.mark}`).join(' ');
+  assert.equal(marks('ni3 hao3', card), 'ni3:ok hao3:ok');
+  assert.equal(marks('ni2hao', card), 'ni2:tone hao:tone');             // wrong tone, missing tone
+  assert.equal(marks('Ni3 men', card), 'ni3:ok men:wrong');
+  assert.equal(marks('你们', card), '你:ok 们:wrong');
+  assert.equal(marks('lv4 se4', green), 'lü4:ok se4:ok');
+  // not the same number of pieces, or syllables that cannot be told apart: shown whole, unmarked
+  assert.deepEqual(shared.compareTyped(' ni3 ', card), [{ text: 'ni3', mark: null }]);
+  assert.deepEqual(shared.compareTyped('nǐhǎo', card), [{ text: 'nǐhǎo', mark: null }]);
+  assert.deepEqual(shared.compareTyped('你', card), [{ text: '你', mark: null }]);
 });
 
 test('pinyin fits when it has one syllable per character, and empty pinyin never fits', async () => {

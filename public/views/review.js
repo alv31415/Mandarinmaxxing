@@ -11,7 +11,7 @@ import { speak, speakButton } from '../ui/speak.js';
 import { exampleList } from '../ui/examples.js';
 import { grammarBox } from '../ui/grammar.js';
 import { applyRoles } from '../shared/tree-roles.js';
-import { checkTyped } from '../shared/pinyin.js';
+import { checkTyped, compareTyped } from '../shared/pinyin.js';
 import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';
 import { isSubmitEnter } from '../shared/keys.js';
@@ -27,6 +27,7 @@ export async function reviewView(ctx) {
   let card = null, counts = null, nextDue = null;
   let flipped = false;   // is the answer side showing?
   let verdict = null;    // result of checking a typed answer: 'ok' | 'near' | 'no' | null
+  let typedParts = null; // what was typed, cut into pieces marked right or wrong, to show beside the answer
   let tree = null;       // the breakdown, once "Break down" was pressed
   let started = 0;       // when this card was shown, to record how long the answer took
   let busy = false;      // true while an answer is being saved, so a second press cannot grade the same card again
@@ -51,6 +52,7 @@ export async function reviewView(ctx) {
     nextDue = r.nextDue;
     flipped = false;
     verdict = null;
+    typedParts = null;
     tree = null;
     grammar = null;
     roles = null;
@@ -90,6 +92,7 @@ export async function reviewView(ctx) {
 
   function checkAnswer(typed) {
     verdict = checkTyped(typed, card);
+    typedParts = verdict ? compareTyped(typed, card) : null;
     flip();
   }
 
@@ -272,7 +275,11 @@ export async function reviewView(ctx) {
         answer,
         !flipped && !typing ? h('div', { class: 'hint' }, 'Recall it, then press space') : null),
       typing ? h('div', { class: 'typed' }, input) : null,
-      flipped && verdict ? h('p', { class: `verdict center mt12 ${verdict}` }, verdictText) : null,
+      // What you typed, under the answer, so the two can be compared. Each syllable or character
+      // is coloured: green right, amber right sound but wrong tone, red wrong.
+      flipped && verdict ? h('div', { class: 'typed-back center mt12' },
+        h('div', { title: 'What you typed' }, typedParts.map((part) => h('span', { class: 'part ' + (part.mark || '') }, part.text))),
+        h('div', { class: `verdict ${verdict}` }, verdictText)) : null,
       flipped ? h('div', { class: 'grades' }, [1, 2, 3, 4].map(gradeButton)) : null,
       h('div', { class: 'row spread under' },
         h('div', { class: 'row' },

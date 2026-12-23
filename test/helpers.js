@@ -15,6 +15,8 @@ copyFileSync(new URL('../data/reference.db', import.meta.url), path.join(dir, 'r
 process.env.MANDARIN_DATA_DIR = dir;
 // Safety net: no test may reach Claude, even through the server and even with a key in .env.
 process.env.MANDARIN_NO_AI = '1';
+// A key saved by a test goes here, never into your real .env.
+process.env.MANDARIN_ENV_FILE = path.join(dir, '.env');
 
 export const DAY = 86400000, MIN = 60000; // milliseconds
 

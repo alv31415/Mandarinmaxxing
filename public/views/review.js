@@ -7,6 +7,10 @@ import { api, apiOrNull } from '../ui/api.js';
 import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember } from '../ui/common.js';
 import { treeView } from '../ui/tree.js';
 import { openCardPanel } from '../ui/panel.js';
+import { speak, speakButton } from '../ui/speak.js';
+import { exampleList } from '../ui/examples.js';
+import { grammarBox } from '../ui/grammar.js';
+import { applyRoles } from '../shared/tree-roles.js';
 import { checkTyped } from '../shared/pinyin.js';
 import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';
@@ -28,6 +32,10 @@ export async function reviewView(ctx) {
   let busy = false;      // true while an answer is being saved, so a second press cannot grade the same card again
   const beginTree = latestOnly(); // a breakdown that arrives after the card has changed is dropped
   let treeState = null;  // how far this card's breakdown is opened; kept while the card stays on screen
+  // "How this sentence works" for this card. The box is made once per card, not on every redraw,
+  // because making it asks the server (and, the first time, Claude). `roles` is what each word
+  // does in the sentence, once known; it replaces the dictionary meanings in the tree.
+  let grammar = null, roles = null;
 
   // ---------- actions ----------
   async function load() {
@@ -44,14 +52,18 @@ export async function reviewView(ctx) {
     flipped = false;
     verdict = null;
     tree = null;
+    grammar = null;
+    roles = null;
     treeState = newTreeState(session.settings.breakdownDepth);
     started = Date.now();
     render();
+    if (card?.direction === 'listen') speak(card.hanzi); // the sound is the question
   }
 
   function flip() {
     flipped = true;
     render();
+    if (session.settings.autoSpeak) speak(card.hanzi);
   }
 
   async function grade(rating) {
@@ -60,7 +72,8 @@ export async function reviewView(ctx) {
     try {
       // `reps` tells the server which version of the card we saw. It answers 409 if the card was
       // answered since (a double press, another tab); then there is nothing to save, just move on.
-      const answer = { cardId: card.id, rating, mode, durationMs: Date.now() - started, reps: card.reps };
+      const answered = card.direction === 'listen' ? 'type' : mode; // listening cards are always typed
+      const answer = { cardId: card.id, rating, mode: answered, durationMs: Date.now() - started, reps: card.reps };
       try { await api('POST', '/review/answer', answer); } catch (e) { if (e.status !== 409) throw e; }
       await load();
     } finally {
@@ -93,6 +106,15 @@ export async function reviewView(ctx) {
     const loaded = (await api('GET', '/notes/' + card.note_id)).tree;
     if (!stillLatest()) return;
     tree = loaded;
+    applyRoles(tree, roles);
+    const shown = card;
+    grammar ||= grammarBox(card.hanzi, {
+      onWords: (words) => {
+        if (card !== shown) return; // the answer came back after the card changed
+        roles = words;
+        if (tree && applyRoles(tree, roles)) render();
+      },
+    });
     render();
   }
 
@@ -130,7 +152,7 @@ export async function reviewView(ctx) {
     scope = numbers.tag || 0;
     const { hanzi, pinyin, english, notes, needs_check } = data.note;
     Object.assign(card, { hanzi, pinyin, english, notes, needs_check });
-    if (tree) tree = data.tree; // a part you just added is now drawn as "already in your cards"
+    if (tree) { tree = data.tree; applyRoles(tree, roles); } // a part you just added is now drawn as "already in your cards"
     render();
   }
 
@@ -186,7 +208,10 @@ export async function reviewView(ctx) {
 
   function renderCard() {
     const zh2en = card.direction === 'zh2en';
-    const typing = mode === 'type' && !flipped;
+    const listen = card.direction === 'listen';
+    // A listening card always has the box to type in: writing down what you heard is the exercise.
+    // Enter on an empty box still shows the answer, for when you only want to listen and recall.
+    const typing = (mode === 'type' || listen) && !flipped;
     const suggested = suggestedGrade(verdict);
 
     // The two faces. Before flipping, a Chinese question hides pinyin and tone colours unless the
@@ -195,19 +220,35 @@ export async function reviewView(ctx) {
     const size = 'big' + ([...card.hanzi].length > 7 ? ' long' : '');
     const chinese = (shown) => zh(card.hanzi, card.pinyin, { cls: size, showPinyin: shown, color: shown });
     const english = () => h('div', { class: 'en' + (card.english.length > 60 ? ' long' : '') }, card.english);
-    const question = zh2en ? chinese(reveal) : english();
+    const heard = () => h('div', { class: 'listen' },
+      speakButton(card.hanzi, { label: 'Play', shortcut: flipped ? 'p' : '↑', cls: 'loud' }),
+      flipped ? null : h('div', { class: 'hint' }, 'Listen, then type what you heard. Shift-click plays it slowly.'));
+    // A "what comes next" card of a text: the lines before it are the question.
+    const cue = card.cue;
+    const before = () => h('div', { class: 'cue' },
+      h('div', { class: 'muted small' }, `${cue.title} · line ${cue.line} of ${cue.of}`),
+      cue.before.map((l) => zh(l.hanzi, l.pinyin, { cls: 'prev', showPinyin: reveal, color: reveal })),
+      h('div', { class: 'ask' }, cue.before.length ? 'What comes next?' : 'How does it begin?'));
+    let question = zh2en ? chinese(reveal) : english();
+    if (listen) question = heard();
+    if (card.direction === 'next') question = cue ? before() : h('div', { class: 'ask' }, 'What comes next?');
     const answer = !flipped ? null : [
       h('hr'),
       zh2en ? english() : chinese(true),
+      listen || card.direction === 'next' ? english() : null, // the two kinds whose question shows no meaning
+      listen ? null : speakButton(card.hanzi, { shortcut: 'p' }),
       card.notes && h('div', { class: 'muted small' }, card.notes),
       card.needs_check ? h('div', { class: 'chip flag' }, 'translation was auto-filled — check it') : null,
     ];
 
     const input = !typing ? null : h('input', {
       type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, autofocus: true,
-      placeholder: zh2en ? 'Type the pinyin (ni3 hao3 or nǐ hǎo), then Enter' : 'Type pinyin or characters, then Enter',
+      placeholder: zh2en ? 'Type the pinyin (ni3 hao3 or nǐ hǎo), then Enter'
+        : listen ? 'Pinyin with tones (ni3 hao3 or nǐ hǎo) or characters, then Enter'
+          : 'Type pinyin or characters, then Enter',
       onkeydown: (e) => {
         e.stopPropagation(); // keys typed here are text, not shortcuts
+        if (listen && e.key === 'ArrowUp') { e.preventDefault(); speak(card.hanzi, { slow: e.shiftKey }); return; } // hear it again without leaving the box
         if (!isSubmitEnter(e)) return; // not the Enter that confirms characters on a Chinese keyboard
         e.preventDefault();
         checkAnswer(e.target.value);
@@ -240,7 +281,8 @@ export async function reviewView(ctx) {
         flipped ? h('div', { class: 'row' },
           h('button', { class: 'btn quiet', onclick: toggleTree }, tree ? 'Hide breakdown' : 'Break down', kbd('b')),
           h('button', { class: 'btn quiet', onclick: () => openCardPanel(card.note_id, { focus: true }) }, 'Edit')) : null),
-      tree ? treeView(tree, treeState) : null);
+      flipped && card.examples.length ? [h('h2', {}, 'In context'), exampleList(card.examples)] : null,
+      tree ? [treeView(tree, treeState), grammar] : null);
     input?.focus();
 
     ctx.onKey((e) => {
@@ -253,6 +295,7 @@ export async function reviewView(ctx) {
       else if (action.do === 'undo') undo();
       else if (action.do === 'mode') toggleMode();
       else if (action.do === 'tree') toggleTree();
+      else if (action.do === 'speak') speak(card.hanzi);
     });
   }
 

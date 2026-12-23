@@ -23,7 +23,7 @@ test('tags: many per card, case-insensitive, review can be narrowed to one tag',
   // scoped review only offers cards with the tag, and totals are per scope
   const far = Date.now() + 400 * DAY; // a new study day, so today's new-card limit is untouched
   const t100 = tag('top 100').id;
-  assert.equal(counts(far, db, t100).newTotal, 2); // 红色 in both directions
+  assert.equal(counts(far, db, t100).newTotal, 3); // 红色: both directions and listening
   assert.equal(nextCard(far, db, t100).hanzi, '红色');
   assert.ok(counts(far, db).newTotal > 2);
 
@@ -50,7 +50,7 @@ test('tags: stats per tag, and a waiting suggestion follows a tag rename', async
   const t0 = Date.now();
   answer(card, 3, { now: t0 }); answer(card, 1, { now: t0 + 20 * MIN });
   const row = stats(t0 + 21 * MIN).tags.find((t) => t.name === 'hues');
-  assert.deepEqual([row.notes, row.new, row.learning, row.attempts, row.recall], [2, 3, 1, 2, 0.5]);
+  assert.deepEqual([row.notes, row.new, row.learning, row.attempts, row.recall], [2, 5, 1, 2, 0.5]);
 
   const id = listTags().find((t) => t.name === 'hues').id;
   db.prepare("INSERT INTO suggestions(hanzi, source, tag, created_at) VALUES('紫色', 'claude', 'hues', 0)").run();

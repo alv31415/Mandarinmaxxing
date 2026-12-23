@@ -7,7 +7,7 @@
  * @param press  { key, repeat, typing }  repeat: the key is being held down (the browser re-sends it);
  *                                        typing: the press happened inside a text box
  * @param state  { flipped, suggested }   suggested: the grade the typing check proposes, or 0
- * @returns null (ignore) or { do: 'flip' | 'grade' | 'undo' | 'mode' | 'tree', rating? }
+ * @returns null (ignore) or { do: 'flip' | 'grade' | 'undo' | 'mode' | 'tree' | 'speak', rating? }
  */
 export function reviewKeyAction({ key, repeat = false, typing = false }, { flipped, suggested = 0 }) {
   // A held key must never act twice: holding space would flip the card and then grade it unseen.
@@ -19,6 +19,7 @@ export function reviewKeyAction({ key, repeat = false, typing = false }, { flipp
   if (key === 'u') return { do: 'undo' };
   if (key === 't') return { do: 'mode' };
   if (key === 'b' && flipped) return { do: 'tree' };
+  if (key === 'p' && flipped) return { do: 'speak' }; // p for play; before flipping it would give the answer away
   return null;
 }
 
@@ -39,8 +40,8 @@ export function waitingNote(counts) {
     return `${cards(counts.newTotal)} waiting; today's limit of new cards is reached (change it in Settings).`;
   }
   if (counts.newHeld) {
-    return `${cards(counts.newHeld)} held until tomorrow: you studied the other direction of the same phrase today, `
-      + 'and seeing both on one day would give the answer away.';
+    return `${cards(counts.newHeld)} held until tomorrow: you studied another card of the same phrase today, `
+      + 'and meeting both on one day would give the answer away.';
   }
   return '';
 }

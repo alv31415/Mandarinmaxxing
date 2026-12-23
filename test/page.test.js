@@ -15,6 +15,8 @@ test('a held key never acts, so holding space cannot grade an unseen card', asyn
   assert.deepEqual(reviewKeyAction({ key: '3' }, { flipped: true }), { do: 'grade', rating: 3 });
   assert.deepEqual(reviewKeyAction({ key: ' ' }, { flipped: true, suggested: 1 }), { do: 'grade', rating: 1 });
   assert.deepEqual(reviewKeyAction({ key: ' ' }, { flipped: true }), { do: 'grade', rating: 3 });
+  assert.equal(reviewKeyAction({ key: 'p' }, { flipped: false }), null);                   // hearing it would give the answer away
+  assert.deepEqual(reviewKeyAction({ key: 'p' }, { flipped: true }), { do: 'speak' });
 });
 
 test('suggested grade, the done-screen note, and "latest wins"', async () => {

@@ -7,7 +7,7 @@ import './helpers.js'; // first: it points the app at a throwaway data folder
 test('settings reject values that would break scheduling', async () => {
   const { setSettings, getSettings, openDb } = await import('../lib/db.js');
   const before = getSettings();
-  for (const bad of [{ retention: 0 }, { retention: 1 }, { newPerDay: -5 }, { newPerDay: 2.5 }, { directions: 'banana' }, { toneColors: 'yes' }, { model: '' }, { breakdownDepth: 'deep' }]) {
+  for (const bad of [{ retention: 0 }, { retention: 1 }, { newPerDay: -5 }, { newPerDay: 2.5 }, { directions: 'banana' }, { listening: 'yes' }, { toneColors: 'yes' }, { model: '' }, { breakdownDepth: 'deep' }]) {
     assert.throws(() => setSettings(bad), (e) => e.status === 400, JSON.stringify(bad));
   }
   assert.throws(() => setSettings({ newPerDay: 20, retention: 0 }), (e) => e.status === 400);
@@ -28,6 +28,9 @@ test('an old database is upgraded step by step, once, and a new one needs no ste
     CREATE TABLE notes (id INTEGER PRIMARY KEY, hanzi TEXT NOT NULL UNIQUE, pinyin TEXT NOT NULL DEFAULT '',
                         english TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
     CREATE TABLE suggestions (id INTEGER PRIMARY KEY, hanzi TEXT NOT NULL UNIQUE, source TEXT NOT NULL, created_at INTEGER NOT NULL);
+    CREATE TABLE cards (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL, direction TEXT NOT NULL, state INTEGER NOT NULL DEFAULT 0,
+                        due INTEGER NOT NULL DEFAULT 0, UNIQUE(note_id, direction));
+    INSERT INTO cards(note_id, direction, state) VALUES(1, 'zh2en', 2), (1, 'en2zh', 2);
     INSERT INTO notes(hanzi, created_at) VALUES('你好', 0), ('谢谢。', 0), ('你好！', 0);
     INSERT INTO suggestions(hanzi, source, created_at) VALUES('旧', 'claude', 0);`);
   assert.equal(old.prepare('PRAGMA user_version').get().user_version, 0);
@@ -37,6 +40,10 @@ test('an old database is upgraded step by step, once, and a new one needs no ste
   assert.deepEqual(old.prepare('SELECT card_key FROM notes ORDER BY id').all().map((r) => r.card_key),
     ['你好', '谢谢', '你好#3']);                                                       // step 2: the look-alike is kept under its own key
   assert.throws(() => old.exec("INSERT INTO notes(hanzi, card_key, created_at) VALUES('谢谢！', '谢谢', 0)"), /UNIQUE/);
+  // step 3: each note gets a listening card, as a new card; the cards it had are untouched
+  assert.deepEqual(old.prepare("SELECT note_id, state FROM cards WHERE direction = 'listen' ORDER BY note_id").all().map((c) => [c.note_id, c.state]),
+    [[1, 0], [2, 0], [3, 0]]);
+  assert.equal(old.prepare('SELECT COUNT(*) n FROM cards WHERE state = 2').get().n, 2);
   assert.equal(old.prepare('PRAGMA user_version').get().user_version, MIGRATIONS.length);
   assert.equal(migrate(old), MIGRATIONS.length);                                      // running again changes nothing
 

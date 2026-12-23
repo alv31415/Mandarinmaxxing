@@ -6,6 +6,8 @@ import { api, apiOrNull } from './api.js';
 import { session, zh, toast } from './common.js';
 import { cardEditor, memoryTable } from './card-editor.js';
 import { cardForm } from './card-form.js';
+import { speakButton } from './speak.js';
+import { examplesBox } from './examples.js';
 import { HAN, cardKey } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
 
@@ -64,7 +66,7 @@ export async function openPanel(node) {
 
   if ([...text].length > 1) { // a word or phrase: everything needed is already in the node
     add(panel,
-      h('div', { class: 'glyph' }, zh(text, node.pinyin || '')),
+      h('div', { class: 'glyph' }, zh(text, node.pinyin || ''), speakButton(text)),
       h('p', {}, node.gloss || ''),
       whyBox(text, ''),
       h('div', { class: 'row' }, node.noteId ? openCard(node.noteId) : addButton(text)));
@@ -77,7 +79,7 @@ export async function openPanel(node) {
   const noMeaning = h('span', { class: 'muted' }, 'A building block with no meaning of its own on record.');
   const canBeCard = HAN.test(text) && d.definition;
   add(panel,
-    h('div', { class: 'glyph' }, text),
+    h('div', { class: 'glyph' }, text, HAN.test(text) ? speakButton(text) : null),
     h('p', {}, h('b', {}, d.pinyin.join(', ')), d.pinyin.length ? ' · ' : '', d.definition || noMeaning),
     whyBox(text, d.why),
     h('div', { class: 'row' }, d.noteId ? openCard(d.noteId) : canBeCard ? addButton(text) : null),
@@ -126,15 +128,17 @@ export async function openCardPanel(noteId, { back = closePanel, focus = false, 
     if (stillLatest()) toast('That card no longer exists.');
     return;
   }
-  const { note } = data;
+  const { note, examples } = data;
   // After a delete there is nothing to go back to: the item behind may be the deleted card itself.
   const editor = await cardEditor({ note, onSaved: back, onCancel: back, onDeleted: () => { onDeleted(note.id); closePanel(); } });
   if (!stillLatest()) return;
   panel.hidden = false;
   panel.replaceChildren(
     panelHeader('your card'),
-    h('div', { class: 'glyph' }, zh(note.hanzi, note.pinyin)),
+    h('div', { class: 'glyph' }, zh(note.hanzi, note.pinyin), speakButton(note.hanzi)),
     h('p', {}, note.english),
+    h('h2', {}, 'In context'),
+    examplesBox(note.id, examples),
     h('h2', {}, 'Memory'),
     memoryTable(note),
     h('h2', {}, 'Edit'),

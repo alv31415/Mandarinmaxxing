@@ -2,7 +2,7 @@
   "name": "mandarinmaxxing",
   "version": "0.1.0",
   "private": true,
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "module",
   "description": "Personal Mandarin flashcards: spaced repetition, character breakdowns, stats, suggestions.",
   "scripts": {

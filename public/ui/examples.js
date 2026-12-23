@@ -1,0 +1,38 @@
+// "In context": the example sentences of a card (see lib/examples.js for where they come from).
+// One list, shown in three places: a card's page, the card in the side panel, and the answer side
+// of a card being reviewed.
+import { h, fill } from './dom.js';
+import { api } from './api.js';
+import { session, zh, toast, withBusy } from './common.js';
+import { speakButton } from './speak.js';
+
+/** One sentence: Chinese with pinyin, a play button, the English, and what the word means here. */
+const sentence = (e) => h('div', { class: 'example' },
+  h('div', {}, zh(e.hanzi, e.pinyin), speakButton(e.hanzi)),
+  h('div', { class: 'muted small' },
+    e.english,
+    e.sense ? h('span', { class: 'chip sense', title: 'What the word means in this sentence' }, e.sense) : null,
+    e.source === 'text' ? h('span', { class: 'chip' }, e.title) : null));
+
+/** The plain list, for the answer side of a review card. Null when there is nothing to show. */
+export const exampleList = (examples) => (examples?.length ? h('div', { class: 'examples' }, examples.map(sentence)) : null);
+
+/** The list plus, when Claude is set up, a button that asks for new sentences. */
+export function examplesBox(noteId, examples) {
+  const box = h('div');
+  const draw = (list) => {
+    const ask = (e) => withBusy(e.target, 'Asking Claude…', async () => {
+      const r = await api('POST', `/notes/${noteId}/examples`).catch((err) => ({ ok: false, reason: err.message }));
+      if (r.ok) draw(r.examples); else toast(r.reason);
+    });
+    const fromClaude = list.some((e) => e.source === 'claude');
+    fill(box,
+      exampleList(list) || h('p', { class: 'muted small' },
+        'No examples yet. Longer cards and lines of your texts that contain this word show up here by themselves.'),
+      session.ai ? h('div', { class: 'row mt12' },
+        h('button', { class: 'btn', onclick: ask, title: 'Three short sentences showing its different uses' },
+          fromClaude ? 'Ask Claude for different ones' : 'Ask Claude for examples')) : null);
+  };
+  draw(examples || []);
+  return box;
+}

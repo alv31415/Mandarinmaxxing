@@ -38,15 +38,11 @@ You start with an empty deck. The welcome screen offers 16 example cards to try 
 
 ### Optional: Claude features
 
-Claude can draft cards, suggest related words and explain why a character is built the way it is. Without it the app still works fully and uses the dictionary instead.
+Claude can draft cards, suggest related words, explain why a character is built the way it is, translate a whole text line by line, and write example sentences for a card. Without it the app still works fully and uses the dictionary instead.
 
-To turn it on, get an API key from <https://platform.claude.com>, then:
+To turn it on, get an API key from <https://platform.claude.com>, open **Settings** in the app, paste the key under "Claude" and press **Save key**. It works at once, with no restart. The same place replaces or removes the key.
 
-```bash
-cp .env.example .env
-```
-
-Open `.env` in a text editor, replace the placeholder with your key, and restart the app. Keep this file private; git already ignores it.
+The key is saved in a file called `.env` in the app's folder, readable only by you. Keep that file private; git already ignores it. If you prefer, you can create it by hand: `cp .env.example .env`, then replace the placeholder with your key and restart the app.
 
 ### Optional: import an existing deck
 
@@ -62,14 +58,17 @@ Running it again is safe: cards you already have are skipped. Other export forma
 
 | Page | What it is for |
 |---|---|
-| **Review** | Study the cards that are due, all of them or one tag at a time. `Space` flips, `1`–`4` grade, `u` undoes, `t` switches typing mode, `b` shows the breakdown. From the breakdown you can add a new card or edit an existing one in a side panel, without leaving the review. |
+| **Review** | Study the cards that are due, all of them or one tag at a time. `Space` flips, `1`–`4` grade, `u` undoes, `t` switches typing mode, `b` shows the breakdown, `p` plays the Chinese again. The answer side says the Chinese out loud and lists example sentences that use the word. Listening cards play the sound only and ask you to type what you heard. From the breakdown you can add a new card or edit an existing one in a side panel, without leaving the review. |
 | **Cards** | Search, open, edit and delete everything in your deck. Pinyin can be typed without tones (`huang mao` finds 黄毛). Group cards with tags of your own ("colours", "top 100"); a card can have several. |
 | **Add** | Type a phrase; see its breakdown and which parts you already know; save it as a card. |
+| **Texts** | Learn a passage by heart. Paste a poem, song or dialogue, put one line per row, and save: each line becomes a card, and "what comes next" cards show you the lines before and ask for the following one. |
 | **Discover** | Suggestions: semantic ones from Claude, and offline ones built from characters you know. |
 | **Stats** | Review activity, radicals and components across your deck, hardest cards. |
-| **Settings** | New cards per day, directions, target recall, tone colours, how deep a breakdown opens. |
+| **Settings** | New cards per day, directions, listening cards on or off, speaking the answer out loud, target recall, tone colours, how deep a breakdown opens. |
 
 A breakdown of a long phrase can get large. The buttons above it choose how deep it goes (words, characters or components), and the small **+** and **−** under a word or character open or close just that one.
+
+**Sound.** The 🔊 buttons use the Chinese voice built into your computer (on a Mac, Tingting), through the browser. Nothing is downloaded or stored, and it works offline. Shift-click a 🔊 button to hear it slowly. If you hear nothing, check that a Chinese voice is installed: on a Mac, System Settings → Accessibility → Spoken Content → System Voice → Manage Voices.
 
 ## Try changes safely
 
@@ -103,7 +102,7 @@ See [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) for a guided tour of the code a
 
 ## Licence
 
-The code is released under the [MIT licence](LICENSE). The reference data it downloads is not part of this repository and keeps its own licences, listed below.
+The code is released under the [MIT + NO CLAUDE licence (MITNC-1.0)](LICENSE): MIT-style terms for everyone except Anthropic, PBC. The reference data it downloads is not part of this repository and keeps its own licences, listed below.
 
 ## Data sources
 

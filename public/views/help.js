@@ -21,6 +21,7 @@ export function helpView(ctx) {
       row([kbd('1'), kbd('2'), kbd('3'), kbd('4')], 'Grade: Again (forgot), Hard, Good, Easy.'),
       row(kbd('u'), 'Undo the last grade.'),
       row(kbd('b'), 'Show or hide the breakdown of the characters.'),
+      row(kbd('p'), 'Play the Chinese again (shift-click the 🔊 button to hear it slowly).'),
       row(kbd('t'), 'Switch between flipping cards and typing the answer.')),
 
     h('h2', {}, 'Pages'),
@@ -28,6 +29,7 @@ export function helpView(ctx) {
       row('Review', 'Study the cards that are due today.'),
       row('Cards', 'Search, open and edit your deck.'),
       row('Add', 'Make a new card from any Chinese word or phrase.'),
+      row('Texts', 'Learn a passage by heart, line by line.'),
       row('Discover', 'Suggestions for what to learn next.'),
       row('Stats', 'Your activity, and the radicals and components in your deck.'),
       row('Settings', 'New cards per day, card directions, tone colours.')),
@@ -41,6 +43,7 @@ export function helpView(ctx) {
 
     h('h2', {}, 'Tips'),
     h('p', {}, 'Click any character in a breakdown tree to see its meaning, its parts and why it is built that way.'),
+    h('p', {}, 'Under the breakdown of a sentence, “How this sentence works” explains the grammar: what each word is doing there and the patterns it is built from.'),
     h('p', {}, 'A long phrase makes a big tree. The buttons above it choose how deep it goes (words, characters or components), and the small + and − under a word or character open or close just that one. Settings has the depth a breakdown starts at.'),
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: showHintsAgain }, 'Show the page hints again'))));
 }

@@ -11,9 +11,12 @@ import { breakdown, charDetail } from './lib/breakdown.js';
 import { describe, draft, why } from './lib/lookup.js';
 import { stats } from './lib/stats.js';
 import { offlineSuggestions, storedSuggestions, claudeSuggestions, dismissSuggestion } from './lib/suggest.js';
-import { aiConfigured } from './lib/claude.js';
+import { aiConfigured, aiSwitchedOff, keyHint, setApiKey } from './lib/claude.js';
 import { addStarterDeck, STARTER } from './lib/starter.js';
 import { listTags, renameTag, deleteTag } from './lib/tags.js';
+import { sentenceNotes } from './lib/grammar.js';
+import { examplesFor, generateExamples } from './lib/examples.js';
+import { previewText, createText, listTexts, getText, deleteText } from './lib/texts.js';
 import { httpError } from './lib/errors.js';
 import { fileURLToPath } from 'node:url';
 import { realpathSync } from 'node:fs';
@@ -43,11 +46,18 @@ const routes = [
     nextDue: nextDue(),
     settings: getSettings(),
     ai: aiConfigured(),
+    keyHint: keyHint(),          // the last four characters of the key, never the key itself
+    aiOff: aiSwitchedOff(),
     notes: db.prepare('SELECT COUNT(*) n FROM notes').get().n,
     starterCount: STARTER.length,
     sandbox: Boolean(process.env.MANDARIN_SANDBOX),
   })],
   ['PUT', '/api/settings', ({ body }) => setSettings(body)],
+  // The API key is written to .env and never sent back: the page only learns whether there is one and how it ends.
+  ['PUT', '/api/key', ({ body }) => {
+    setApiKey(body.key);
+    return { ai: aiConfigured(), keyHint: keyHint() };
+  }],
 
   // ?tag=<id> narrows the review to one tag; an unknown tag falls back to all cards
   ['GET', '/api/review/next', ({ query }) => {
@@ -75,9 +85,10 @@ const routes = [
   ['GET', '/api/notes/:id', ({ params }) => {
     const note = getNote(id(params.id));
     if (!note) throw httpError(404, 'No such card.');
-    return { note, tree: breakdown(note.hanzi) };
+    return { note, tree: breakdown(note.hanzi, undefined, note.pinyin), examples: examplesFor(note.id) };
   }],
   ['PUT', '/api/notes/:id', ({ params, body }) => updateNote(id(params.id), body)],
+  ['POST', '/api/notes/:id/examples', ({ params }) => generateExamples(id(params.id))],
   ['DELETE', '/api/notes/:id', ({ params }) => {
     deleteNote(id(params.id));
     return { ok: true };
@@ -91,9 +102,25 @@ const routes = [
     return { ok: true };
   }],
 
+  ['GET', '/api/texts', () => listTexts()],
+  ['POST', '/api/texts/preview', ({ body }) => previewText({ title: body.title, text: body.text, ai: body.ai === true })],
+  ['POST', '/api/texts', ({ body }) => createText(body)],
+  ['GET', '/api/texts/:id', ({ params }) => {
+    const text = getText(id(params.id));
+    if (!text) throw httpError(404, 'No such text.');
+    return text;
+  }],
+  // ?cards=1 also deletes the line cards this text created
+  ['DELETE', '/api/texts/:id', ({ params, query }) => {
+    deleteText(id(params.id), { cards: query.get('cards') === '1' });
+    return { ok: true };
+  }],
+
   ['GET', '/api/breakdown', ({ query }) => describe(query.get('text'))],
   ['GET', '/api/char/:ch', ({ params }) => charDetail(params.ch)],
   ['GET', '/api/why', ({ query }) => why(query.get('text'))],
+  // ?ai=0 answers from the built-in table only, at once; the page asks that first, then again with Claude
+  ['GET', '/api/grammar', ({ query }) => sentenceNotes(query.get('text'), { ai: query.get('ai') !== '0' })],
   ['POST', '/api/draft', ({ body }) => draft(body.hanzi, { ai: body.ai !== false })],
 
   ['GET', '/api/stats', () => stats()],

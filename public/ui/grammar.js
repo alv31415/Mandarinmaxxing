@@ -1,0 +1,46 @@
+// "How this sentence works": the patterns a sentence is built from and what each word does in it
+// (lib/grammar.js). Shown under a breakdown, for anything longer than one word.
+import { h, fill } from './dom.js';
+import { api } from './api.js';
+import { session } from './common.js';
+
+/**
+ * Returns a box that fills itself in. It shows the offline notes at once, then swaps in Claude's
+ * fuller answer when that arrives (saved on the server, so each sentence is asked about once).
+ * The box stays empty, and takes no room, for a single word or when there is nothing to say.
+ *   onWords(words)  called when Claude's per-word roles arrive, so the caller can put them in the tree
+ */
+export function grammarBox(text, { onWords = () => {} } = {}) {
+  const box = h('div', { class: 'grammar', hidden: true });
+  const path = '/grammar?text=' + encodeURIComponent(text);
+
+  const draw = (notes, waiting) => {
+    if (notes.source === 'none') return;
+    if (!notes.patterns.length && !notes.words.length && !waiting) { box.hidden = true; return; }
+    box.hidden = false;
+    fill(box,
+      h('h2', {}, 'How this sentence works'),
+      notes.patterns.map((p) => h('div', { class: 'pattern' },
+        h('div', { class: 'zh' }, p.pattern),
+        h('div', { class: 'muted' }, p.note))),
+      notes.words.length ? [
+        h('div', { class: 'why-label mt16' }, 'Each word here'),
+        h('div', { class: 'roles' }, notes.words.map((w) => [h('span', { class: 'zh' }, w.text), h('span', { class: 'muted' }, w.role)])),
+      ] : null,
+      waiting ? h('p', { class: 'muted small' }, 'Asking Claude for a fuller explanation…') : null,
+      notes.source === 'dictionary' && !waiting ? h('p', { class: 'muted small' },
+        'These are general notes on the common words in it. With Claude set up, the explanation is about this sentence.') : null);
+  };
+
+  (async () => {
+    const offline = await api('GET', path + '&ai=0');
+    if (offline.source === 'none') return;
+    draw(offline, session.ai);
+    if (!session.ai) return;
+    const full = await api('GET', path + '&ai=1').catch(() => offline); // Claude unreachable: keep the offline notes
+    draw(full, false);
+    if (full.words.length) onWords(full.words);
+  })().catch(() => { box.hidden = true; });
+
+  return box;
+}

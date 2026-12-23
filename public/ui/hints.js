@@ -22,6 +22,10 @@ const HINTS = {
     'Ideas for what to learn next, chosen to reuse characters you already have. Add one with a click, or dismiss it. '
     + 'With Claude set up you can also ask for ideas to grow one tag.',
   ],
+  texts: () => [
+    'Paste a passage, put each line on its own row, and save. Every line becomes a card; extra “what comes next” '
+    + 'cards show you the lines before and ask for the following one, which is what lets you recite the whole text.',
+  ],
   stats: () => [
     'How much you review, which radicals and components keep turning up across your cards, and how far along each tag is.',
   ],

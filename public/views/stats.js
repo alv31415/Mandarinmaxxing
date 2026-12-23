@@ -65,7 +65,7 @@ export async function statsView(ctx) {
   const byTag = !s.tags.length ? null : [
     h('h2', {}, 'By tag'),
     h('p', { class: 'muted small' },
-      'A card with several tags is counted under each of them. Each phrase is two cards, one per direction.'),
+      'A card with several tags is counted under each of them. Each phrase is three cards: Chinese → English, English → Chinese, and listening.'),
     h('table', {}, headerRow('Tag', 'Phrases', 'New', 'Learning', 'Long-term', 'Due now', 'Recalled'), s.tags.map(tagRow)),
   ];
 

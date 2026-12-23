@@ -6,6 +6,10 @@ import { session, toast, zh, withBusy } from '../ui/common.js';
 import { newTreeState } from '../shared/tree-depth.js';
 import { treeView } from '../ui/tree.js';
 import { cardEditor, memoryTable } from '../ui/card-editor.js';
+import { speakButton } from '../ui/speak.js';
+import { examplesBox } from '../ui/examples.js';
+import { grammarBox } from '../ui/grammar.js';
+import { applyRoles } from '../shared/tree-roles.js';
 
 export async function noteView(ctx) {
   const id = ctx.arg;
@@ -16,7 +20,7 @@ export async function noteView(ctx) {
     fill(ctx.page, h('p', {}, 'That card no longer exists. ', h('a', { href: '#/cards' }, 'Back to cards')));
     return;
   }
-  const { note, tree } = data;
+  const { note, tree, examples } = data;
 
   const suggestRelated = (e) => withBusy(e.target, 'Asking Claude…', async () => {
     const r = await api('POST', '/suggestions/generate', { noteId: Number(id) }).catch((err) => ({ ok: false, reason: err.message }));
@@ -37,7 +41,16 @@ export async function noteView(ctx) {
     const fresh = await apiOrNull('/notes/' + id); // null: deleted from the panel
     if (!ctx.isCurrent()) return; // you already went to another page
     if (!fresh || savedText(fresh.note) !== savedText(note)) ctx.reload();
-    else fill(treeBox, treeView(fresh.tree, treeState));
+    else { applyRoles(fresh.tree, roles); fill(treeBox, treeView(fresh.tree, treeState)); }
+  });
+  // When Claude's account of the sentence arrives, each word of the tree shows its job in this
+  // sentence instead of its dictionary meaning. Kept in `roles` to put back after a refresh.
+  let roles = null;
+  const grammar = grammarBox(note.hanzi, {
+    onWords: (words) => {
+      roles = words;
+      if (applyRoles(tree, roles) && ctx.isCurrent()) fill(treeBox, treeView(tree, treeState));
+    },
   });
 
   const editor = await cardEditor({
@@ -49,7 +62,7 @@ export async function noteView(ctx) {
 
   fill(ctx.page,
     h('p', {}, h('a', { class: 'muted small', href: '#/cards' }, '← Cards')),
-    h('div', { class: 'center card-title' }, zh(note.hanzi, note.pinyin)),
+    h('div', { class: 'center card-title' }, zh(note.hanzi, note.pinyin), speakButton(note.hanzi)),
     h('p', { class: 'center' }, note.english),
     note.tags.length
       ? h('p', { class: 'center tag-line' }, note.tags.map((t) => h('span', { class: 'chip tag' }, t)))
@@ -60,6 +73,10 @@ export async function noteView(ctx) {
 
     h('h2', {}, 'Breakdown'),
     treeBox,
+    grammar,
+
+    h('h2', {}, 'In context'),
+    examplesBox(note.id, examples),
 
     h('h2', {}, 'Memory'),
     memoryTable(note),

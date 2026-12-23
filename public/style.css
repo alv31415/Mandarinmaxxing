@@ -214,3 +214,42 @@ input[type=text].entry { font-size: 24px; }           /* the Chinese box of the 
 label.check { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: 15px; }
 .tone-samples { font-size: 20px; }
 .tone-samples span { margin-right: 16px; }
+
+/* ---------- sound ---------- */
+.btn.speak { font-size: 15px; padding: 2px 8px; vertical-align: middle; }
+.card-title .btn.speak, #panel .glyph .btn.speak { font-size: 18px; margin-left: 8px; }
+.listen { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.btn.speak.loud { font-size: 28px; padding: 14px 26px; border: 1px solid var(--line); border-radius: 14px; color: var(--ink); }
+
+/* ---------- texts ---------- */
+textarea.passage { font-size: 20px; line-height: 1.7; }
+.line { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: start; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.line .n { color: var(--faint); font-size: 12px; padding-top: 22px; font-variant-numeric: tabular-nums; }
+.line .zh { font-size: 24px; line-height: 2; }
+.line .body { cursor: pointer; }
+.line .body:hover .zh { color: var(--accent); }
+.line input { margin-top: 4px; }
+.line .chip { margin-left: 6px; }
+.passage-lines { margin-top: 16px; }
+h1.zh { font-family: var(--hanzi); }
+/* a "what comes next" card on the Review page */
+.cue { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.cue .zh.prev { font-size: 26px; line-height: 1.9; color: var(--muted); }
+.ask { font-size: 15px; color: var(--muted); margin-top: 6px; }
+.line ruby { margin: 0 3px; }
+
+/* ---------- words in context ---------- */
+.example { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.example .zh { font-size: 20px; line-height: 2; }
+.example .chip { margin-left: 8px; }
+.chip.sense { color: var(--accent); border-color: var(--accent); }
+.example ruby { margin: 0 3px; }
+
+/* ---------- how a sentence works ---------- */
+.grammar { margin-top: 8px; }
+.pattern { border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; margin: 12px 0; }
+.pattern .zh { font-size: 17px; }
+.pattern .muted { font-size: 14px; }
+.roles { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: baseline; font-size: 14px; margin-top: 6px; }
+.roles .zh { font-size: 18px; }
+input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API key box fills the row beside its buttons */

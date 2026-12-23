@@ -25,18 +25,22 @@ test('the new-card count never promises a card the queue will not give', async (
       const tag = Number(db.prepare("INSERT INTO tags(name) VALUES('reg-scope')").run().lastInsertRowid);
       ids.forEach((i) => db.prepare('INSERT INTO note_tags(note_id, tag_id) VALUES(?, ?)').run(i, tag));
       const now = quietDay();
-      assert.equal(counts(now, db, tag).new, 4);
+      assert.equal(counts(now, db, tag).new, 6); // two phrases, three cards each
       ids.forEach((i) => answer(cardOf(i, 'zh2en').id, 4, { now })); // "easy": both leave the learning queue
       const c = counts(now + 1000, db, tag);
       assert.equal(nextCard(now + 1000, db, tag), null);
-      assert.deepEqual([c.new, c.newTotal, c.newHeld, c.limitReached], [0, 2, 2, false]); // held, not "limit reached"
+      assert.deepEqual([c.new, c.newTotal, c.newHeld, c.limitReached], [0, 4, 4, false]); // held, not "limit reached"
       const tomorrow = counts(now + DAY, db, tag);
-      assert.equal(tomorrow.new, 2);
+      assert.equal(tomorrow.new, 4);
       assert.equal(nextCard(now + DAY, db, tag).direction, 'en2zh');
       // studying one direction only: the other direction's cards are neither counted nor offered
-      setSettings({ directions: 'zh2en' });
+      setSettings({ directions: 'zh2en', listening: false });
       const oneWay = counts(now + DAY, db, tag);
       assert.deepEqual([oneWay.new, oneWay.newTotal, nextCard(now + DAY, db, tag)], [0, 0, null]);
+      // listening cards have their own switch, whatever the directions setting says
+      setSettings({ listening: true });
+      assert.equal(counts(now + DAY, db, tag).newTotal, 2);
+      assert.equal(nextCard(now + DAY, db, tag).direction, 'listen');
       setSettings({ directions: 'both' });
       db.prepare('DELETE FROM tags WHERE id = ?').run(tag);
     });

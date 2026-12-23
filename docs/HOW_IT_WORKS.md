@@ -48,7 +48,10 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `lib/dictionary.js` | Looking text up in the reference data: readings, meanings, splitting phrases into words |
 | `lib/breakdown.js` | What characters are made of, which cards share them, the breakdown tree, "why is it built like this?" |
 | `lib/lookup.js` | What the page asks about text that is not a card yet: its breakdown, a drafted card, "why is it built like this?" (dictionary plus Claude) |
-| `lib/notes.js` | Creating and editing cards |
+| `lib/notes.js` | Creating and editing cards; the kinds of card a note has |
+| `lib/texts.js` | Texts learned by heart: a card per line, and the "what comes next" cards |
+| `lib/grammar.js` | "How this sentence works": what each word does in a sentence, and its patterns |
+| `lib/examples.js` | Example sentences for a card, from your own deck and from Claude |
 | `lib/tags.js` | Tags |
 | `lib/starter.js` | The example cards offered to a new user |
 | `lib/stats.js` | Statistics |
@@ -62,7 +65,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 |---|---|
 | `public/index.html` | The fixed frame: header, navigation, and the empty `<main>` the pages are drawn into |
 | `public/app.js` | The router: which page to show for which address |
-| `public/views/*.js` | One file per page: `review`, `cards`, `note`, `add`, `discover`, `stats`, `settings`, `help` |
+| `public/views/*.js` | One file per page: `review`, `cards`, `note`, `add`, `texts` (the list and the paste form), `text` (one text), `discover`, `stats`, `settings`, `help` |
 | `public/ui/dom.js` | `h()`, the function every element on screen is built with |
 | `public/ui/api.js` | `api()`, the function every request to the server goes through, and `apiOrNull()` for things that may have been deleted |
 | `public/ui/common.js` | Shared small pieces: messages, Chinese text with pinyin, labels, form helpers |
@@ -70,6 +73,9 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/ui/panel.js` | The side panel that opens from the tree: details, adding a card, opening a card |
 | `public/ui/card-form.js` | The form for adding a card, shown by the Add page and by the side panel |
 | `public/ui/card-editor.js` | The memory table and edit form of an existing card, shown by the card's page and by the side panel |
+| `public/ui/speak.js` | Saying Chinese out loud, and the 🔊 button |
+| `public/ui/grammar.js` | The "How this sentence works" box under a breakdown |
+| `public/ui/examples.js` | The "In context" list of example sentences |
 | `public/ui/tags.js`, `hints.js` | The tag picker; the first-visit hints |
 | `public/style.css` | All styling |
 
@@ -81,6 +87,8 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/shared/review-logic.js` | What a key press means on the Review page, and other decisions with no drawing in them |
 | `public/shared/latest-only.js` | The "latest wins" guard for anything that waits on the server |
 | `public/shared/keys.js` | Which Enter presses mean "save" (not the one that confirms characters on a Chinese keyboard) |
+| `public/shared/text-split.js` | Cutting a pasted text into lines |
+| `public/shared/tree-roles.js` | Putting each word's role in the sentence into the tree |
 | `public/shared/tree-depth.js` | How much of a breakdown is open: the depth of the whole tree, and nodes opened or closed by hand |
 
 These live under `public/` because a browser can only load files from that folder; the server and the tests import them from there. Having one copy means the tests exercise the same code the page runs.
@@ -123,15 +131,31 @@ sqlite> .quit
 | Table | One row is | Key columns |
 |---|---|---|
 | `notes` | A phrase you are learning | `hanzi`, `card_key`, `pinyin`, `english`, `notes`, `needs_check` |
-| `cards` | One review direction of a note | `note_id`, `direction`, `state`, `due`, `stability`, `difficulty` |
+| `cards` | One way of being asked about a note | `note_id`, `direction`, `state`, `due`, `stability`, `difficulty` |
 | `reviews` | One time you answered a card | `card_id`, `ts`, `rating`, `mode`, `duration_ms`, `prev` |
 | `tags` | A label you invented, such as "colours" | `name` |
 | `note_tags` | One tag on one note | `note_id`, `tag_id` |
+| `texts` | A passage you are learning by heart | `title` |
+| `text_lines` | One line of a text: which note it is, and where it sits | `text_id`, `position`, `note_id` |
+| `examples` | An example sentence Claude wrote for a note | `note_id`, `hanzi`, `pinyin`, `english`, `sense` |
 | `suggestions` | A Claude suggestion, or a dismissed word | `hanzi`, `reason`, `status`, `tag` |
 | `ai_cache` | A stored Claude answer | `key`, `response` |
 | `settings` | One setting | `key`, `value` |
 
-**Why notes and cards are separate.** A phrase has one set of facts (characters, pinyin, meaning) but two things to remember: reading it (中 → EN) and producing it (EN → 中). You forget these at different rates, so each gets its own schedule. Editing the note fixes both cards at once. This is the same model Anki uses.
+**Why notes and cards are separate.** A phrase has one set of facts (characters, pinyin, meaning) but several things to remember, and you forget them at different rates. So each gets its own card with its own schedule, told apart by `cards.direction`:
+
+| `direction` | You are shown | You recall |
+|---|---|---|
+| `zh2en` | the Chinese | the meaning |
+| `en2zh` | the English | the Chinese |
+| `listen` | nothing: the Chinese is spoken | what you heard, typed as pinyin with tones or as characters |
+| `next` | the lines before it in a text | this line (only notes that are a line of a text have this card) |
+
+Editing the note fixes all its cards at once. This is the same model Anki uses. The list lives at the top of `lib/notes.js`; which kinds are studied is decided by `SCOPE` in `lib/scheduler.js` from the settings.
+
+**Texts.** A text adds no new kind of thing to review. Each line is an ordinary note, so search, tags, breakdowns and the schedule work on it unchanged. `texts` holds the title and `text_lines` says "note 40 is line 3 of text 2"; every line also carries the title as a tag, which is how Review narrows to one text. Notes are created in line order, and new cards are introduced in creation order, so a text is learned from its first line onwards. A line whose characters match a card you already have reuses that card. One limit: a note has at most one `next` card, so a line that occurs twice (a refrain) is asked about once, with the lines before its first occurrence as the cue.
+
+**Examples.** The sentences listed under "In context" come from two places. Longer cards and text lines that contain the word are found by a query each time (`instr(card_key, …)`), so nothing is stored for them and they can never go stale. Sentences written by Claude are saved in `examples`, so each word is paid for once; asking again replaces them.
 
 **Why tags need two tables.** A note can have several tags, and a tag can be on many notes. A single `tag` column on `notes` could hold only one, and a comma-separated list in that column would be awkward to search and rename. The standard answer is a third table with one row per pairing: `note_tags` says "note 12 has tag 3". Finding a tag's cards, or a card's tags, is then one lookup in that table. Renaming a tag changes one row in `tags` and every card follows. The code is in `lib/tags.js`.
 
@@ -160,7 +184,9 @@ ORDER BY c.due LIMIT 1
 
 Read it as: take cards (`c`) together with the note each belongs to (`n`); keep those in review state that are due; return the earliest one. `:now` is a *named parameter*: the code supplies its value separately (`.get({ now })`), and SQLite treats it strictly as data. Values are never pasted into the SQL text, which is what makes it impossible for odd input to change the query.
 
-`tx(db, fn)` in `db.js` runs several writes as one *transaction*: either all of them happen or none do. `answer()` uses it so a card can never be updated without its log row.
+`tx(db, fn)` in `db.js` runs several writes as one *transaction*: either all of them happen or none do. `answer()` uses it so a card can never be updated without its log row. If a transaction is already open, `tx` joins it: saving a text is one transaction that calls `createNote` (itself a transaction) once per line, and a failure on line 9 undoes lines 1 to 8 as well.
+
+A query can also call a function of ours. SQLite has no way to strip tone marks, so `openDb()` registers the JavaScript function `plainPinyin` under the name `plain_pinyin`, and the card search uses it to match `huang mao` against a stored `huáng máo`.
 
 ## 4. Spaced repetition (`lib/fsrs.js`)
 
@@ -200,7 +226,9 @@ New cards first pass through short **learning steps** (1, 5, 10 minutes) so you 
 Two details worth knowing:
 
 - The study day starts at 04:00, so a late-night session counts for the day you started it.
-- A new card is held back if the other direction of the same note was studied today. Otherwise seeing 中 → EN would give away EN → 中 a minute later.
+- A new card is held back if another card of the same note was studied today. Otherwise seeing 中 → EN would give away EN → 中, or the listening card, a minute later. A note therefore takes three days to introduce fully (four for a line of a text).
+- New cards come in the order their notes were created, and within a note in the order `zh2en`, `en2zh`, `listen`, `next`.
+- A `next` card is handed to the page with its `cue` (title, position, the one or two lines before it), and every card with up to three example sentences.
 
 ## 5. Text: pinyin, words and the breakdown tree (`lib/dictionary.js`, `lib/breakdown.js`)
 
@@ -245,6 +273,15 @@ Claude is given the recorded etymology and told to keep history and memory trick
 
 **Why components stop where they do.** Decomposing all the way down ends in single strokes (二 into 一 and 一), which teaches nothing. A component is opened further only if one of its own parts is itself a compound.
 
+### How a sentence works (`lib/grammar.js`)
+
+The tree answers "what is this piece?" from the dictionary, one word at a time. It cannot say why 会 stands before 说 in 他会说中文, or what 得 is doing in 说得还挺好, and it can mislead: the dictionary's commonest entry for 得 is *dé*, "to obtain". Two things address this.
+
+- **Readings come from the card.** `breakdown(text, idx, pinyin)` takes the card's pinyin; when it has one syllable per character, the words and characters of the tree use it, so 得 shows as *de*. Text that is not a card yet (the Add page) still gets dictionary readings.
+- **Sentence notes.** `sentenceNotes()` returns one line per word on its job in this sentence, and one to three patterns (`会 + verb`, `verb + 得 + description`) each with a short explanation. Claude writes them from the whole sentence; the answer is stored in `ai_cache`, so a sentence is asked about once. Without Claude, a table of about thirty common function words at the top of the file supplies general notes, which cannot take context into account.
+
+The page asks twice (`ui/grammar.js`): first with `?ai=0` for the offline notes, shown at once, then for Claude's. When Claude's per-word roles arrive, `applyRoles()` puts them into the tree in place of the dictionary meanings, but only if they match the tree word for word.
+
 ### How much of the tree is showing
 
 A long phrase makes a tree too big to take in, so the page does not have to draw all of it. The server always sends the whole tree; what is open is decided in the browser, by the small functions in `public/shared/tree-depth.js`:
@@ -279,14 +316,14 @@ Both kinds of suggestion follow one principle: a good next word is useful and cl
 
 ## 8. Claude (`lib/claude.js`)
 
-All API use is in this one file, behind four functions: `draftCard`, `polishPinyin`, `suggestWords`, `explainWhy`.
+All API use is in this one file, behind seven functions: `draftCard`, `polishPinyin`, `suggestWords`, `explainWhy`, `translateLines` (a whole text in one request), `exampleSentences` and `explainSentence`.
 
 Design rules it follows:
 
 - **Optional.** Every function returns `{ ok: true, data }` or `{ ok: false, reason }` and never throws for expected problems (no key, no credits, offline). Callers fall back to the dictionary.
 - **Structured output.** Each request includes a JSON schema, so the reply is guaranteed to be parseable data with the expected fields, not free text.
-- **Cached.** Answers are stored in `ai_cache`, keyed by a hash of the question. Asking for the same phrase twice costs nothing. Suggestions are not cached, because asking again should produce new ideas.
-- **The key stays on the server.** The browser never sees it. It is read from `.env`, which git ignores.
+- **Cached.** Answers are stored in `ai_cache`, keyed by a hash of the question. Asking for the same phrase twice costs nothing. Suggestions and example sentences are not cached, because asking again should produce new ones (example sentences are saved in their own table instead).
+- **The key stays on the server.** It is read from `.env`, which git ignores. Settings can save, replace or remove it (`setApiKey()`, behind `PUT /api/key`): the key travels once from the page to this app's own server, is written to `.env` with permissions that let only you read it, and is used from the next request on. It is never sent back; the page is only told how the key ends (`keyHint`), so you can tell which one is in use. Only letters, digits, `-` and `_` are accepted, which also means a pasted value cannot add a second line to `.env`. The sandbox refuses to change the key, because it shares the real app's `.env`.
 - **It can be switched off for one run.** Starting the app with `MANDARIN_NO_AI=1` makes it behave as if there were no key, whatever `.env` holds. The tests always run this way, and the sandbox can (`--no-ai`), so trying things out cannot spend credits. Answers already stored in `ai_cache` are still shown.
 
 The model is a setting (`model` in `lib/db.js`, default `claude-opus-5-5`).
@@ -378,6 +415,10 @@ Two pieces make this work without duplicating code:
 - **Telling the page behind.** After a card is added, edited or deleted, the form calls `deckChanged()`. The page on screen hears that through `ctx.onDeckChanged()` and brings itself up to date: Review refreshes its counts and the text of the card on screen, the card's page redraws if its own card changed, the Add page refreshes its breakdown. What Review does in each case (keep the card, load the next one, or ignore an answer that arrived too late) is decided by `deckChangeAction()` in `shared/review-logic.js`, which has a test.
 
 Keys pressed inside the panel never reach the page behind it, so typing "3" in a form cannot grade the card. Enter saves a form, except the Enter that confirms characters on a Chinese keyboard (`isSubmitEnter()` in `shared/keys.js`).
+
+### Sound
+
+`ui/speak.js` is the only file that makes sound. `speak(text)` hands the characters to the browser's speech feature (`speechSynthesis`), which uses a Chinese voice installed on the computer. No audio is recorded, downloaded or stored, so it costs no disk space and works offline. Two consequences of that choice: the voice is given characters, not your pinyin, so for a character with two readings it guesses from context; and a browser refuses to make sound on a page you have not clicked or typed on yet, so the very first listening card after opening the app may stay silent until you press Play. If recorded audio is ever wanted, this file is the one place to change.
 
 ### When something fails
 

@@ -5,8 +5,11 @@ import { isSubmitEnter } from '../shared/keys.js';
 
 /** Facts refreshed from GET /api/state on every navigation (see route() in app.js). */
 export const session = {
-  settings: { toneColors: true, breakdownDepth: 'parts' },
-  ai: false,          // is a Claude key set up?
+  settings: { toneColors: true, breakdownDepth: 'parts', autoSpeak: true, listening: true },
+  ai: false,          // can Claude be used right now? (a key is set up, and Claude is not switched off for this run)
+  keyHint: null,      // how the API key ends, e.g. "…aB3d"; null without a key. The key itself never reaches the page.
+  aiOff: false,       // Claude was switched off for this run (MANDARIN_NO_AI=1)
+  sandbox: false,     // this is the test copy started with `npm run sandbox`
   deckSize: 0,        // number of notes; 0 means a first-time user
   starterCount: 0,    // how many example cards the welcome screen offers
 };
@@ -72,7 +75,8 @@ export function zh(hanzi, pinyin = '', { cls = '', showPinyin = true, color = tr
 }
 
 // ---------- labels ----------
-export const directionLabel = (direction) => (direction === 'zh2en' ? '中 → EN' : 'EN → 中');
+const DIRECTION_LABELS = { zh2en: '中 → EN', en2zh: 'EN → 中', listen: '🔊 → 中', next: 'next line' };
+export const directionLabel = (direction) => DIRECTION_LABELS[direction] || direction;
 
 /** plural(1, 'card') -> "1 card";  plural(3, 'card') -> "3 cards" */
 export const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;

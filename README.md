@@ -4,35 +4,66 @@ A personal Mandarin flashcard app: spaced repetition, character breakdowns, stat
 
 ## Install
 
-You need a Mac with an internet connection for the first run. Windows and Linux are untested.
+You need no programming knowledge and nothing installed beforehand. Pick one of three routes; the first two prepare everything by themselves. The first run needs an internet connection.
 
-**1. Install Node.js 24 or newer.** Download the installer from <https://nodejs.org> (or run `brew install node` if you use Homebrew). Check it worked:
+### Route A: one command (Mac or Linux)
+
+Open the Terminal (on a Mac: `Cmd+Space`, type "Terminal", Enter), paste this and press Enter:
 
 ```bash
-node --version    # must print v24 or higher
+curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/install.sh | bash
 ```
 
-**2. Download the app and its one dependency.**
+It downloads the app into the `Mandarinmaxxing` folder of your user and prepares everything it needs. When it finishes it tells you how to open the app: double-click `start.command` inside that folder.
+
+**To choose another folder**, name it with `MANDARIN_DIR` (it must be empty or not exist yet):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/install.sh | MANDARIN_DIR="$HOME/Documents/Mandarinmaxxing" bash
+```
+
+**If you prefer to download it yourself with git** and let one command install the rest:
+
+```bash
+git clone https://github.com/alv31415/Mandarinmaxxing.git
+cd Mandarinmaxxing
+bash install.sh
+```
+
+### Route B: no terminal (Mac)
+
+1. On the project's GitHub page press the green **Code → Download ZIP** button and unzip the file (double-click). Put the folder wherever you like, for example in Documents.
+2. Inside the folder, double-click **`start.command`**. The first time, macOS warns that it comes from the internet: right-click the file → **Open** → **Open**.
+3. A Terminal window opens (leave it open while you use the app). The first time it downloads what is missing, which takes a few minutes, and then opens the app in your browser: <http://localhost:4747>. To switch the app off, close that window.
+
+### Route C: by hand (Mac, Windows or Linux)
+
+Install **Node.js 24 or newer** from <https://nodejs.org> (download button, open the installer, "Continue" throughout). To download the app with a command you also need **git** (<https://git-scm.com/downloads>); without it, use "Download ZIP" as in route B. Then, in a terminal:
 
 ```bash
 git clone https://github.com/alv31415/Mandarinmaxxing.git
 cd Mandarinmaxxing
 npm install
-```
-
-**3. Build the dictionary.** This downloads three open datasets (about 25 MB) and takes a minute or so. You only do it once.
-
-```bash
-npm run setup
-```
-
-**4. Start the app.**
-
-```bash
+npm run setup     # builds the dictionary: about 25 MB to download, a minute or so, once
 npm start
 ```
 
-Open <http://localhost:4747> in your browser. Stop the app with `Ctrl+C` in the terminal. From now on, `npm start` is the only command you need.
+and open <http://localhost:4747>. Stop the app with `Ctrl+C`. From then on, `npm start` is the only command you need. To check what is installed: `node --version` must print `v24` or higher. Windows is untested.
+
+### What the command and the launcher do
+
+**The command of route A** has two parts: `curl` downloads the file [`install.sh`](install.sh) from this repository, and `bash` runs it. That file, which you can read first (about 100 commented lines), does four things and skips any that are already done:
+
+1. **Downloads the app** into the `Mandarinmaxxing` folder of your user (or the one named with `MANDARIN_DIR`). With git it is a `git clone`, so later `git pull` brings new versions; without git it fetches a copy of the files. Run from inside the app's folder, it skips this step.
+2. **Node.js 24**, the program that runs the app. If you have no suitable one, it downloads the official one from <https://nodejs.org>, checks that the download matches the published checksum, and puts it in `.node/` inside the app's folder.
+3. **The app's library** (`npm install`): the Claude library, in `node_modules/`.
+4. **The dictionary** (`npm run setup`): three open datasets, about 25 MB, built into `data/reference.db`.
+
+It does not open the app, asks for no administrator password and installs nothing outside that folder: to uninstall, delete the folder.
+
+**The launcher** (`start.command`) runs the installer if Node.js is missing, then starts the app and opens it in your browser. On later runs it only starts the app.
+
+### First steps
 
 You start with an empty deck. The welcome screen offers 16 example cards to try the app with, or you can add your own on the **Add** page. The **?** link in the header lists the keyboard shortcuts.
 
@@ -87,10 +118,12 @@ The sandbox uses your real Claude key, and so your real credits, unless you add 
 
 ## Troubleshooting
 
-- **No pinyin, breakdowns or suggestions appear.** The dictionary was not built. Stop the app, run `npm run setup`, start it again.
+- **No pinyin, breakdowns or suggestions appear.** The dictionary was not built, usually because the first run was offline. Close the app and open it again with the launcher while online, or run `npm run setup`.
+- **macOS will not open the launcher ("cannot be opened because it is from an unidentified developer").** Right-click the file → **Open** → **Open**. This is needed once.
+- **`node: command not found` after using the installer.** The installer put Node.js inside the app's folder (`.node/`), not on your system. Open the app with the launcher, or run `bash install.sh` again.
 - **`npm start` fails with an error mentioning `node:sqlite`.** Your Node.js is too old. Install version 24 or newer.
 - **"Address already in use".** Another copy is running. Close it, or start on another port: `PORT=4800 npm start`.
-- **Claude features do nothing.** Check that `.env` exists and contains `ANTHROPIC_API_KEY=` followed by your key, then restart.
+- **Claude features do nothing.** Open Settings and check that the "Claude" section says a key is set up; paste it there if not.
 
 ## Your data
 

@@ -98,6 +98,8 @@ These live under `public/` because a browser can only load files from that folde
 | File | Read it to understand |
 |---|---|
 | `scripts/setup.js` | Building the reference database from downloads |
+| `install.sh` | The installer: downloads the app, Node.js, the library and the dictionary, all into the app's folder |
+| `start.command`, `scripts/launch.js` | The double-click launcher: prepares what is missing, starts the app, opens the browser |
 | `scripts/import-deck.js` | Importing a flashcard export |
 | `scripts/polish.js` | One-off pinyin correction with Claude |
 | `scripts/sandbox.js` | Running a safe test copy of the app |

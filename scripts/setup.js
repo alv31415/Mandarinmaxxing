@@ -15,6 +15,11 @@ const SOURCES = {
   'hsk.json': 'https://raw.githubusercontent.com/drkameleon/complete-hsk-vocabulary/main/complete.json',
 };
 
+// --if-missing: do nothing when the dictionary is already built. install.sh and the launcher
+// call it this way on every start, so the download happens once.
+if (process.argv.includes('--if-missing') && openDb().prepare('SELECT 1 FROM ref.dict LIMIT 1').get()) process.exit(0);
+if (process.argv.includes('--if-missing')) console.log('Building the dictionary (about 25 MB to download, a minute or so; first time only)…');
+
 mkdirSync(RAW, { recursive: true });
 for (const [file, url] of Object.entries(SOURCES)) {
   const dest = path.join(RAW, file);

@@ -141,3 +141,11 @@ test('an API key typed in Settings is stored in .env, used at once, and never se
     await new Promise((r) => server.close(r));
   }
 });
+
+test('the launcher knows how to open a browser on each system and which Node is new enough', async () => {
+  const { openCommand, nodeOk } = await import('../scripts/launch.js'); // importing it must not start the app
+  assert.deepEqual(openCommand('http://localhost:4747', 'darwin'), ['open', ['http://localhost:4747']]);
+  assert.deepEqual(openCommand('http://x', 'linux'), ['xdg-open', ['http://x']]);
+  assert.equal(openCommand('http://x', 'win32')[0], 'cmd');
+  assert.deepEqual(['24.0.0', '26.4.0', '22.19.0', '18.1.0'].map(nodeOk), [true, true, false, false]);
+});

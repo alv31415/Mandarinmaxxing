@@ -129,3 +129,15 @@ test('feedback links open a GitHub issue with the questions, and say nothing abo
   assert.ok(idea.get('body').includes('What would you like the app to do?') && !idea.get('body').includes('1.2.3'), 'an idea needs no versions');
   assert.ok(!new URL(issueUrl('bug')).searchParams.get('body').includes('---'), 'no versions known: no empty line of them');
 });
+
+test('coming back to the Review page: the place on the card is restored only for the very same card', async () => {
+  const { sameCardAsLeft, faceOf } = await import('../public/shared/review-logic.js');
+  const card = { id: 7, reps: 2, direction: 'zh2en', hanzi: '你好', pinyin: 'nǐ hǎo', english: 'hello' };
+  const kept = { cardId: 7, reps: 2, face: faceOf(card), flipped: true };
+  assert.equal(sameCardAsLeft(kept, card), true);
+  assert.equal(sameCardAsLeft(kept, { ...card, id: 8 }), false, 'another card is next');
+  assert.equal(sameCardAsLeft(kept, { ...card, reps: 3 }), false, 'it was answered meanwhile');
+  assert.equal(sameCardAsLeft(kept, { ...card, english: 'hi' }), false, 'it was edited meanwhile');
+  assert.equal(sameCardAsLeft(null, card), false, 'nothing was remembered');
+  assert.equal(sameCardAsLeft(kept, null), false, 'nothing is due');
+});

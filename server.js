@@ -125,8 +125,10 @@ const routes = [
   ['GET', '/api/breakdown', ({ query }) => describe(query.get('text'))],
   ['GET', '/api/char/:ch', ({ params }) => charDetail(params.ch)],
   ['GET', '/api/why', ({ query }) => why(query.get('text'))],
-  // ?ai=0 answers from the built-in table only, at once; the page asks that first, then again with the AI
-  ['GET', '/api/grammar', ({ query }) => sentenceNotes(query.get('text'), { ai: query.get('ai') !== '0' })],
+  // ?ai=saved gives the AI's explanation only if there is a saved one, else the built-in notes: what the
+  // page asks first. ?ai=1 asks the AI (the page's button). ?ai=0 is the built-in notes only.
+  ['GET', '/api/grammar', ({ query }) => sentenceNotes(query.get('text'),
+    { ai: query.get('ai') === '0' ? false : query.get('ai') === 'saved' ? 'saved' : true })],
   ['POST', '/api/draft', ({ body }) => draft(body.hanzi, { ai: body.ai !== false })],
 
   // What you think of what the AI wrote (lib/opinions.js). With ?text= it answers for that one text.

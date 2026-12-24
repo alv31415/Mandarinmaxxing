@@ -12,12 +12,17 @@ import { exampleList } from '../ui/examples.js';
 import { grammarBox } from '../ui/grammar.js';
 import { applyRoles } from '../shared/tree-roles.js';
 import { checkTyped, compareTyped } from '../shared/pinyin.js';
-import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction } from '../shared/review-logic.js';
+import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction, sameCardAsLeft, faceOf } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';
 import { isSubmitEnter } from '../shared/keys.js';
 import { newTreeState } from '../shared/tree-depth.js';
 
 const GRADE_NAMES = { 1: 'Again', 2: 'Hard', 3: 'Good', 4: 'Easy' };
+
+// Where you were on the card, kept while you visit another page. reviewView() runs afresh every
+// time the Review page is opened, so its own variables start empty; this one lives outside it and
+// survives. It is only in the page's memory: reloading the browser tab forgets it.
+let left = null;
 
 export async function reviewView(ctx) {
   const { page } = ctx;
@@ -28,6 +33,7 @@ export async function reviewView(ctx) {
   let flipped = false;   // is the answer side showing?
   let verdict = null;    // result of checking a typed answer: 'ok' | 'near' | 'no' | null
   let typedParts = null; // what was typed, cut into pieces marked right or wrong, to show beside the answer
+  let draft = '';        // what is in the answer box, not yet checked
   let tree = null;       // the breakdown, once "Break down" was pressed
   let started = 0;       // when this card was shown, to record how long the answer took
   let busy = false;      // true while an answer is being saved, so a second press cannot grade the same card again
@@ -39,7 +45,17 @@ export async function reviewView(ctx) {
   let grammar = null, roles = null;
 
   // ---------- actions ----------
-  async function load() {
+  /** Notes where you are on this card, for coming back to it from another page (see `left` above). */
+  function keepPlace() {
+    left = !card ? null : {
+      cardId: card.id, reps: card.reps, face: faceOf(card),
+      flipped, verdict, typedParts, draft, treeState, treeOpen: Boolean(tree),
+      spent: Date.now() - started, // time on the card so far; the time spent elsewhere is not counted
+    };
+  }
+
+  /** `resume` true: this is the page being opened, so pick up the card you left if it is still the next one. */
+  async function load({ resume = false } = {}) {
     const r = await api('GET', '/review/next' + (scope ? '?tag=' + scope : ''));
     // Any breakdown requested before this point was for the card we are leaving, including one
     // asked for while the line above was waiting. Cancelling here, after the wait, covers every
@@ -53,11 +69,20 @@ export async function reviewView(ctx) {
     flipped = false;
     verdict = null;
     typedParts = null;
+    draft = '';
     tree = null;
     grammar = null;
     roles = null;
     treeState = newTreeState(session.settings.breakdownDepth);
     started = Date.now();
+    if (resume && sameCardAsLeft(left, card)) {
+      ({ flipped, verdict, typedParts, draft, treeState } = left);
+      started = Date.now() - left.spent;
+      const reopen = left.treeOpen;
+      render();
+      if (reopen) await toggleTree();
+      return; // no sound: you have already heard or seen this card
+    }
     render();
     if (card?.direction === 'listen') speak(card.hanzi); // the sound is the question
   }
@@ -177,6 +202,7 @@ export async function reviewView(ctx) {
   }
 
   function render() {
+    keepPlace(); // every change of state ends in a redraw, so this is the one place that needs it
     if (!card && !session.deckSize) return renderWelcome();
     if (!card) return renderDone();
     renderCard();
@@ -254,6 +280,7 @@ export async function reviewView(ctx) {
 
     const input = !typing ? null : h('input', {
       type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, autofocus: true,
+      value: draft, oninput: (e) => { draft = e.target.value; keepPlace(); },
       placeholder: zh2en ? 'Type the pinyin (ni3 hao3 or nǐ hǎo), then Enter'
         : listen ? 'Pinyin with tones (ni3 hao3 or nǐ hǎo) or characters, then Enter'
           : 'Type pinyin or characters, then Enter',
@@ -315,5 +342,5 @@ export async function reviewView(ctx) {
   }
 
   ctx.onDeckChanged(deckChanged);
-  await load();
+  await load({ resume: true });
 }

@@ -122,3 +122,21 @@ test('opinions reach the sentence explanation, the examples and the suggestions 
     assert.match(suggestionPrompt(), /WHAT THE LEARNER THOUGHT OF EARLIER SUGGESTIONS[^]*饺子 \(dumpling\)[^]*food words are great[^]*For each suggestion:/);
   } finally { deleteNote(id); clear(); }
 });
+
+test('a sentence is explained by the AI only when asked; a saved explanation is shown without asking', async () => {
+  const answer = { overview: 'Two halves.', steps: [{ chunk: '你吃了', pinyin: 'nǐ chī le', text: 'You ate.', without: '' }], reuse: [], words: [] };
+  try {
+    await withFakeAi(() => answer, async (sent) => {
+      // what the page asks when it opens: nothing is sent, and the built-in notes come back
+      const first = await sentenceNotes('你吃了吗', { ai: 'saved' });
+      assert.deepEqual([first.source, first.aiError, sent.length], ['dictionary', undefined, 0]);
+      assert.ok(first.patterns.some((p) => p.pattern === 'sentence + 吗'));
+      // the button: one request
+      assert.equal((await sentenceNotes('你吃了吗', { ai: true })).source, 'ai');
+      assert.equal(sent.length, 1);
+      // opening the page again: the saved explanation, and still one request
+      const later = await sentenceNotes('你吃了吗', { ai: 'saved' });
+      assert.deepEqual([later.source, later.overview, sent.length], ['ai', 'Two halves.', 1]);
+    });
+  } finally { openDb().exec('DELETE FROM ai_cache'); openDb().exec('DELETE FROM splits'); }
+});

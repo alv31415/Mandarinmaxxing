@@ -2,12 +2,14 @@
 // (lib/grammar.js). Shown under a breakdown, for anything longer than one word.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { session, toast } from './common.js';
+import { session, toast, withBusy } from './common.js';
 import { opinionBar } from './opinion.js';
 
 /**
- * Returns a box that fills itself in. It shows the offline notes at once, then swaps in the AI's
- * fuller answer when that arrives (saved on the server, so each sentence is asked about once).
+ * Returns a box that fills itself in. It shows the built-in notes at once, or the AI's explanation
+ * if this sentence was explained before (that is saved on the server, so showing it costs nothing).
+ * A sentence never explained gets a button instead: the AI is asked only when you press it, because
+ * for many sentences the built-in notes are enough.
  * Under the AI's answer you can say whether it helped, and have it written again.
  * The box stays empty, and takes no room, for a single word or when there is nothing to say.
  *   onWords(words)  called when the AI's per-word roles arrive, so the caller can put them in the tree
@@ -24,14 +26,23 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
   const rewrite = async (notes) => {
     const next = await api('POST', '/grammar/rewrite', { text, current: asText(notes) });
     if (next.source !== 'ai') { toast(next.aiError || 'The AI could not write another one.'); return; }
-    draw(next, false);
+    draw(next);
     if (next.words.length) onWords(next.words);
   };
 
-  const draw = (notes, waiting) => {
+  // The button for the fuller explanation: asks the AI, then shows its answer in place of the notes.
+  const askFuller = (e) => withBusy(e.target, `Asking ${session.aiName}…`, async () => {
+    const full = await api('GET', path + '&ai=1').catch((err) => ({ source: 'failed', aiError: err.message }));
+    if (full.source !== 'ai') { toast(full.aiError || 'The AI could not explain it.'); return; }
+    draw(full);
+    if (full.words.length) onWords(full.words);
+  });
+
+  const draw = (notes) => {
     if (notes.source === 'none') return;
     const empty = !notes.steps.length && !notes.patterns.length && !notes.words.length;
-    if (empty && !waiting) { box.hidden = true; return; }
+    const canAsk = notes.source === 'dictionary' && session.ai; // not explained by the AI yet, and it could be
+    if (empty && !canAsk) { box.hidden = true; return; }
     box.hidden = false;
     fill(box,
       h('h2', {}, 'How this sentence works'),
@@ -53,22 +64,22 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
         h('div', { class: 'why-label mt16' }, 'Each word here'),
         h('div', { class: 'roles' }, notes.words.map((w) => [h('span', { class: 'zh' }, w.text), h('span', { class: 'muted' }, w.role)])),
       ] : null,
-      waiting ? h('p', { class: 'muted small' }, `Asking ${session.aiName} for a fuller explanation…`) : null,
-      notes.source === 'dictionary' && !waiting ? h('p', { class: 'muted small' },
-        'These are general notes on the common words in it. With an AI set up in Settings, the explanation is about this sentence.') : null,
+      notes.source === 'dictionary' && notes.patterns.length ? h('p', { class: 'muted small' },
+        'These are general notes on the common words in it.',
+        session.ai ? null : ' With an AI set up in Settings, you can ask for an explanation of this very sentence.') : null,
+      canAsk ? h('div', { class: 'row mt12' },
+        h('button', { class: 'btn', onclick: askFuller, title: 'What each part is doing in this sentence, in plain words' },
+          `Ask ${session.aiName} to explain this sentence`)) : null,
       notes.source === 'ai' ? opinionBar({
         kind: 'sentence', text: asText(notes), context: text, question: 'Did this explanation help?', rewrite: () => rewrite(notes),
       }) : null);
   };
 
   (async () => {
-    const offline = await api('GET', path + '&ai=0');
-    if (offline.source === 'none') return;
-    draw(offline, session.ai);
-    if (!session.ai) return;
-    const full = await api('GET', path + '&ai=1').catch(() => offline); // the AI unreachable: keep the offline notes
-    draw(full, false);
-    if (full.words.length) onWords(full.words);
+    const notes = await api('GET', path + '&ai=saved'); // the AI's answer if it was asked before, else the built-in notes
+    if (notes.source === 'none') return;
+    draw(notes);
+    if (notes.words.length) onWords(notes.words);
   })().catch(() => { box.hidden = true; });
 
   return box;

@@ -305,7 +305,9 @@ The tree answers "what is this piece?" from the dictionary, one word at a time. 
 - **Readings come from the card.** `breakdown(text, idx, pinyin)` takes the card's pinyin; when it has one syllable per character, the words and characters of the tree use it, so 得 shows as *de*. Text that is not a card yet (the Add page) still gets dictionary readings.
 - **Sentence notes.** `sentenceNotes()` walks through the sentence in the order it is read. The AI cuts it into two to five chunks and says in everyday words what each means and why it is there; for a word that looks unnecessary it adds what the sentence would be without it; it ends with two new sentences built the same way ("Say it yourself"), and the sentence cut into words with one line per word on its job, which goes into the tree (the cut is saved too; see "Splitting a phrase into words"). Every piece of Chinese in the explanation is followed by its pinyin in brackets. A fixed expression or slang gets a memory picture instead of a rule, offered as a picture and never as the phrase's history. The wording of the prompt (`explainSentence()` in `lib/prompts.js`) was chosen by trying ten alternatives on the same sentences. Offline there is a short general note for each common function word (`会 + verb`, `verb + 得 + description`), from the table in `lib/grammar.js`, and a note for a verb whose halves were pulled apart (`放 … 鸽子`).
 
-The page asks twice (`ui/grammar.js`): first with `?ai=0` for the offline notes, shown at once, then for the AI's. When the AI's per-word roles arrive, `applyRoles()` puts them into the tree in place of the dictionary meanings, but only if they match the tree word for word.
+**The AI is asked only when you press the button.** For many sentences the built-in notes are enough (that 吗 makes it a question), so an explanation is not requested just because a breakdown was opened. The page (`ui/grammar.js`) first asks with `?ai=saved`: the server answers with the AI's explanation if this sentence was explained before, which costs nothing because it is in `ai_cache`, and otherwise with the built-in notes. In the second case the box shows a button, "Ask … to explain this sentence", which asks with `?ai=1`. `askJson()` has a `savedOnly` option for the first kind of request: it looks in `ai_cache` and never sends anything.
+
+When the AI's per-word roles arrive, `applyRoles()` puts them into the tree in place of the dictionary meanings, but only if they match the tree word for word.
 
 ### How much of the tree is showing
 
@@ -442,6 +444,7 @@ Everything a view does outside its own page goes through `ctx`. That is what sto
 - **Actions in the middle:** `flip()`, `grade()`, `undo()`, `toggleMode()`. Each changes the state, usually talks to the server, then calls `render()`.
 - **Drawing at the bottom:** `render()` chooses between the welcome screen, the "done" screen and a card, and builds it from the state.
 - **Keys:** the handler asks `reviewKeyAction()` what the key means, then calls the matching action. The rule that a held-down key does nothing lives there, with a test.
+- **Your place is kept when you leave.** A view function runs afresh each time its page is opened, so its variables start empty. To let you visit another page mid-card, `render()` also copies the state into `left`, a variable outside the function, which therefore survives. When the page opens again and the server offers the same card, unanswered and unedited (`sameCardAsLeft()`), the state is put back: flipped or not, what you typed, the breakdown open. `left` is only in the page's memory, so reloading the browser tab forgets it.
 
 ### The side panel, and not leaving the page you are on
 

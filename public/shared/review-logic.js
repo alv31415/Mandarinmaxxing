@@ -66,3 +66,18 @@ export function deckChangeAction({ shown, current, busy = false, noteFound = tru
   if (current !== shown || busy) return 'ignore';
   return noteFound ? 'update' : 'reload';
 }
+
+/**
+ * Coming back to the Review page: is the card the server offers the one you were in the middle of,
+ * unchanged? Only then is the page put back as you left it (flipped, what you typed, the breakdown).
+ * @param kept  what the page remembered when you left: { cardId, reps, face } or null
+ * @param card  the card offered now, or null
+ * `reps` differs once the card has been answered (in another tab, say); `face` is the card's text,
+ * which differs if it was edited meanwhile. Either way what was remembered no longer fits.
+ */
+export function sameCardAsLeft(kept, card) {
+  return Boolean(kept && card && kept.cardId === card.id && kept.reps === card.reps && kept.face === faceOf(card));
+}
+
+/** The text of a card as one string, to notice an edit. */
+export const faceOf = (card) => JSON.stringify([card.direction, card.hanzi, card.pinyin, card.english]);

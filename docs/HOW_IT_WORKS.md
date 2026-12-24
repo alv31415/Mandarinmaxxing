@@ -103,6 +103,7 @@ These live under `public/` because a browser can only load files from that folde
 | `start.command`, `scripts/launch.js` | The double-click launcher: prepares what is missing, starts the app, opens the browser |
 | `scripts/import-deck.js` | Importing a flashcard export |
 | `scripts/polish.js` | One-off pinyin correction with the AI |
+| `scripts/record-demo.js` | Films the tour shown in the README (`docs/demo.mp4` and `docs/demo.gif`) by clicking through the app on a throwaway example deck. Needs ffmpeg and Chrome; run it again after changing how the app looks |
 | `scripts/sandbox.js` | Running a safe test copy of the app |
 | `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |
 | `test/helpers.js` | The set-up every test file shares: a throwaway data folder, and the AI switched off |

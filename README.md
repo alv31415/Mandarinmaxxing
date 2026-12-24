@@ -189,6 +189,26 @@ Everything you create lives in `data/user.db`. To back up, copy that file while 
 
 See [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) for a guided tour of the code and the reasons behind the design.
 
+## Feedback
+
+Found something that does not work, or have an idea for the app? Both are welcome.
+
+- **With a GitHub account:** [open an issue](https://github.com/alv31415/Mandarinmaxxing/issues/new/choose) and pick "Something is not working" or "I have an idea". The **?** page in the app has buttons that do the same and fill in which version you are running.
+- **Without a GitHub account:** fill in [this short form](https://forms.gle/xEZEFmLiTAadQX6r9). Only the author sees the answers.
+- The app sends nothing by itself: no error reports and no usage statistics. What you write in an issue is public.
+
+## Build your own
+
+This project is meant as a base, not only as a finished app. Fork it, change it, and build your own app from it: for another language, another subject, or the same one done your way. You do not need to ask.
+
+- [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) explains the whole code base for someone new to it, and ends with where to change what.
+- There is no framework and no build step: plain JavaScript files, one database file, and a handful of packages that only the optional AI features use.
+- It has been done twice already. [Spanishmaxxing](https://github.com/alv31415/Spanishmaxxing) started as a copy of this repository, and MIRmaxxing, an app for revising for the Spanish medical exam, is built on the same design.
+- `npm run sandbox` gives you a copy of the app with its own deck to try changes on, and `npm test` tells you whether you broke something.
+- In your fork, point the feedback buttons at your own repository: change `REPO` in [public/shared/feedback.js](public/shared/feedback.js).
+
+The [licence](LICENSE) allows all of this; keep the copyright notice and the licence text in your copy.
+
 ## Licence
 
 The code is released under the [MIT + NO CLAUDE licence (MITNC-1.0)](LICENSE): MIT-style terms for everyone except Anthropic, PBC. The reference data it downloads is not part of this repository and keeps its own licences, listed below.

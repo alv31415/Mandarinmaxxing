@@ -10,6 +10,7 @@ export const session = {
   aiOff: false,       // switched off for this run (MANDARIN_NO_AI=1), whatever keys there are
   aiName: 'AI',       // what to call it on buttons: 'Claude', 'OpenAI', 'Gemini'
   providers: [],      // the providers to choose from, each with the end of its key if there is one ("…aB3d"); never the key itself
+  about: {},          // the versions running ({ version, node, platform }), put into bug reports
   sandbox: false,     // this is the test copy started with `npm run sandbox`
   deckSize: 0,        // number of notes; 0 means a first-time user
   starterCount: 0,    // how many example cards the welcome screen offers

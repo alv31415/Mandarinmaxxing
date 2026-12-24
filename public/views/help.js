@@ -1,7 +1,8 @@
-// The Help page (the "?" link): shortcuts, what each page is for, and how tags work.
+// The Help page (the "?" link): shortcuts, what each page is for, how tags work, and where to send feedback.
 import { h, fill } from '../ui/dom.js';
-import { toast, kbd } from '../ui/common.js';
+import { session, toast, kbd } from '../ui/common.js';
 import { resetHints } from '../ui/hints.js';
+import { issueUrl, FEEDBACK_FORM } from '../shared/feedback.js';
 
 const row = (what, text) => h('tr', {}, h('td', {}, what), h('td', { class: 'muted' }, text));
 
@@ -10,6 +11,9 @@ export function helpView(ctx) {
     resetHints();
     toast('Hints will show again on each page');
   };
+  // Links that open in a new tab, so the app stays where it is.
+  const outside = (href, label) => h('a', { class: 'btn', href, target: '_blank', rel: 'noopener' }, label);
+  const about = { ...session.about, browser: navigator.userAgent };
   fill(ctx.page, h('div', { class: 'help' },
     h('h1', {}, 'Help'),
     h('p', {}, 'Each card is shown again just before you are likely to forget it. '
@@ -45,5 +49,15 @@ export function helpView(ctx) {
     h('p', {}, 'Click any character in a breakdown tree to see its meaning, its parts and why it is built that way.'),
     h('p', {}, 'Under the breakdown of a sentence, “How this sentence works” explains the grammar: what each word is doing there and the patterns it is built from.'),
     h('p', {}, 'A long phrase makes a big tree. The buttons above it choose how deep it goes (words, characters or components), and the small + and − under a word or character open or close just that one. Settings has the depth a breakdown starts at.'),
-    h('div', { class: 'row' }, h('button', { class: 'btn', onclick: showHintsAgain }, 'Show the page hints again'))));
+    h('div', { class: 'row' }, h('button', { class: 'btn', onclick: showHintsAgain }, 'Show the page hints again')),
+
+    h('h2', {}, 'Feedback'),
+    h('p', {}, 'Found something that does not work, or have an idea? Both are welcome. The first two buttons open a page on GitHub with the questions '
+      + 'already written; you need a free GitHub account to send it. The third is a short form that needs no account.'),
+    h('div', { class: 'row' },
+      outside(issueUrl('bug', about), 'Report a problem'),
+      outside(issueUrl('idea'), 'Suggest an idea'),
+      FEEDBACK_FORM ? outside(FEEDBACK_FORM, 'Use the form instead') : null),
+    h('p', { class: 'muted small' }, 'The app sends nothing by itself. A problem report starts with the versions of the app and of your browser, '
+      + 'which you can read and delete before sending. Your cards are never included.')));
 }

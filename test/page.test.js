@@ -115,3 +115,17 @@ test('a busy button is always put back, also when the work fails', async () => {
   await assert.rejects(withBusy(button, 'Asking Claude…', async () => { throw new Error('network down'); }), /network down/);
   assert.deepEqual(button, { textContent: 'Draft with Claude', disabled: false });
 });
+
+test('feedback links open a GitHub issue with the questions, and say nothing about your cards', async () => {
+  const { issueUrl, REPO } = await import('../public/shared/feedback.js');
+  const bug = new URL(issueUrl('bug', { version: '1.2.3', node: '24.1.0', platform: 'macOS', browser: 'Firefox ' + 'x'.repeat(500) }));
+  assert.equal(bug.origin + bug.pathname, REPO + '/issues/new');
+  assert.equal(bug.searchParams.get('title'), 'Problem: ');
+  const body = bug.searchParams.get('body');
+  assert.match(body, /\*\*What happened\?\*\*[\s\S]*Mandarinmaxxing 1\.2\.3 · Node\.js 24\.1\.0 · macOS · browser: Firefox x+\n$/);
+  assert.ok(body.length < 600, 'a long browser name is cut short');
+  const idea = new URL(issueUrl('idea', { version: '1.2.3' })).searchParams;
+  assert.equal(idea.get('title'), 'Idea: ');
+  assert.ok(idea.get('body').includes('What would you like the app to do?') && !idea.get('body').includes('1.2.3'), 'an idea needs no versions');
+  assert.ok(!new URL(issueUrl('bug')).searchParams.get('body').includes('---'), 'no versions known: no empty line of them');
+});

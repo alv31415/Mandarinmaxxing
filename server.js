@@ -20,7 +20,7 @@ import { examplesFor, generateExamples } from './lib/examples.js';
 import { previewText, createText, listTexts, getText, deleteText } from './lib/texts.js';
 import { httpError } from './lib/errors.js';
 import { fileURLToPath } from 'node:url';
-import { realpathSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 
 const PUBLIC = path.join(ROOT, 'public');
 const db = openDb();
@@ -40,6 +40,13 @@ function reviewScope(query) {
 }
 const reviewNumbers = (now, tag) => ({ counts: counts(now, db, tag), nextDue: nextDue(db, tag) });
 
+// What a bug report needs to say about where the problem was seen. Read once, at start-up.
+const ABOUT = {
+  version: JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version,
+  node: process.versions.node,
+  platform: { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[process.platform] ?? process.platform,
+};
+
 // Each route: [METHOD, /path/with/:params, handler({ params, query, body }) -> JSON-able value]
 const routes = [
   ['GET', '/api/state', () => ({
@@ -50,6 +57,7 @@ const routes = [
     notes: db.prepare('SELECT COUNT(*) n FROM notes').get().n,
     starterCount: STARTER.length,
     sandbox: Boolean(process.env.MANDARIN_SANDBOX),
+    about: ABOUT,                // which versions are running, for the feedback links on the Help page
   })],
   ['PUT', '/api/settings', ({ body }) => setSettings(body)],
   ['GET', '/api/ai', () => aiState()],

@@ -102,6 +102,8 @@ These live under `public/` because a browser can only load files from that folde
 | `install.sh` | The installer: downloads the app, Node.js, the library and the dictionary, all into the app's folder |
 | `start.command`, `scripts/launch.js` | The double-click launcher: prepares what is missing, starts the app, opens the browser |
 | `scripts/import-deck.js` | Importing a flashcard export |
+| `public/shared/feedback.js` | Where the feedback buttons on the Help page lead: the repository's address, and the text a new issue starts with |
+| `.github/ISSUE_TEMPLATE/` | The two questionnaires GitHub offers when someone opens an issue there |
 | `scripts/polish.js` | One-off pinyin correction with the AI |
 | `scripts/record-demo.js` | Films the tour shown in the README (`docs/demo.mp4` and `docs/demo.gif`) by clicking through the app on a throwaway example deck. Needs ffmpeg and Chrome; run it again after changing how the app looks |
 | `scripts/sandbox.js` | Running a safe test copy of the app |

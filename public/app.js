@@ -99,7 +99,7 @@ async function route() {
     const state = await api('GET', '/state');
     if (!isCurrent()) return;
     Object.assign(session, {
-      settings: state.settings, ai: state.ai, aiOff: state.aiOff, aiName: state.aiName, providers: state.providers, sandbox: state.sandbox,
+      settings: state.settings, ai: state.ai, aiOff: state.aiOff, aiName: state.aiName, providers: state.providers, sandbox: state.sandbox, about: state.about,
       deckSize: state.notes, starterCount: state.starterCount,
     });
     if (state.sandbox) showSandboxBadge();

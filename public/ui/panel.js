@@ -8,21 +8,35 @@ import { cardEditor, memoryTable } from './card-editor.js';
 import { cardForm } from './card-form.js';
 import { speakButton } from './speak.js';
 import { examplesBox } from './examples.js';
+import { opinionBar } from './opinion.js';
 import { HAN, cardKey } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
 
 /**
  * "Why it is built this way": shows the dictionary's short answer at once, then swaps in
  * the AI's fuller sentence when it arrives (cached on the server, so each item is asked once).
+ * Under the AI's sentence you can say whether it helped, and have it written again.
  */
 function whyBox(text, offline) {
   const body = h('p', { class: 'why-text' }, offline || (session.ai ? '…' : ''));
+  const opinion = h('div');
   const box = h('div', { class: 'why', hidden: !offline && !session.ai },
-    h('div', { class: 'why-label' }, 'Why it is built this way'), body);
+    h('div', { class: 'why-label' }, 'Why it is built this way'), body, opinion);
+  // shows an answer; only the AI's can be judged (the dictionary's is not written to anyone's taste)
+  const show = (r) => {
+    body.textContent = r.why;
+    opinion.replaceChildren(...(r.source !== 'ai' ? [] : [opinionBar({
+      kind: 'why', text: r.why, context: text,
+      rewrite: async () => {
+        const next = await api('POST', '/why/rewrite', { text, current: r.why });
+        if (next.source === 'ai') show(next); else toast(next.aiError || 'The AI could not write another one.');
+      },
+    })]));
+  };
   if (session.ai) {
     const giveUp = () => { if (!offline) box.hidden = true; }; // nothing to show at all
     api('GET', '/why?text=' + encodeURIComponent(text))
-      .then((r) => { if (r.why) body.textContent = r.why; else giveUp(); })
+      .then((r) => { if (r.why) show(r); else giveUp(); })
       .catch(giveUp);
   }
   return box;

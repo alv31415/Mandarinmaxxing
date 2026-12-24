@@ -131,6 +131,13 @@ Keys are saved in a file called `.env` in the app's folder, readable only by you
 
 On **Discover**, open **What are you interested in?** to steer the suggestions ("food, internet slang, a trip to Chengdu"), or to rewrite the instructions the AI gets.
 
+**Telling the AI what you think.** Under an AI suggestion, the AI's example sentences, a "why it is built this way" sentence and a sentence explanation there are two thumbs: 👍 and 👎, with room to say why ("too formal", "give me one picture, not a list").
+
+- What you say is told to the AI the next time it writes that kind of thing, so it adapts to your taste.
+- After a 👎 on an explanation, **Write it again** asks for a new one that fixes what you criticised. A 👎 on a suggestion also dismisses it.
+- Explanations already saved do not change, and no extra requests are made: an opinion only travels with requests the app was going to make anyway.
+- **Settings → What you told the AI** lists every opinion, with a button to remove it.
+
 ### Optional: import an existing deck
 
 If you have a deck exported from the AlgoApp flashcards app (a `.zip` or `.xml` file):

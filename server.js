@@ -16,6 +16,7 @@ import { SUGGEST_INSTRUCTIONS } from './lib/prompts.js';
 import { addStarterDeck, STARTER } from './lib/starter.js';
 import { listTags, renameTag, deleteTag } from './lib/tags.js';
 import { sentenceNotes } from './lib/grammar.js';
+import { addOpinion, listOpinions, removeOpinion, opinionOn } from './lib/opinions.js';
 import { examplesFor, generateExamples } from './lib/examples.js';
 import { previewText, createText, listTexts, getText, deleteText } from './lib/texts.js';
 import { httpError } from './lib/errors.js';
@@ -127,6 +128,16 @@ const routes = [
   // ?ai=0 answers from the built-in table only, at once; the page asks that first, then again with the AI
   ['GET', '/api/grammar', ({ query }) => sentenceNotes(query.get('text'), { ai: query.get('ai') !== '0' })],
   ['POST', '/api/draft', ({ body }) => draft(body.hanzi, { ai: body.ai !== false })],
+
+  // What you think of what the AI wrote (lib/opinions.js). With ?text= it answers for that one text.
+  ['GET', '/api/opinions', ({ query }) => (query.get('text')
+    ? { mine: opinionOn(query.get('kind'), query.get('text')) }
+    : { opinions: listOpinions() })],
+  ['POST', '/api/opinions', ({ body }) => addOpinion(body)],
+  ['DELETE', '/api/opinions/:id', ({ params }) => removeOpinion(id(params.id))],
+  // "Write it again": `current` is the answer on screen; the new one replaces the saved one
+  ['POST', '/api/why/rewrite', ({ body }) => why(body.text, { rewrite: String(body.current ?? '') })],
+  ['POST', '/api/grammar/rewrite', ({ body }) => sentenceNotes(body.text, { rewrite: String(body.current ?? '') })],
 
   ['GET', '/api/stats', () => stats()],
 

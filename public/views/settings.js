@@ -72,6 +72,26 @@ export async function settingsView(ctx) {
   }
   drawAi();
 
+  // ---------- your opinions of what the AI wrote (thumbs given around the app; lib/opinions.js) ----------
+  const opinionsBox = h('div');
+  const KIND = { suggestion: 'Suggestion', example: 'Examples', why: 'Why it is built this way', sentence: 'Sentence explanation' };
+  const short = (t, max = 110) => (t.length > max ? t.slice(0, max - 1) + '…' : t);
+  async function drawOpinions() {
+    const { opinions } = await api('GET', '/opinions');
+    const remove = async (o) => { await api('DELETE', '/opinions/' + o.id); drawOpinions(); };
+    fill(opinionsBox,
+      h('p', { class: 'muted small' },
+        'The thumbs you give under suggestions, example sentences and explanations. The 8 most recent liked and the 8 most recent disliked of each kind are told to the AI the next time it writes that kind of thing. Answers already saved do not change.'),
+      opinions.length ? h('ul', { class: 'opinions' }, opinions.map((o) => h('li', {},
+        h('span', { title: o.verdict > 0 ? 'It helped' : 'It did not help' }, o.verdict > 0 ? '👍' : '👎'),
+        h('div', {},
+          h('div', {}, h('span', { class: 'muted small' }, KIND[o.kind] + (o.kind !== 'suggestion' && o.context ? ` · ${short(o.context, 30)}` : '') + ': '), short(o.text)),
+          o.reason ? h('div', { class: 'muted small' }, `“${o.reason}”`) : null),
+        h('button', { class: 'btn quiet small', onclick: () => remove(o) }, 'Remove'))))
+        : h('p', { class: 'muted small' }, 'None yet.'));
+  }
+  await drawOpinions();
+
   const options = (pairs, current) => pairs.map(([value, label]) => h('option', { value, selected: current === value }, label));
   const checkbox = (key, label) => h('label', { class: 'check' },
     h('input', { type: 'checkbox', checked: s[key], onchange: (e) => save({ [key]: e.target.checked }) }),
@@ -98,6 +118,8 @@ export async function settingsView(ctx) {
     h('p', { class: 'muted small' }, 'The voice is the one built into this computer. ', speakButton('你好，我们开始学习吧', { label: 'Try it' })),
     h('h2', {}, 'AI (optional)'),
     aiBox,
+    h('h2', {}, 'What you told the AI'),
+    opinionsBox,
 
     h('h2', {}, 'Tone colours'),
     h('p', { class: 'zh tones tone-samples' },

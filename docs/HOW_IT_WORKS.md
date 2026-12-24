@@ -57,6 +57,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `lib/stats.js` | Statistics |
 | `lib/suggest.js` | Suggestions: offline, via the AI, or pasted back from a chatbot |
 | `lib/prompts.js` | What the AI is asked, and the form its answer must have |
+| `lib/opinions.js` | Your thumbs up and down on what the AI wrote, and how they are told to it |
 | `lib/ai.js` | The providers (Claude, OpenAI, Gemini), their API keys, and sending a question |
 | `server.js` | The list of API routes; serving the pages |
 
@@ -76,6 +77,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/ui/card-editor.js` | The memory table and edit form of an existing card, shown by the card's page and by the side panel |
 | `public/ui/speak.js` | Saying Chinese out loud, and the 🔊 button |
 | `public/ui/grammar.js` | The "How this sentence works" box under a breakdown |
+| `public/ui/opinion.js` | The two thumbs under something the AI wrote, and "Write it again" |
 | `public/ui/examples.js` | The "In context" list of example sentences |
 | `public/ui/tags.js`, `hints.js` | The tag picker; the first-visit hints |
 | `public/style.css` | All styling |
@@ -147,6 +149,7 @@ sqlite> .quit
 | `suggestions` | An AI suggestion, or a dismissed word | `hanzi`, `reason`, `status`, `tag` |
 | `ai_cache` | A stored AI answer | `key`, `response` |
 | `splits` | A stretch of Chinese the AI cut into words differently from the dictionary rules | `text`, `words` |
+| `opinions` | What you thought of something the AI wrote | `kind`, `verdict`, `reason`, `text`, `context` |
 | `settings` | One setting | `key`, `value` |
 
 **Why notes and cards are separate.** A phrase has one set of facts (characters, pinyin, meaning) but several things to remember, and you forget them at different rates. So each gets its own card with its own schedule, told apart by `cards.direction`:
@@ -354,6 +357,13 @@ The provider (`provider`) and the model for each one (`models`) are settings in 
 
 **Without an API key.** `suggestPromptText()` writes the same request as one text, with the shape of the answer spelled out, for pasting into any chatbot. `parseSuggestions()` reads the answer pasted back: it finds the first JSON in the text, whatever the chatbot wrote around it, and keeps the ideas that have at least characters and a meaning. From there they go through the same checks as an answer that came over the API (`store()` in `lib/suggest.js`).
 
+**Your opinions (`lib/opinions.js`).** Four things the AI writes are a matter of taste: suggestions, example sentences, the "why it is built this way" sentence and the sentence explanation. Under each, the page shows two thumbs (`public/ui/opinion.js`). A thumb and its reason are stored in the `opinions` table. Pinyin, translations and the word split are left out on purpose: they are right or wrong, and a wrong one is fixed by editing the card.
+
+- **How the AI hears of them.** `opinionSection(kind)` writes the 8 most recent liked and the 8 most recent disliked of that kind as a short paragraph, each with your reason. It is added to the next request of that kind. The list is short because every line is sent, and paid for, on every request.
+- **Saved answers are not disturbed.** An answer in `ai_cache` is filed under a hash of the question. If the opinions were part of the question, every new opinion would change the hash, and the app would ask again about every character and sentence it already had an answer for. So `askJson()` takes them separately, as `extra`: they are sent with the request but are not part of the hash.
+- **"Write it again."** After a thumb down on an explanation, the page can ask for another one (`POST /api/why/rewrite`, `POST /api/grammar/rewrite`). The request then also carries the answer you have now and what you said of it (`opinionsFor()`), and `askJson()` is called with `fresh: true`: it skips the saved answer and stores the new one in its place. This is the only way an opinion changes something already saved.
+- **Suggestions.** A thumb down also dismisses the suggestion. The opinions are part of the text made by "Copy prompt" too, so a chatbot without an API key gets them as well.
+
 **Adding a provider:** install its `@ai-sdk/…` package, describe it in `PROVIDERS` at the top of `lib/ai.js`, and give it a default model in `lib/db.js`. Settings then offers it.
 
 ## 9. The server (`server.js`)
@@ -467,6 +477,7 @@ All styling is in `public/style.css`: the page code only names classes. The one 
 | Change the order cards appear | `nextCard()` in `lib/scheduler.js` |
 | Fix a wrong reading for a character on its own | `PREFERRED_READING` in `lib/dictionary.js` |
 | Change what the AI is asked | The `system` texts in `lib/prompts.js` (for suggestions, also on the Discover page) |
+| Let another kind of AI answer be judged | Add the kind to `KINDS` and `WHAT` in `lib/opinions.js`, pass `opinionSection(kind)` as `extra` where it is requested, and put an `opinionBar` under it on the page |
 | Change how offline suggestions are ranked | `offlineSuggestions()` in `lib/suggest.js` |
 | Change the example cards for new users | `STARTER` in `lib/starter.js` |
 | Add a statistic | Compute it in `lib/stats.js`, draw it in `public/views/stats.js` |

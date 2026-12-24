@@ -266,3 +266,13 @@ input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API ke
 .typed-back .part.ok { color: var(--t3); }
 .typed-back .part.tone { color: var(--t2); text-decoration: underline dotted; }
 .typed-back .part.wrong { color: var(--danger); text-decoration: line-through; }
+
+/* opinions on what the AI wrote (public/ui/opinion.js) */
+.opinion { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 13px; }
+.opinion .row { gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.opinion input[type=text] { flex: 1; min-width: 200px; font-size: 13px; padding: 5px 8px; }
+.thumb { background: none; border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; cursor: pointer; font-size: 14px; line-height: 1.5; filter: grayscale(1); opacity: .7; }
+.thumb:hover, .thumb.on { filter: none; opacity: 1; border-color: var(--accent); }
+.opinions { list-style: none; padding: 0; }
+.opinions li { margin: 8px 0; font-size: 14px; display: flex; gap: 10px; align-items: baseline; }
+.opinions li > div { flex: 1; }

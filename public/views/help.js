@@ -48,6 +48,7 @@ export function helpView(ctx) {
     h('h2', {}, 'Tips'),
     h('p', {}, 'Click any character in a breakdown tree to see its meaning, its parts and why it is built that way.'),
     h('p', {}, 'Under the breakdown of a sentence, “How this sentence works” walks through it in plain words: what each part is doing there, what would be lost without the small words, and two sentences built the same way to try.'),
+    h('p', {}, 'Under what an AI wrote for you (a suggestion, example sentences, an explanation) there are two thumbs. Say whether it helped, and why if you like: the AI is told the next time it writes that kind of thing. After a thumb down on an explanation, “Write it again” asks for a better one. Settings lists what you have said.'),
     h('p', {}, 'A long phrase makes a big tree. The buttons above it choose how deep it goes (words, characters or components), and the small + and − under a word or character open or close just that one. Settings has the depth a breakdown starts at.'),
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: showHintsAgain }, 'Show the page hints again')),
 

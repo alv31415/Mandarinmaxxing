@@ -8,9 +8,9 @@ A personal Mandarin flashcard app: spaced repetition, character breakdowns, stat
 
 You need no programming knowledge. The first run needs an internet connection.
 
-Installing and running are two separate steps. This section gets the app onto your computer; [Run the app](#run-the-app) below starts it, and works the same however you installed.
+This section gets the app onto your computer, and [Run the app](#run-the-app) below starts it.
 
-There are two tracks for installing. They give you the same app; the difference is how you get later versions.
+There are two tracks for installing. They give you the same app; the main difference is how you update thea pp to later versions.
 
 | | Track 1: with git | Track 2: plain files |
 |---|---|---|
@@ -78,7 +78,7 @@ curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/insta
 
 ### What the install script and the launcher do
 
-[`install.sh`](install.sh) is about 100 commented lines, which you can read before running. It does four things and skips any that are already done:
+[`install.sh`](install.sh) does four things and skips any that are already done:
 
 1. **Downloads the app's files**, only when it is run through the `curl` command of track 2. Run from inside the app's folder (track 1, or the ZIP), it skips this step.
 2. **Node.js 24**, the program that runs the app. If you have no suitable one, it downloads the official one from <https://nodejs.org>, checks that the download matches the published checksum, and puts it in `.node/` inside the app's folder.
@@ -91,7 +91,7 @@ It does not open the app, asks for no administrator password and installs nothin
 
 ## Run the app
 
-There are two ways to start the app. Which one you use has nothing to do with how you installed it.
+There are two ways to start the app.
 
 **Double-click `start.command`** in the app's folder (Mac), or run `./start.command` in a terminal (Mac or Linux).
 

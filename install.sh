@@ -11,7 +11,7 @@
 #   1. Downloads the app, if this file is run on its own (run again later, it updates the app's files).
 #   2. Node.js 24: if you do not have it, downloads the official one from nodejs.org into the
 #      app's .node/ folder.
-#   3. The app's one library (npm install).
+#   3. The app's libraries (npm install).
 #   4. The dictionary: downloads three open datasets (about 25 MB) and builds data/reference.db.
 # Everything stays inside the app's folder: to uninstall, delete the folder.
 set -euo pipefail
@@ -87,10 +87,10 @@ install_node() {
 install_node
 if [ -x "$APP/.node/bin/node" ]; then PATH="$APP/.node/bin:$PATH"; fi
 
-# ---------- 3. the app's library ----------
-if [ ! -d "$APP/node_modules/@anthropic-ai/sdk" ]; then
-  say "Installing the app's library"
-  npm install --no-audit --no-fund || echo "  (could not finish; the app still opens, only the Claude features will be missing)"
+# ---------- 3. the app's libraries ----------
+if [ ! -d "$APP/node_modules/ai" ] || [ ! -d "$APP/node_modules/@ai-sdk/anthropic" ] || [ ! -d "$APP/node_modules/@ai-sdk/openai" ] || [ ! -d "$APP/node_modules/@ai-sdk/google" ]; then
+  say "Installing the app's libraries"
+  npm install --no-audit --no-fund || echo "  (could not finish; the app still opens, only the AI features will be missing)"
 fi
 
 # ---------- 4. the dictionary ----------

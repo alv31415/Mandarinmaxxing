@@ -10,8 +10,9 @@ import { nextCard, answer, undo, counts, nextDue } from './lib/scheduler.js';
 import { breakdown, charDetail } from './lib/breakdown.js';
 import { describe, draft, why } from './lib/lookup.js';
 import { stats } from './lib/stats.js';
-import { offlineSuggestions, storedSuggestions, claudeSuggestions, dismissSuggestion } from './lib/suggest.js';
-import { aiConfigured, aiSwitchedOff, keyHint, setApiKey } from './lib/claude.js';
+import { offlineSuggestions, storedSuggestions, aiSuggestions, suggestionPrompt, pasteSuggestions, dismissSuggestion } from './lib/suggest.js';
+import { aiState, setApiKey } from './lib/ai.js';
+import { SUGGEST_INSTRUCTIONS } from './lib/prompts.js';
 import { addStarterDeck, STARTER } from './lib/starter.js';
 import { listTags, renameTag, deleteTag } from './lib/tags.js';
 import { sentenceNotes } from './lib/grammar.js';
@@ -45,19 +46,15 @@ const routes = [
     counts: counts(),
     nextDue: nextDue(),
     settings: getSettings(),
-    ai: aiConfigured(),
-    keyHint: keyHint(),          // the last four characters of the key, never the key itself
-    aiOff: aiSwitchedOff(),
+    ...aiState(),                // which AI is chosen, and of each key only its last four characters
     notes: db.prepare('SELECT COUNT(*) n FROM notes').get().n,
     starterCount: STARTER.length,
     sandbox: Boolean(process.env.MANDARIN_SANDBOX),
   })],
   ['PUT', '/api/settings', ({ body }) => setSettings(body)],
-  // The API key is written to .env and never sent back: the page only learns whether there is one and how it ends.
-  ['PUT', '/api/key', ({ body }) => {
-    setApiKey(body.key);
-    return { ai: aiConfigured(), keyHint: keyHint() };
-  }],
+  ['GET', '/api/ai', () => aiState()],
+  // An API key is written to .env and never sent back: the page only learns whether there is one and how it ends.
+  ['PUT', '/api/key', ({ body }) => { setApiKey(body.provider, body.key); return aiState(); }],
 
   // ?tag=<id> narrows the review to one tag; an unknown tag falls back to all cards
   ['GET', '/api/review/next', ({ query }) => {
@@ -119,17 +116,21 @@ const routes = [
   ['GET', '/api/breakdown', ({ query }) => describe(query.get('text'))],
   ['GET', '/api/char/:ch', ({ params }) => charDetail(params.ch)],
   ['GET', '/api/why', ({ query }) => why(query.get('text'))],
-  // ?ai=0 answers from the built-in table only, at once; the page asks that first, then again with Claude
+  // ?ai=0 answers from the built-in table only, at once; the page asks that first, then again with the AI
   ['GET', '/api/grammar', ({ query }) => sentenceNotes(query.get('text'), { ai: query.get('ai') !== '0' })],
   ['POST', '/api/draft', ({ body }) => draft(body.hanzi, { ai: body.ai !== false })],
 
   ['GET', '/api/stats', () => stats()],
 
-  ['GET', '/api/suggestions', () => ({ claude: storedSuggestions(), offline: offlineSuggestions(), ai: aiConfigured() })],
-  ['POST', '/api/suggestions/generate', async ({ body }) => claudeSuggestions({
+  ['GET', '/api/suggestions', () => ({ connected: storedSuggestions(), offline: offlineSuggestions() })],
+  ['POST', '/api/suggestions/generate', async ({ body }) => aiSuggestions({
     focusNoteId: body.noteId ? id(body.noteId) : null,
     tagId: body.tagId ? id(body.tagId) : null,
   })],
+  // without an API key: a prompt to copy into any chatbot, and its answer pasted back
+  ['GET', '/api/suggestions/prompt', ({ query }) => ({ prompt: suggestionPrompt({ tagId: query.get('tag') ? id(query.get('tag')) : null }) })],
+  ['GET', '/api/suggestions/instructions', () => ({ standard: SUGGEST_INSTRUCTIONS })],
+  ['POST', '/api/suggestions/paste', ({ body }) => pasteSuggestions(body.text, { tagId: body.tagId ? id(body.tagId) : null })],
   ['POST', '/api/suggestions/dismiss', ({ body }) => {
     dismissSuggestion(body.hanzi);
     return { ok: true };
@@ -174,7 +175,7 @@ function decodePath(pathname) {
 
 /**
  * Only pages this server serves may call the API. Without this, any website open in your browser
- * could read your deck or spend your Claude credits by sending requests to localhost. Three checks:
+ * could read your deck or spend your AI credits by sending requests to localhost. Three checks:
  */
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 function checkOrigin(req) {

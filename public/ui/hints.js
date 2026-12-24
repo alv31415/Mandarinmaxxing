@@ -20,7 +20,7 @@ const HINTS = {
   ],
   discover: () => [
     'Ideas for what to learn next, chosen to reuse characters you already have. Add one with a click, or dismiss it. '
-    + 'With Claude set up you can also ask for ideas to grow one tag.',
+    + 'An AI can also suggest words connected to your deck, to one tag, or to your interests.',
   ],
   texts: () => [
     'Paste a passage, put each line on its own row, and save. Every line becomes a card; extra “what comes next” '

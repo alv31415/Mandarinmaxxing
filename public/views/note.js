@@ -22,7 +22,7 @@ export async function noteView(ctx) {
   }
   const { note, tree, examples } = data;
 
-  const suggestRelated = (e) => withBusy(e.target, 'Asking Claude…', async () => {
+  const suggestRelated = (e) => withBusy(e.target, `Asking ${session.aiName}…`, async () => {
     const r = await api('POST', '/suggestions/generate', { noteId: Number(id) }).catch((err) => ({ ok: false, reason: err.message }));
     if (r.ok) location.hash = '#/discover';
     else toast(r.reason);
@@ -43,7 +43,7 @@ export async function noteView(ctx) {
     if (!fresh || savedText(fresh.note) !== savedText(note)) ctx.reload();
     else { applyRoles(fresh.tree, roles); fill(treeBox, treeView(fresh.tree, treeState)); }
   });
-  // When Claude's account of the sentence arrives, each word of the tree shows its job in this
+  // When the AI's account of the sentence arrives, each word of the tree shows its job in this
   // sentence instead of its dictionary meaning. Kept in `roles` to put back after a refresh.
   let roles = null;
   const grammar = grammarBox(note.hanzi, {

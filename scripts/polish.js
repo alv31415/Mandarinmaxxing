@@ -1,7 +1,7 @@
-// One-off helper: asks Claude to correct the dictionary-guessed pinyin on every note (context matters:
+// One-off helper: asks the AI to correct the dictionary-guessed pinyin on every note (context matters:
 // 得 is de/dé/děi) and to translate notes flagged as guesses. Usage: node scripts/polish.js
 import { openDb, tx } from '../lib/db.js';
-import { polishPinyin } from '../lib/claude.js';
+import { polishPinyin } from '../lib/prompts.js';
 import { pinyinFits } from '../lib/dictionary.js';
 
 const db = openDb();

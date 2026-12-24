@@ -252,6 +252,10 @@ h1.zh { font-family: var(--hanzi); }
 .pattern .muted { font-size: 14px; }
 .roles { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: baseline; font-size: 14px; margin-top: 6px; }
 .roles .zh { font-size: 18px; }
+details summary { cursor: pointer; margin-top: 6px; }
+.customise { margin: 10px 0; font-size: 14px; }        /* Discover: what the AI is told */
+.customise textarea, .steps textarea { font-size: 14px; }
+.steps { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px 16px 16px; margin: 14px 0; } /* Discover: using a chatbot */
 input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API key box fills the row beside its buttons */
 
 /* ---------- what you typed, shown back after checking ---------- */

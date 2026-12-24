@@ -11,11 +11,11 @@ The app is three things:
 ┌────────────────────┐  HTTP  ┌──────────────────────────┐  SQL  ┌───────────────┐
 │ index.html         │ ─────▶ │ routes: /api/...         │ ────▶ │ user.db       │
 │ style.css          │  JSON  │ lib/scheduler, breakdown,│       │ reference.db  │
-│ app.js, views/, ui/│ ◀───── │ stats, suggest, claude   │ ◀──── │               │
+│ app.js, views/, ui/│ ◀───── │ stats, suggest, ai       │ ◀──── │               │
 └────────────────────┘        └──────────────────────────┘       └───────────────┘
                                           │ HTTPS (optional)
                                           ▼
-                                     Claude API
+                                Claude, OpenAI or Gemini
 ```
 
 - The **browser** only draws things and reacts to clicks and keys. It holds no data of its own.
@@ -47,16 +47,17 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `lib/scheduler.js` | Which card comes next; recording answers; undo |
 | `lib/dictionary.js` | Looking text up in the reference data: readings, meanings, splitting phrases into words |
 | `lib/breakdown.js` | What characters are made of, which cards share them, the breakdown tree, "why is it built like this?" |
-| `lib/lookup.js` | What the page asks about text that is not a card yet: its breakdown, a drafted card, "why is it built like this?" (dictionary plus Claude) |
+| `lib/lookup.js` | What the page asks about text that is not a card yet: its breakdown, a drafted card, "why is it built like this?" (dictionary plus the AI) |
 | `lib/notes.js` | Creating and editing cards; the kinds of card a note has |
 | `lib/texts.js` | Texts learned by heart: a card per line, and the "what comes next" cards |
 | `lib/grammar.js` | "How this sentence works": what each word does in a sentence, and its patterns |
-| `lib/examples.js` | Example sentences for a card, from your own deck and from Claude |
+| `lib/examples.js` | Example sentences for a card, from your own deck and from the AI |
 | `lib/tags.js` | Tags |
 | `lib/starter.js` | The example cards offered to a new user |
 | `lib/stats.js` | Statistics |
-| `lib/suggest.js` | Suggestions, offline and via Claude |
-| `lib/claude.js` | All communication with the Claude API |
+| `lib/suggest.js` | Suggestions: offline, via the AI, or pasted back from a chatbot |
+| `lib/prompts.js` | What the AI is asked, and the form its answer must have |
+| `lib/ai.js` | The providers (Claude, OpenAI, Gemini), their API keys, and sending a question |
 | `server.js` | The list of API routes; serving the pages |
 
 **The page** (runs in the browser; section 10 explains how these fit together)
@@ -101,10 +102,10 @@ These live under `public/` because a browser can only load files from that folde
 | `install.sh` | The installer: downloads the app, Node.js, the library and the dictionary, all into the app's folder |
 | `start.command`, `scripts/launch.js` | The double-click launcher: prepares what is missing, starts the app, opens the browser |
 | `scripts/import-deck.js` | Importing a flashcard export |
-| `scripts/polish.js` | One-off pinyin correction with Claude |
+| `scripts/polish.js` | One-off pinyin correction with the AI |
 | `scripts/sandbox.js` | Running a safe test copy of the app |
 | `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |
-| `test/helpers.js` | The set-up every test file shares: a throwaway data folder, and Claude switched off |
+| `test/helpers.js` | The set-up every test file shares: a throwaway data folder, and the AI switched off |
 
 A note on JavaScript modules: `import { x } from './file.js'` pulls a function out of another file, and `export function x` makes it available. That is the only mechanism connecting the files.
 
@@ -139,9 +140,9 @@ sqlite> .quit
 | `note_tags` | One tag on one note | `note_id`, `tag_id` |
 | `texts` | A passage you are learning by heart | `title` |
 | `text_lines` | One line of a text: which note it is, and where it sits | `text_id`, `position`, `note_id` |
-| `examples` | An example sentence Claude wrote for a note | `note_id`, `hanzi`, `pinyin`, `english`, `sense` |
-| `suggestions` | A Claude suggestion, or a dismissed word | `hanzi`, `reason`, `status`, `tag` |
-| `ai_cache` | A stored Claude answer | `key`, `response` |
+| `examples` | An example sentence the AI wrote for a note | `note_id`, `hanzi`, `pinyin`, `english`, `sense` |
+| `suggestions` | An AI suggestion, or a dismissed word | `hanzi`, `reason`, `status`, `tag` |
+| `ai_cache` | A stored AI answer | `key`, `response` |
 | `settings` | One setting | `key`, `value` |
 
 **Why notes and cards are separate.** A phrase has one set of facts (characters, pinyin, meaning) but several things to remember, and you forget them at different rates. So each gets its own card with its own schedule, told apart by `cards.direction`:
@@ -157,13 +158,13 @@ Editing the note fixes all its cards at once. This is the same model Anki uses. 
 
 **Texts.** A text adds no new kind of thing to review. Each line is an ordinary note, so search, tags, breakdowns and the schedule work on it unchanged. `texts` holds the title and `text_lines` says "note 40 is line 3 of text 2"; every line also carries the title as a tag, which is how Review narrows to one text. Notes are created in line order, and new cards are introduced in creation order, so a text is learned from its first line onwards. A line whose characters match a card you already have reuses that card. One limit: a note has at most one `next` card, so a line that occurs twice (a refrain) is asked about once, with the lines before its first occurrence as the cue.
 
-**Examples.** The sentences listed under "In context" come from two places. Longer cards and text lines that contain the word are found by a query each time (`instr(card_key, …)`), so nothing is stored for them and they can never go stale. Sentences written by Claude are saved in `examples`, so each word is paid for once; asking again replaces them.
+**Examples.** The sentences listed under "In context" come from two places. Longer cards and text lines that contain the word are found by a query each time (`instr(card_key, …)`), so nothing is stored for them and they can never go stale. Sentences written by the AI are saved in `examples`, so each word is paid for once; asking again replaces them.
 
 **Why tags need two tables.** A note can have several tags, and a tag can be on many notes. A single `tag` column on `notes` could hold only one, and a comma-separated list in that column would be awkward to search and rename. The standard answer is a third table with one row per pairing: `note_tags` says "note 12 has tag 3". Finding a tag's cards, or a card's tags, is then one lookup in that table. Renaming a tag changes one row in `tags` and every card follows. The code is in `lib/tags.js`.
 
 **Tags and review.** Choosing a tag on the Review page only filters which cards the queue offers (the `SCOPE` condition in `lib/scheduler.js`). Progress lives on the card, never on the tag, so a card with two tags has one schedule and is done for both once reviewed. The daily limit of new cards is likewise counted across the whole deck.
 
-**Tags elsewhere.** Stats has a "By tag" table (`stats()` in `lib/stats.js` joins `note_tags` to `cards` and `reviews`). On Discover, Claude can be asked for ideas to grow one tag: the tag's name and cards are sent along with the deck, each idea is stored with that tag name in `suggestions.tag`, and adding the idea gives the new card the tag. The offline suggestions do not use tags, because the dictionary knows which characters a word shares with yours but not what topic it belongs to.
+**Tags elsewhere.** Stats has a "By tag" table (`stats()` in `lib/stats.js` joins `note_tags` to `cards` and `reviews`). On Discover, the AI can be asked for ideas to grow one tag: the tag's name and cards are sent along with the deck, each idea is stored with that tag name in `suggestions.tag`, and adding the idea gives the new card the tag. The offline suggestions do not use tags, because the dictionary knows which characters a word shares with yours but not what topic it belongs to.
 
 **Upgrading an existing database.** `USER_SCHEMA` in `lib/db.js` describes the newest shape of every table, and `CREATE TABLE IF NOT EXISTS` builds it for a brand-new file. It does nothing to a table that already exists, so a change to an existing table is also written as a numbered step in the `MIGRATIONS` list. Every SQLite file has one spare integer called `user_version`; the app stores in it how many steps that file has had. A brand-new file is marked as fully up to date straight away; an existing file runs only the steps it is missing, when the app starts. To change the schema: edit `USER_SCHEMA`, then append one function to `MIGRATIONS`. Never edit or reorder old steps, because existing files have already run them.
 
@@ -246,7 +247,7 @@ This is simple and usually right, but it can take a character that belongs to th
 
 ### Choosing a reading
 
-Many characters have several readings (得 is `de`, `dé` or `děi`). Offline, the app uses the dictionary's reading for the word, a short table of preferred readings for characters standing alone, mostly grammar particles (`PREFERRED_READING`), and otherwise the most common reading of the character. This is a guess. Claude does better because it reads the whole phrase, which is why the Add page offers "Draft with Claude" and why `scripts/polish.js` was run once over your imported deck.
+Many characters have several readings (得 is `de`, `dé` or `děi`). Offline, the app uses the dictionary's reading for the word, a short table of preferred readings for characters standing alone, mostly grammar particles (`PREFERRED_READING`), and otherwise the most common reading of the character. This is a guess. The AI does better because it reads the whole phrase, which is why the Add page offers "Draft with the AI" and why `scripts/polish.js` was run once over your imported deck.
 
 ### The breakdown tree
 
@@ -269,9 +270,9 @@ Each node carries:
 The side panel shows a reminder sentence for any character or word. It has two sources:
 
 - `offlineWhy()` builds a short sentence from the reference data alone: the recorded origin hint, or "X gives the meaning; Y gives the sound". It appears instantly and works offline.
-- `explainWhy()` in `lib/claude.js` sends the same facts (`whyFacts()`) to Claude and gets a fuller sentence, which replaces the short one a moment later. The answer is cached, so each character is asked about once.
+- `explainWhy()` in `lib/prompts.js` sends the same facts (`whyFacts()`) to the AI and gets a fuller sentence, which replaces the short one a moment later. The answer is cached, so each character is asked about once.
 
-Claude is given the recorded etymology and told to keep history and memory tricks apart: when a part is only there for its sound, or the real origin is obscure, it has to say so. Without that instruction a model will happily invent a plausible story for every character.
+The AI is given the recorded etymology and told to keep history and memory tricks apart: when a part is only there for its sound, or the real origin is obscure, it has to say so. Without that instruction a model will happily invent a plausible story for every character.
 
 **Why components stop where they do.** Decomposing all the way down ends in single strokes (二 into 一 and 一), which teaches nothing. A component is opened further only if one of its own parts is itself a compound.
 
@@ -280,9 +281,9 @@ Claude is given the recorded etymology and told to keep history and memory trick
 The tree answers "what is this piece?" from the dictionary, one word at a time. It cannot say why 会 stands before 说 in 他会说中文, or what 得 is doing in 说得还挺好, and it can mislead: the dictionary's commonest entry for 得 is *dé*, "to obtain". Two things address this.
 
 - **Readings come from the card.** `breakdown(text, idx, pinyin)` takes the card's pinyin; when it has one syllable per character, the words and characters of the tree use it, so 得 shows as *de*. Text that is not a card yet (the Add page) still gets dictionary readings.
-- **Sentence notes.** `sentenceNotes()` returns one line per word on its job in this sentence, and one to three patterns (`会 + verb`, `verb + 得 + description`) each with a short explanation. Claude writes them from the whole sentence; the answer is stored in `ai_cache`, so a sentence is asked about once. Without Claude, a table of about thirty common function words at the top of the file supplies general notes, which cannot take context into account.
+- **Sentence notes.** `sentenceNotes()` returns one line per word on its job in this sentence, and one to three patterns (`会 + verb`, `verb + 得 + description`) each with a short explanation. The AI writes them from the whole sentence; the answer is stored in `ai_cache`, so a sentence is asked about once. Without the AI, a table of about thirty common function words at the top of the file supplies general notes, which cannot take context into account.
 
-The page asks twice (`ui/grammar.js`): first with `?ai=0` for the offline notes, shown at once, then for Claude's. When Claude's per-word roles arrive, `applyRoles()` puts them into the tree in place of the dictionary meanings, but only if they match the tree word for word.
+The page asks twice (`ui/grammar.js`): first with `?ai=0` for the offline notes, shown at once, then for the AI's. When the AI's per-word roles arrive, `applyRoles()` puts them into the tree in place of the dictionary meanings, but only if they match the tree word for word.
 
 ### How much of the tree is showing
 
@@ -312,29 +313,35 @@ Both kinds of suggestion follow one principle: a good next word is useful and cl
 
 **Offline.** For every word in the HSK list, count how many of its characters are in your deck. Keep words with at most one unknown character, rank by how common the word is, and limit how many hang off the same known character so the list stays varied. Words already inside one of your phrases are skipped.
 
-**Claude.** The server sends your deck (characters and meanings only) and asks for opposites, missing members of sets, same-topic words, and register variants, each tied to a specific card with a one-line reason. The reply is then checked by code: duplicates are dropped, pinyin that is empty or has the wrong syllable count is replaced from the dictionary (`pinyinFits()`), and new characters are counted the same way as offline.
+**The AI.** The server sends your deck (characters and meanings only) and asks for opposites, missing members of sets, same-topic words, and register variants, each tied to a specific card with a one-line reason. The reply is then checked by code: duplicates are dropped, pinyin that is empty or has the wrong syllable count is replaced from the dictionary (`pinyinFits()`), and new characters are counted the same way as offline.
 
-**Why both.** The dictionary knows which characters words share but not that 早安 is the counterpart of 晚安. Claude knows that, but needs a network and credits. The offline list is always there.
+**Why both.** The dictionary knows which characters words share but not that 早安 is the counterpart of 晚安. The AI knows that, but needs a network and credits. The offline list is always there.
 
-## 8. Claude (`lib/claude.js`)
+## 8. The AI (`lib/ai.js` and `lib/prompts.js`)
 
-All API use is in this one file, behind seven functions: `draftCard`, `polishPinyin`, `suggestWords`, `explainWhy`, `translateLines` (a whole text in one request), `exampleSentences` and `explainSentence`.
+`lib/prompts.js` holds what is asked, behind seven functions: `draftCard`, `polishPinyin`, `suggestWords`, `explainWhy`, `translateLines` (a whole text in one request), `exampleSentences` and `explainSentence`. `lib/ai.js` sends it to the provider chosen in Settings, through the Vercel AI SDK, which translates one kind of request into what Claude, OpenAI or Gemini expects. Requests go straight to the provider, not through Vercel.
 
-Design rules it follows:
+Design rules:
 
-- **Optional.** Every function returns `{ ok: true, data }` or `{ ok: false, reason }` and never throws for expected problems (no key, no credits, offline). Callers fall back to the dictionary.
-- **Structured output.** Each request includes a JSON schema, so the reply is guaranteed to be parseable data with the expected fields, not free text.
-- **Cached.** Answers are stored in `ai_cache`, keyed by a hash of the question. Asking for the same phrase twice costs nothing. Suggestions and example sentences are not cached, because asking again should produce new ones (example sentences are saved in their own table instead).
-- **The key stays on the server.** It is read from `.env`, which git ignores. Settings can save, replace or remove it (`setApiKey()`, behind `PUT /api/key`): the key travels once from the page to this app's own server, is written to `.env` with permissions that let only you read it, and is used from the next request on. It is never sent back; the page is only told how the key ends (`keyHint`), so you can tell which one is in use. Only letters, digits, `-` and `_` are accepted, which also means a pasted value cannot add a second line to `.env`. The sandbox refuses to change the key, because it shares the real app's `.env`.
+- **Optional.** Every function returns `{ ok: true, data }` or `{ ok: false, reason }` and never throws for expected problems (no key, no credits, a daily limit, offline). Callers fall back to the dictionary.
+- **Structured output.** Each request includes a JSON schema, so the reply is data with the expected fields, not free text. `checkShape()` checks it again, because providers differ in how strictly they follow a schema.
+- **Cached.** Answers are stored in `ai_cache`, keyed by a hash of the question and the model. Asking for the same phrase twice costs nothing. Suggestions and example sentences are never read back from it, because asking again should produce new ones (example sentences are saved in their own table instead).
+- **The keys stay on the server.** Settings sends a pasted key to the server once (`setApiKey()`, behind `PUT /api/key`); the server writes it to `.env`, which git ignores and only your user account can read, and uses it from the next request on. Each provider has its own line there, so several keys can be kept. A key is never sent back: the page only learns its last four characters. Only letters, digits, `-`, `_` and `.` are accepted, which also means a pasted value cannot add a second line to `.env`. The sandbox refuses to change keys, because it shares the real `.env`.
 - **It can be switched off for one run.** Starting the app with `MANDARIN_NO_AI=1` makes it behave as if there were no key, whatever `.env` holds. The tests always run this way, and the sandbox can (`--no-ai`), so trying things out cannot spend credits. Answers already stored in `ai_cache` are still shown.
 
-The model is a setting (`model` in `lib/db.js`, default `claude-opus-5-5`).
+The provider (`provider`) and the model for each one (`models`) are settings in `lib/db.js`; the default is Claude with `claude-opus-5-5`.
+
+**Your own instructions for suggestions.** The request for suggestions has two parts (`suggestRequest()` in `lib/prompts.js`). The first, `SUGGEST_INSTRUCTIONS`, says what a good suggestion is; the Discover page lets you rewrite it (setting `suggestPrompt`, where an empty value means "the standard text", so later improvements to it still reach you) and add a line about your interests (setting `interests`). The second part is always added by the app, because the code depends on it: never repeat a card, the fields of the answer, the pinyin format.
+
+**Without an API key.** `suggestPromptText()` writes the same request as one text, with the shape of the answer spelled out, for pasting into any chatbot. `parseSuggestions()` reads the answer pasted back: it finds the first JSON in the text, whatever the chatbot wrote around it, and keeps the ideas that have at least characters and a meaning. From there they go through the same checks as an answer that came over the API (`store()` in `lib/suggest.js`).
+
+**Adding a provider:** install its `@ai-sdk/…` package, describe it in `PROVIDERS` at the top of `lib/ai.js`, and give it a default model in `lib/db.js`. Settings then offers it.
 
 ## 9. The server (`server.js`)
 
 The `routes` array is the table of contents of the backend: each entry is a method, a path and a function. Reading that array top to bottom tells you everything the app can do.
 
-Most routes are one line that calls a function in `lib/`. That is deliberate: a route says *what* is offered, and the decisions (for example, whether to keep Claude's pinyin or the dictionary's, in `lib/lookup.js`) live where the tests can call them without starting a server.
+Most routes are one line that calls a function in `lib/`. That is deliberate: a route says *what* is offered, and the decisions (for example, whether to keep the AI's pinyin or the dictionary's, in `lib/lookup.js`) live where the tests can call them without starting a server.
 
 Below the list, `handle()` is the plumbing every request goes through: work out the path, check the request comes from the app's own page, find the matching route, read the body as JSON, call the route's function, and send back what it returns as JSON.
 
@@ -376,7 +383,7 @@ There is no framework. The page is plain JavaScript split into small files, load
 
 `route()` in `app.js` runs at start-up and whenever the address changes:
 
-1. It asks the server for `/api/state` (settings, whether Claude is set up, how many cards you have) and stores the answer in `session` (`ui/common.js`), where any view can read it.
+1. It asks the server for `/api/state` (settings, whether the AI is set up, how many cards you have) and stores the answer in `session` (`ui/common.js`), where any view can read it.
 2. It creates a new, empty `<main>` element that is not on screen yet, and hands it to the view inside a small object called `ctx`.
 3. The view loads its data and draws into that element.
 4. When the view is done, the new element replaces the old page.
@@ -440,7 +447,7 @@ All styling is in `public/style.css`: the page code only names classes. The one 
 | Change learning steps or intervals | `STEPS` and `schedule()` in `lib/fsrs.js` |
 | Change the order cards appear | `nextCard()` in `lib/scheduler.js` |
 | Fix a wrong reading for a character on its own | `PREFERRED_READING` in `lib/dictionary.js` |
-| Change what Claude is asked | The `system` texts in `lib/claude.js` |
+| Change what the AI is asked | The `system` texts in `lib/prompts.js` (for suggestions, also on the Discover page) |
 | Change how offline suggestions are ranked | `offlineSuggestions()` in `lib/suggest.js` |
 | Change the example cards for new users | `STARTER` in `lib/starter.js` |
 | Add a statistic | Compute it in `lib/stats.js`, draw it in `public/views/stats.js` |
@@ -461,7 +468,7 @@ When you fix a bug, add a test that fails without the fix. Put it in the file fo
 | `npm run sandbox` | The sandbox as you last left it (empty the first time). |
 | `npm run sandbox -- --reset` | An empty deck: the welcome screen and first-time hints. |
 | `npm run sandbox -- --copy` | A fresh copy of your real deck to experiment on. |
-| `npm run sandbox -- --no-ai` | Claude switched off for this run. Without it the sandbox uses your real key, and so your real credits. Can be combined with the others. |
+| `npm run sandbox -- --no-ai` | the AI switched off for this run. Without it the sandbox uses your real key, and so your real credits. Can be combined with the others. |
 
 How it works: `lib/db.js` decides where the data lives from an environment variable, `MANDARIN_DATA_DIR`. [scripts/sandbox.js](../scripts/sandbox.js) sets that variable to `data/sandbox`, picks another port, and then starts the ordinary server. The same code runs; only the data folder differs. The page shows a "sandbox" label next to the title so you can tell the two apart. Page hints are remembered separately as well, because the browser stores them per address and the port is part of the address.
 
@@ -471,7 +478,7 @@ How it works: `lib/db.js` decides where the data lives from an environment varia
 - **Browser errors** show in Safari under Develop → Show JavaScript Console (enable the Develop menu in Safari's Advanced settings).
 - **See what the server returns** by opening an API address directly, for example <http://localhost:4747/api/stats>.
 - **Inspect the data** with `sqlite3 data/user.db`.
-- **Check you broke nothing** with `npm test`. The tests run against a temporary copy and never touch your cards, and Claude is switched off for them, so they cost nothing.
+- **Check you broke nothing** with `npm test`. The tests run against a temporary copy and never touch your cards, and the AI is switched off for them, so they cost nothing.
 - **A message popped up at the bottom of the page**: that is a request the server refused or could not complete. The same message, with more detail, is in the browser console; if the terminal also printed an error, it is a bug on the server side.
 - **Find which file draws something** by its text: search the `public/` folder for the words you see on screen.
 - **After editing server code**, stop and restart `npm start`. Changes to files in `public/` only need a page reload.

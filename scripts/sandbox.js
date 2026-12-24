@@ -4,7 +4,7 @@
 //   npm run sandbox              start with whatever the sandbox held last time (empty the first time)
 //   npm run sandbox -- --reset   wipe the sandbox first: see the app as a brand-new user would
 //   npm run sandbox -- --copy    replace the sandbox with a copy of your real deck, to test on real data
-//   npm run sandbox -- --no-ai   switch Claude off for this run, so nothing you try can spend credits
+//   npm run sandbox -- --no-ai   switch the AI off for this run, so nothing you try can spend credits
 //                                (can be combined with --reset or --copy)
 //
 // It works by setting two environment variables that lib/db.js reads, then starting the normal server.
@@ -36,8 +36,8 @@ process.env.MANDARIN_DATA_DIR = BOX;                             // the sandbox'
 process.env.MANDARIN_REF_DB = path.join(REAL, 'reference.db');   // share the dictionary instead of copying 14 MB
 process.env.MANDARIN_SANDBOX = '1';                              // makes the page show a "sandbox" label
 process.env.PORT ||= '4748';
-if (args.includes('--no-ai')) process.env.MANDARIN_NO_AI = '1';        // lib/claude.js then behaves as if there were no key
+if (args.includes('--no-ai')) process.env.MANDARIN_NO_AI = '1';        // lib/ai.js then behaves as if there were no key
 console.log('SANDBOX: changes here do not affect your real deck.'
-  + (process.env.MANDARIN_NO_AI === '1' ? ' Claude is switched off.' : ' Claude still uses your real key and credits (add --no-ai to switch it off).'));
+  + (process.env.MANDARIN_NO_AI === '1' ? ' The AI is switched off.' : ' The AI still uses your real key and credits (add --no-ai to switch it off).'));
 const { start } = await import('../server.js'); // imported only now, so it sees the variables set above
 await start();

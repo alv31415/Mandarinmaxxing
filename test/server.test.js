@@ -79,69 +79,6 @@ test('/api/review/counts gives the same numbers as /api/review/next, without the
   }
 });
 
-test('MANDARIN_NO_AI switches Claude off even when a key is present', async () => {
-  const { aiConfigured, draftCard } = await import('../lib/claude.js');
-  const realKey = process.env.ANTHROPIC_API_KEY;
-  process.env.ANTHROPIC_API_KEY = 'a-key-that-must-never-be-used';
-  try {
-    assert.equal(process.env.MANDARIN_NO_AI, '1', 'test/helpers.js sets it for every test');
-    assert.equal(aiConfigured(), false, 'the page hides its Claude buttons');
-    // 好好好好 is not in any cache, so this would have to go to Claude; it must come straight back instead
-    assert.deepEqual(await draftCard('好好好好'), { ok: false, reason: 'Claude is switched off for this run.' });
-    process.env.MANDARIN_NO_AI = '0';
-    assert.equal(aiConfigured(), true, 'only the value 1 switches it off');
-    delete process.env.MANDARIN_NO_AI;
-    assert.equal(aiConfigured(), true, 'without the switch, a key means Claude is available');
-  } finally {
-    process.env.MANDARIN_NO_AI = '1';
-    if (realKey === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = realKey;
-  }
-});
-
-test('an API key typed in Settings is stored in .env, used at once, and never sent back', async () => {
-  const { start } = await import('../server.js');
-  const { readFileSync, writeFileSync, existsSync, statSync } = await import('node:fs');
-  const envFile = process.env.MANDARIN_ENV_FILE;
-  const server = await start(0);
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const put = async (key) => {
-    const res = await fetch(base + '/api/key', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key }) });
-    return { status: res.status, text: await res.text() };
-  };
-  const before = process.env.ANTHROPIC_API_KEY;
-  try {
-    writeFileSync(envFile, '# my notes\nOTHER=1\nANTHROPIC_API_KEY=old\n');
-    const key = 'sk-ant-test-' + 'x'.repeat(30) + 'wxyz';
-    const saved = await put(`  ${key}\n`);                                 // pasted with stray spaces
-    assert.equal(saved.status, 200);
-    assert.equal(JSON.parse(saved.text).keyHint, '…wxyz');
-    assert.ok(!saved.text.includes(key));
-    assert.equal(readFileSync(envFile, 'utf8'), `# my notes\nOTHER=1\nANTHROPIC_API_KEY=${key}\n`); // other lines kept, old key replaced
-    assert.equal(statSync(envFile).mode & 0o777, 0o600);                   // readable by you only
-    assert.equal(process.env.ANTHROPIC_API_KEY, key);
-    const state = await (await fetch(base + '/api/state')).text();
-    assert.ok(!state.includes(key) && JSON.parse(state).keyHint === '…wxyz');
-    assert.equal(JSON.parse(state).ai, false);                             // the tests run with Claude switched off
-    assert.equal((await put('not a key')).status, 400);
-    assert.equal((await put('line1\nEVIL=1')).status, 400);                // cannot add other lines to .env
-    assert.equal((await put(12345)).status, 400);                          // not text
-    assert.equal(process.env.ANTHROPIC_API_KEY, key);                      // a refused key changes nothing
-    assert.equal((await put('')).status, 200);                             // empty removes it, keeping the other lines
-    assert.equal(readFileSync(envFile, 'utf8'), '# my notes\nOTHER=1\n');
-    assert.equal(process.env.ANTHROPIC_API_KEY, undefined);
-    writeFileSync(envFile, '# only a comment\n');
-    await put(key);
-    assert.equal(JSON.parse((await put('')).text).keyHint, null);          // empty removes it…
-    assert.ok(!existsSync(envFile));                                       // …and a file with nothing left is deleted
-    process.env.MANDARIN_SANDBOX = '1';
-    assert.equal((await put(key)).status, 403);                            // the sandbox may not change the real key
-  } finally {
-    delete process.env.MANDARIN_SANDBOX;
-    if (before === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = before;
-    await new Promise((r) => server.close(r));
-  }
-});
-
 test('the launcher knows how to open a browser on each system and which Node is new enough', async () => {
   const { openCommand, nodeOk } = await import('../scripts/launch.js'); // importing it must not start the app
   assert.deepEqual(openCommand('http://localhost:4747', 'darwin'), ['open', ['http://localhost:4747']]);

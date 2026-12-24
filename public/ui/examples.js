@@ -17,21 +17,21 @@ const sentence = (e) => h('div', { class: 'example' },
 /** The plain list, for the answer side of a review card. Null when there is nothing to show. */
 export const exampleList = (examples) => (examples?.length ? h('div', { class: 'examples' }, examples.map(sentence)) : null);
 
-/** The list plus, when Claude is set up, a button that asks for new sentences. */
+/** The list plus, when an AI is set up, a button that asks for new sentences. */
 export function examplesBox(noteId, examples) {
   const box = h('div');
   const draw = (list) => {
-    const ask = (e) => withBusy(e.target, 'Asking Claude…', async () => {
+    const ask = (e) => withBusy(e.target, `Asking ${session.aiName}…`, async () => {
       const r = await api('POST', `/notes/${noteId}/examples`).catch((err) => ({ ok: false, reason: err.message }));
       if (r.ok) draw(r.examples); else toast(r.reason);
     });
-    const fromClaude = list.some((e) => e.source === 'claude');
+    const fromAi = list.some((e) => e.source === 'ai');
     fill(box,
       exampleList(list) || h('p', { class: 'muted small' },
         'No examples yet. Longer cards and lines of your texts that contain this word show up here by themselves.'),
       session.ai ? h('div', { class: 'row mt12' },
         h('button', { class: 'btn', onclick: ask, title: 'Three short sentences showing its different uses' },
-          fromClaude ? 'Ask Claude for different ones' : 'Ask Claude for examples')) : null);
+          fromAi ? `Ask ${session.aiName} for different ones` : `Ask ${session.aiName} for examples`)) : null);
   };
   draw(examples || []);
   return box;

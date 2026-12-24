@@ -27,7 +27,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
   };
   const tags = tagEditor([], await api('GET', '/tags'));
   const status = h('span', { class: 'muted small' });
-  const draftButton = h('button', { class: 'btn', onclick: draft }, 'Draft with Claude');
+  const draftButton = h('button', { class: 'btn', onclick: draft }, `Draft with ${session.aiName}`);
   const saveButton = h('button', { class: 'btn primary', onclick: save }, 'Save card');
 
   // Pinyin and English are filled in automatically while you type the Chinese, but only until you
@@ -53,7 +53,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     if (!edited.english) fields.english.value = r.english;
     if (r.noteId) status.textContent = 'You already have this card.';
     else if (r.exact) status.textContent = 'Filled from the dictionary.';
-    else status.textContent = 'Dictionary guess, word by word — check it or ask Claude.';
+    else status.textContent = 'Dictionary guess, word by word — check it or use the Draft button.';
     saveButton.disabled = Boolean(r.noteId);
     onBreakdown(r.tree);
   }
@@ -61,15 +61,15 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
   async function draft() {
     const hanzi = fields.hanzi.value.trim();
     if (!hanzi) return;
-    await withBusy(draftButton, 'Asking Claude…', async () => {
+    await withBusy(draftButton, `Asking ${session.aiName}…`, async () => {
       const r = await api('POST', '/draft', { hanzi });
       fields.pinyin.value = r.pinyin;
       fields.english.value = r.english + (r.literal ? ` (lit. ${r.literal})` : '');
       if (r.note && !fields.notes.value) fields.notes.value = r.note;
       edited = { pinyin: true, english: true }; // keep the draft even if the dictionary lookup returns later
-      status.textContent = r.source === 'claude'
-        ? 'Drafted by Claude — edit freely.'
-        : `Claude unavailable (${r.aiError}); used the dictionary.`;
+      status.textContent = r.source === 'ai'
+        ? `Drafted by ${session.aiName} — edit freely.`
+        : `${r.aiError} Used the dictionary.`;
     }).catch((e) => toast(e.message));
   }
 

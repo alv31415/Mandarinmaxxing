@@ -5,10 +5,10 @@ import { api } from './api.js';
 import { session } from './common.js';
 
 /**
- * Returns a box that fills itself in. It shows the offline notes at once, then swaps in Claude's
+ * Returns a box that fills itself in. It shows the offline notes at once, then swaps in the AI's
  * fuller answer when that arrives (saved on the server, so each sentence is asked about once).
  * The box stays empty, and takes no room, for a single word or when there is nothing to say.
- *   onWords(words)  called when Claude's per-word roles arrive, so the caller can put them in the tree
+ *   onWords(words)  called when the AI's per-word roles arrive, so the caller can put them in the tree
  */
 export function grammarBox(text, { onWords = () => {} } = {}) {
   const box = h('div', { class: 'grammar', hidden: true });
@@ -27,9 +27,9 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
         h('div', { class: 'why-label mt16' }, 'Each word here'),
         h('div', { class: 'roles' }, notes.words.map((w) => [h('span', { class: 'zh' }, w.text), h('span', { class: 'muted' }, w.role)])),
       ] : null,
-      waiting ? h('p', { class: 'muted small' }, 'Asking Claude for a fuller explanation…') : null,
+      waiting ? h('p', { class: 'muted small' }, `Asking ${session.aiName} for a fuller explanation…`) : null,
       notes.source === 'dictionary' && !waiting ? h('p', { class: 'muted small' },
-        'These are general notes on the common words in it. With Claude set up, the explanation is about this sentence.') : null);
+        'These are general notes on the common words in it. With an AI set up in Settings, the explanation is about this sentence.') : null);
   };
 
   (async () => {
@@ -37,7 +37,7 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
     if (offline.source === 'none') return;
     draw(offline, session.ai);
     if (!session.ai) return;
-    const full = await api('GET', path + '&ai=1').catch(() => offline); // Claude unreachable: keep the offline notes
+    const full = await api('GET', path + '&ai=1').catch(() => offline); // the AI unreachable: keep the offline notes
     draw(full, false);
     if (full.words.length) onWords(full.words);
   })().catch(() => { box.hidden = true; });

@@ -49,13 +49,13 @@ export async function textsView(ctx) {
       h('h2', {}, 'Preview'),
       guessed ? h('p', { class: 'muted small' },
         `${plural(guessed, 'translation')} below ${guessed === 1 ? 'is' : 'are'} word-by-word from the dictionary. `,
-        session.ai ? 'Ask Claude for proper ones, or type your own.' : 'Type your own where it reads badly; you can also fix them later on each card.') : null,
+        session.ai ? `Ask ${session.aiName} for proper ones, or type your own.` : 'Type your own where it reads badly; you can also fix them later on each card.') : null,
       lines.map(row),
       missing.length ? h('p', { class: 'muted small mt16' },
         `${plural(missing.length, 'word')} in this text ${missing.length === 1 ? 'is' : 'are'} not in your cards yet. You can add them from the text’s page after saving.`) : null,
       h('div', { class: 'row mt16' },
         h('button', { class: 'btn primary', onclick: save }, 'Save text and make cards'),
-        session.ai ? h('button', { class: 'btn', onclick: (e) => withBusy(e.target, 'Asking Claude…', () => preview(true)) }, 'Translate with Claude') : null));
+        session.ai ? h('button', { class: 'btn', onclick: (e) => withBusy(e.target, `Asking ${session.aiName}…`, () => preview(true)) }, `Translate with ${session.aiName}`) : null));
   }
 
   let saving = false;

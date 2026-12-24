@@ -82,7 +82,7 @@ curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/insta
 
 1. **Downloads the app's files**, only when it is run through the `curl` command of track 2. Run from inside the app's folder (track 1, or the ZIP), it skips this step.
 2. **Node.js 24**, the program that runs the app. If you have no suitable one, it downloads the official one from <https://nodejs.org>, checks that the download matches the published checksum, and puts it in `.node/` inside the app's folder.
-3. **The app's library** (`npm install`): the Claude library, in `node_modules/`.
+3. **The app's libraries** (`npm install`): the ones that talk to Claude, OpenAI and Gemini, in `node_modules/`. Only the optional AI features need them.
 4. **The dictionary** (`npm run setup`): three open datasets, about 25 MB, built into `data/reference.db`.
 
 It does not open the app, asks for no administrator password and installs nothing outside that folder: to uninstall, delete the folder.
@@ -97,7 +97,7 @@ There are two ways to start the app.
 
 - A Terminal window opens and the app appears in your browser at <http://localhost:4747>. Leave the window open while you use the app; close it to switch the app off.
 - The first time, macOS warns that the file comes from the internet: right-click it → **Open** → **Open**.
-- If something is missing (Node.js, the library, the dictionary), it downloads it first. After a ZIP download that is everything, so the first start takes a few minutes.
+- If something is missing (Node.js, the libraries, the dictionary), it downloads it first. After a ZIP download that is everything, so the first start takes a few minutes.
 
 **Or run `npm start`** in a terminal, in the app's folder, then open <http://localhost:4747> yourself. Stop the app with `Ctrl+C`.
 
@@ -108,13 +108,24 @@ There are two ways to start the app.
 
 You start with an empty deck. The welcome screen offers 16 example cards to try the app with, or you can add your own on the **Add** page. The **?** link in the header lists the keyboard shortcuts.
 
-### Optional: Claude features
+### Optional: AI features
 
-Claude can draft cards, suggest related words, explain why a character is built the way it is, translate a whole text line by line, and write example sentences for a card. Without it the app still works fully and uses the dictionary instead.
+An AI can draft cards, suggest related words, explain why a character is built the way it is, explain how a sentence works, translate a whole text line by line, and write example sentences for a card. Without one the app still works fully and uses the dictionary instead. There are two ways to use it:
 
-To turn it on, get an API key from <https://platform.claude.com>, open **Settings** in the app, paste the key under "Claude" and press **Save key**. It works at once, with no restart. The same place replaces or removes the key.
+- **Any chatbot, no API key.** On the **Discover** page, press **Copy prompt**, paste it into ChatGPT, Claude, Gemini or any other chatbot, and paste its answer back. This covers word suggestions only. The prompt includes your cards.
+- **An API key**, which does everything in one click. You pay the provider for what you use; a ChatGPT or Claude subscription does not normally cover it. In **Settings → AI**, choose Claude, OpenAI or Gemini, paste your key and press **Save key**. It works at once, with no restart. You can save a key for each and switch between them, and change the model.
 
-The key is saved in a file called `.env` in the app's folder, readable only by you. Keep that file private; git already ignores it. If you prefer, you can create it by hand: `cp .env.example .env`, then replace the placeholder with your key and restart the app.
+| AI | Where to create a key |
+|---|---|
+| Claude | <https://platform.claude.com> |
+| OpenAI | <https://platform.openai.com/api-keys> |
+| Gemini | <https://aistudio.google.com/apikey> |
+
+A free Gemini key allows only a few requests a day for each model, and none for some. When that limit is reached the app says so; choosing a lighter model in Settings usually helps.
+
+Keys are saved in a file called `.env` in the app's folder, readable only by you. Keep that file private; git already ignores it. If you prefer, you can create it by hand: `cp .env.example .env`, then replace the placeholder of the AI you use with your key and restart the app.
+
+On **Discover**, open **What are you interested in?** to steer the suggestions ("food, internet slang, a trip to Chengdu"), or to rewrite the instructions the AI gets.
 
 ### Optional: import an existing deck
 
@@ -134,7 +145,7 @@ Running it again is safe: cards you already have are skipped. Other export forma
 | **Cards** | Search, open, edit and delete everything in your deck. Pinyin can be typed without tones (`huang mao` finds 黄毛). Group cards with tags of your own ("colours", "top 100"); a card can have several. |
 | **Add** | Type a phrase; see its breakdown and which parts you already know; save it as a card. |
 | **Texts** | Learn a passage by heart. Paste a poem, song or dialogue, put one line per row, and save: each line becomes a card, and "what comes next" cards show you the lines before and ask for the following one. |
-| **Discover** | Suggestions: semantic ones from Claude, and offline ones built from characters you know. |
+| **Discover** | Suggestions: semantic ones from an AI (with an API key, or through any chatbot), and offline ones built from characters you know. |
 | **Stats** | Review activity, radicals and components across your deck, hardest cards. |
 | **Settings** | New cards per day, directions, listening cards on or off, speaking the answer out loud, target recall, tone colours, how deep a breakdown opens. |
 
@@ -151,11 +162,11 @@ A breakdown of a long phrase can get large. The buttons above it choose how deep
 | `npm run sandbox` | The sandbox as you last left it (empty the first time) |
 | `npm run sandbox -- --reset` | An empty deck, as a new user sees the app |
 | `npm run sandbox -- --copy` | A fresh copy of your real deck to experiment on |
-| `npm run sandbox -- --no-ai` | Claude switched off for this run; combine it with the others |
+| `npm run sandbox -- --no-ai` | The AI switched off for this run; combine it with the others |
 
-The sandbox uses your real Claude key, and so your real credits, unless you add `--no-ai`.
+The sandbox uses your real API keys, and so your real credits, unless you add `--no-ai`.
 
-`npm test` runs the automated tests. They use a temporary deck and never contact Claude.
+`npm test` runs the automated tests. They use a temporary deck and never contact an AI.
 
 ## Troubleshooting
 
@@ -164,7 +175,7 @@ The sandbox uses your real Claude key, and so your real credits, unless you add 
 - **`node: command not found` after using the installer.** The installer put Node.js inside the app's folder (`.node/`), not on your system. Open the app with the launcher, or run `bash install.sh` again.
 - **`npm start` fails with an error mentioning `node:sqlite`.** Your Node.js is too old. Install version 24 or newer.
 - **"Address already in use".** Another copy is running. Close it, or start on another port: `PORT=4800 npm start`.
-- **Claude features do nothing.** Open Settings and check that the "Claude" section says a key is set up; paste it there if not.
+- **AI features do nothing.** Open Settings and check under "AI" that the provider you chose has a key saved; paste it there if not. The message that appears when a request fails says why (no credits, a daily limit, an unknown model).
 
 ## Your data
 

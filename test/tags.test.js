@@ -53,7 +53,7 @@ test('tags: stats per tag, and a waiting suggestion follows a tag rename', async
   assert.deepEqual([row.notes, row.new, row.learning, row.attempts, row.recall], [2, 5, 1, 2, 0.5]);
 
   const id = listTags().find((t) => t.name === 'hues').id;
-  db.prepare("INSERT INTO suggestions(hanzi, source, tag, created_at) VALUES('紫色', 'claude', 'hues', 0)").run();
+  db.prepare("INSERT INTO suggestions(hanzi, source, tag, created_at) VALUES('紫色', 'ai', 'hues', 0)").run();
   renameTag(id, 'colour words');
   assert.equal(db.prepare("SELECT tag FROM suggestions WHERE hanzi = '紫色'").get().tag, 'colour words');
   deleteTag(id);

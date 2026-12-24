@@ -6,9 +6,10 @@ import { isSubmitEnter } from '../shared/keys.js';
 /** Facts refreshed from GET /api/state on every navigation (see route() in app.js). */
 export const session = {
   settings: { toneColors: true, breakdownDepth: 'parts', autoSpeak: true, listening: true },
-  ai: false,          // can Claude be used right now? (a key is set up, and Claude is not switched off for this run)
-  keyHint: null,      // how the API key ends, e.g. "…aB3d"; null without a key. The key itself never reaches the page.
-  aiOff: false,       // Claude was switched off for this run (MANDARIN_NO_AI=1)
+  ai: false,          // can the AI be asked: is there a key for the chosen provider, and is it not switched off?
+  aiOff: false,       // switched off for this run (MANDARIN_NO_AI=1), whatever keys there are
+  aiName: 'AI',       // what to call it on buttons: 'Claude', 'OpenAI', 'Gemini'
+  providers: [],      // the providers to choose from, each with the end of its key if there is one ("…aB3d"); never the key itself
   sandbox: false,     // this is the test copy started with `npm run sandbox`
   deckSize: 0,        // number of notes; 0 means a first-time user
   starterCount: 0,    // how many example cards the welcome screen offers
@@ -111,7 +112,19 @@ export function saveOnEnter(inputs, save) {
 }
 
 /**
- * Runs `work` (something that waits, such as a request to Claude) while `button` is switched off
+ * Copies text to the clipboard; resolves with whether the browser allowed it. `text` may be a promise:
+ * Safari only allows copying at the moment of the click, so the copy must start before the text has arrived.
+ */
+export async function copyText(text) {
+  try {
+    if (typeof ClipboardItem === 'undefined') await navigator.clipboard.writeText(await text);
+    else await navigator.clipboard.write([new ClipboardItem({ 'text/plain': Promise.resolve(text).then((t) => new Blob([t], { type: 'text/plain' })) })]);
+    return true;
+  } catch { return false; }
+}
+
+/**
+ * Runs `work` (something that waits, such as a request to the AI) while `button` is switched off
  * and shows `label`, e.g. "Asking Claude…". The button is put back however `work` ends, also when
  * it fails, so it can never be left stuck. Resolves with whatever `work` returns.
  */

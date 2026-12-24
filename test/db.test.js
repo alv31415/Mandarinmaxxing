@@ -7,7 +7,7 @@ import './helpers.js'; // first: it points the app at a throwaway data folder
 test('settings reject values that would break scheduling', async () => {
   const { setSettings, getSettings, openDb } = await import('../lib/db.js');
   const before = getSettings();
-  for (const bad of [{ retention: 0 }, { retention: 1 }, { newPerDay: -5 }, { newPerDay: 2.5 }, { directions: 'banana' }, { listening: 'yes' }, { toneColors: 'yes' }, { model: '' }, { breakdownDepth: 'deep' }]) {
+  for (const bad of [{ retention: 0 }, { retention: 1 }, { newPerDay: -5 }, { newPerDay: 2.5 }, { directions: 'banana' }, { listening: 'yes' }, { toneColors: 'yes' }, { provider: 'x' }, { breakdownDepth: 'deep' }]) {
     assert.throws(() => setSettings(bad), (e) => e.status === 400, JSON.stringify(bad));
   }
   assert.throws(() => setSettings({ newPerDay: 20, retention: 0 }), (e) => e.status === 400);
@@ -32,6 +32,8 @@ test('an old database is upgraded step by step, once, and a new one needs no ste
                         due INTEGER NOT NULL DEFAULT 0, UNIQUE(note_id, direction));
     INSERT INTO cards(note_id, direction, state) VALUES(1, 'zh2en', 2), (1, 'en2zh', 2);
     INSERT INTO notes(hanzi, created_at) VALUES('你好', 0), ('谢谢。', 0), ('你好！', 0);
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    INSERT INTO settings VALUES('model', '"claude-sonnet-5-6"');
     INSERT INTO suggestions(hanzi, source, created_at) VALUES('旧', 'claude', 0);`);
   assert.equal(old.prepare('PRAGMA user_version').get().user_version, 0);
 
@@ -44,6 +46,10 @@ test('an old database is upgraded step by step, once, and a new one needs no ste
   assert.deepEqual(old.prepare("SELECT note_id, state FROM cards WHERE direction = 'listen' ORDER BY note_id").all().map((c) => [c.note_id, c.state]),
     [[1, 0], [2, 0], [3, 0]]);
   assert.equal(old.prepare('SELECT COUNT(*) n FROM cards WHERE state = 2').get().n, 2);
+  // step 4: suggestions are marked 'ai', and the model chosen for Claude is kept as Claude's model
+  assert.equal(old.prepare('SELECT source FROM suggestions').get().source, 'ai');
+  assert.deepEqual(old.prepare('SELECT key FROM settings').all().map((r) => r.key), ['models']);
+  assert.equal(JSON.parse(old.prepare("SELECT value FROM settings WHERE key = 'models'").get().value).anthropic, 'claude-sonnet-5-6');
   assert.equal(old.prepare('PRAGMA user_version').get().user_version, MIGRATIONS.length);
   assert.equal(migrate(old), MIGRATIONS.length);                                      // running again changes nothing
 

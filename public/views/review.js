@@ -34,7 +34,7 @@ export async function reviewView(ctx) {
   const beginTree = latestOnly(); // a breakdown that arrives after the card has changed is dropped
   let treeState = null;  // how far this card's breakdown is opened; kept while the card stays on screen
   // "How this sentence works" for this card. The box is made once per card, not on every redraw,
-  // because making it asks the server (and, the first time, Claude). `roles` is what each word
+  // because making it asks the server (and, the first time, the AI). `roles` is what each word
   // does in the sentence, once known; it replaces the dictionary meanings in the tree.
   let grammar = null, roles = null;
 

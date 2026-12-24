@@ -18,7 +18,7 @@ test('offline: general notes on the function words of a sentence, nothing for a 
   await assert.rejects(sentenceNotes('hello'), /Nothing to explain/);
 });
 
-test('with Claude: roles are matched to the words of the tree, and a failure falls back to the offline notes', async () => {
+test('with an AI: roles are matched to the words of the tree, and a failure falls back to the offline notes', async () => {
   const id = createNote({ hanzi: SENTENCE, pinyin: 'tā huì shuō zhōng wén shuō de hái tǐng hǎo', english: 'He can speak Chinese, and quite well.' });
   try {
     const tree = breakdown(SENTENCE);
@@ -27,7 +27,7 @@ test('with Claude: roles are matched to the words of the tree, and a failure fal
     const reply = (w) => ({ ok: true, data: { words: w.map((text) => ({ text, role: `job of ${text}` })), patterns: [{ pattern: '会 + verb', note: 'A learned skill.' }, { pattern: '', note: 'dropped' }] } });
     const notes = await sentenceNotes(SENTENCE, { ask: async (q) => { asked = q; return reply(q.words); } });
     assert.deepEqual([asked.words, asked.pinyin, asked.english], [words, 'tā huì shuō zhōng wén shuō de hái tǐng hǎo', 'He can speak Chinese, and quite well.']);
-    assert.deepEqual([notes.source, notes.words.length, notes.patterns.length], ['claude', words.length, 1]);
+    assert.deepEqual([notes.source, notes.words.length, notes.patterns.length], ['ai', words.length, 1]);
 
     // the roles replace the dictionary meanings in the tree, only when they match it word for word
     assert.equal(applyRoles(tree, notes.words), true);
@@ -35,9 +35,9 @@ test('with Claude: roles are matched to the words of the tree, and a failure fal
     assert.equal(applyRoles(breakdown(SENTENCE), notes.words.slice(1)), false);
     assert.equal(applyRoles(breakdown('中文'), notes.words), false);
 
-    // Claude cut the sentence differently: its patterns are kept, its roles are not
+    // the AI cut the sentence differently: its patterns are kept, its roles are not
     const other = await sentenceNotes(SENTENCE, { ask: async () => reply(['他会', '说中文']) });
-    assert.deepEqual([other.source, other.words, other.patterns.length], ['claude', [], 1]);
+    assert.deepEqual([other.source, other.words, other.patterns.length], ['ai', [], 1]);
 
     const failed = await sentenceNotes(SENTENCE, { ask: async () => ({ ok: false, reason: 'No API credits left this month.' }) });
     assert.deepEqual([failed.source, failed.aiError, failed.patterns.length], ['dictionary', 'No API credits left this month.', 3]);

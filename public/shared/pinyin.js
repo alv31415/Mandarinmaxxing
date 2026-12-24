@@ -12,7 +12,7 @@ export const cardKey = (s) => hanChars(String(s ?? '')).join('');
 
 /**
  * Does this pinyin have exactly one syllable per Chinese character of `hanzi`?  ('nǐ hǎo', '你好') -> true
- * Used to decide whether pinyin from Claude can be trusted. Empty pinyin never fits: ''.split(' ')
+ * Used to decide whether pinyin from the AI can be trusted. Empty pinyin never fits: ''.split(' ')
  * gives one empty piece, which a plain count would mistake for one syllable.
  */
 export function pinyinFits(pinyin, hanzi) {

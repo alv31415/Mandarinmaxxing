@@ -86,7 +86,7 @@ test('suggestions, HSK counts and offline ideas ignore punctuation when asking "
   const { openDb } = await import('../lib/db.js');
   const { storedSuggestions } = await import('../lib/suggest.js');
   const db = openDb();
-  db.prepare("INSERT INTO suggestions(hanzi, source, created_at) VALUES('颜色', 'claude', 0)").run();
+  db.prepare("INSERT INTO suggestions(hanzi, source, created_at) VALUES('颜色', 'ai', 0)").run();
   const hskBefore = stats().hsk.reduce((n, r) => n + r.known, 0);
   await withNotes([['颜色！', 'colour!'], ['你们。', 'you (plural).']], () => {
     assert.equal(storedSuggestions().some((s) => s.hanzi === '颜色'), false);   // no longer offered as new

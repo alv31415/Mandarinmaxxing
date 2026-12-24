@@ -30,7 +30,7 @@ test('saving a text makes a card per line in order, tags them, and links them wi
   assert.ok(offline.missing.some((w) => w.text === '明月'), 'a dictionary word in the text that is not a card');
   assert.equal(db.prepare('SELECT COUNT(*) n FROM notes').get().n, before);
 
-  // with Claude: its lines are used, but pinyin that does not fit falls back to the dictionary's
+  // with an AI: its lines are used, but pinyin that does not fit falls back to the dictionary's
   const claude = { ok: true, data: { lines: [{ pinyin: 'CHUÁNG qián míng yuè guāng', english: 'Moonlight before my bed' }, { pinyin: 'wrong', english: 'frost?' }, { pinyin: 'x', english: 'ignored' }, { pinyin: '', english: '' }] } };
   const viaClaude = await previewText({ title: '静夜思', text: poem, ai: true }, { ask: async () => claude });
   assert.deepEqual([viaClaude.lines[0].pinyin, viaClaude.lines[0].english], ['chuáng qián míng yuè guāng', 'Moonlight before my bed']);
@@ -108,7 +108,7 @@ test('a line shared by two texts survives the deletion of one; bad input is refu
   assert.equal(openDb().prepare("SELECT COUNT(*) n FROM texts WHERE title = 'x'").get().n, 0); // a refused text leaves nothing behind
 });
 
-test('examples: longer cards and text lines containing a word, plus saved sentences from Claude', async () => {
+test('examples: longer cards and text lines containing a word, plus saved sentences from the AI', async () => {
   const { examplesFor, generateExamples } = await import('../lib/examples.js');
   const db = openDb();
   const word = createNote({ hanzi: '月亮', pinyin: 'yuè liang', english: 'moon' });
@@ -120,7 +120,7 @@ test('examples: longer cards and text lines containing a word, plus saved senten
       [['月亮很圆', 'card', null], ['今晚的月亮真美。', 'text', '月']]);
     assert.deepEqual(examplesFor(phrase), []);
 
-    // Claude's sentences: one without the word is dropped, bad pinyin is replaced, the rest are saved
+    // the AI's sentences: one without the word is dropped, bad pinyin is replaced, the rest are saved
     const reply = { ok: true, data: { examples: [
       { hanzi: '月亮出来了。', pinyin: 'yuè liang chū lái le', english: 'The moon has come out.', sense: 'the moon in the sky' },
       { hanzi: '太阳很大。', pinyin: 'tài yáng hěn dà', english: 'The sun is big.', sense: '' },
@@ -129,7 +129,7 @@ test('examples: longer cards and text lines containing a word, plus saved senten
     let asked;
     const first = await generateExamples(word, { ask: async (q) => { asked = q; return reply; } });
     assert.deepEqual([asked.word, asked.deck.includes('月亮'), asked.deck.includes('今晚的月亮真美。')], ['月亮', false, false]); // short cards only
-    const saved = first.examples.filter((e) => e.source === 'claude');
+    const saved = first.examples.filter((e) => e.source === 'ai');
     assert.deepEqual(saved.map((e) => e.hanzi), ['月亮出来了。', '你看月亮！']);
     assert.equal(saved[1].pinyin.split(' ').length, 4);
     assert.equal(saved[0].sense, 'the moon in the sky');
@@ -138,7 +138,7 @@ test('examples: longer cards and text lines containing a word, plus saved senten
     await generateExamples(word, { ask: async () => ({ ok: true, data: { examples: [reply.data.examples[2]] } }) });
     const refused = await generateExamples(word, { ask: async () => ({ ok: false, reason: 'No API credits left this month.' }) });
     assert.equal(refused.reason, 'No API credits left this month.');
-    assert.deepEqual(examplesFor(word).filter((e) => e.source === 'claude').map((e) => e.hanzi), ['你看月亮！']);
+    assert.deepEqual(examplesFor(word).filter((e) => e.source === 'ai').map((e) => e.hanzi), ['你看月亮！']);
 
     // the review queue carries them along, and they go when the card goes
     const settings = getSettings();

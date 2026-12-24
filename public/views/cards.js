@@ -44,9 +44,9 @@ export async function cardsView(ctx) {
     const chip = (id, label) => h('button', { class: 'chip pick' + (id === tag ? ' on' : ''), onclick: () => selectTag(id) }, label);
     const current = tags.find((t) => t.id === tag);
     const actions = !current ? null : h('span', { class: 'row tag-actions' },
-      session.ai ? h('a', {
-        class: 'btn quiet', href: '#/discover?tag=' + current.id, title: 'Ask Claude for more cards that belong in this tag',
-      }, 'Suggest more') : null,
+      h('a', {
+        class: 'btn quiet', href: '#/discover?tag=' + current.id, title: 'Ask an AI for more cards that belong in this tag',
+      }, 'Suggest more'),
       h('button', { class: 'btn quiet', onclick: () => renameTag(current) }, 'Rename'),
       h('button', { class: 'btn quiet danger', onclick: () => deleteTag(current) }, 'Delete tag'));
     fill(tagBar, chip(0, 'All'), tags.map((t) => chip(t.id, `${t.name} ${t.count}`)), actions);

@@ -13,7 +13,7 @@ import { latestOnly } from '../shared/latest-only.js';
 
 /**
  * "Why it is built this way": shows the dictionary's short answer at once, then swaps in
- * Claude's fuller sentence when it arrives (cached on the server, so each item is asked once).
+ * the AI's fuller sentence when it arrives (cached on the server, so each item is asked once).
  */
 function whyBox(text, offline) {
   const body = h('p', { class: 'why-text' }, offline || (session.ai ? '…' : ''));

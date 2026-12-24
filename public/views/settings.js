@@ -1,4 +1,4 @@
-// The Settings page. Each control saves as soon as it changes; there is no Save button.
+// The Settings page. Each control saves as soon as it changes; only the API keys have a Save button.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
 import { session, toast } from '../ui/common.js';
@@ -18,26 +18,59 @@ export async function settingsView(ctx) {
     toast('Saved');
   }
 
-  // The API key. It is typed here, sent once to this app's own server, written to .env, and never
-  // sent back: afterwards the page only knows how it ends.
-  const keyBox = h('input', { id: 'apikey', type: 'password', class: 'grow', autocomplete: 'off', spellcheck: false, placeholder: 'sk-ant-…' });
-  /** Saves the key, or removes it when `key` is empty, then draws the page again to show the result. */
-  async function saveKey(key) {
-    if (!key.trim() && !session.keyHint) { toast('Paste the key first'); return; }
-    try {
-      Object.assign(session, await api('PUT', '/key', { key }));
-    } catch (e) {
-      toast(e.message); // not shaped like a key: say so and leave things as they were
-      return;
+  /**
+   * The part about AI. Drawn again after every change in it, so it always shows the chosen provider.
+   * A key is typed here, sent once to this app's own server, written to .env, and never sent back:
+   * afterwards the page only knows how it ends.
+   */
+  const aiBox = h('div');
+  function drawAi() {
+    const settings = session.settings, p = session.providers.find((x) => x.id === settings.provider);
+    const keyBox = h('input', { id: 'apikey', class: 'grow', type: 'password', autocomplete: 'off', spellcheck: false, placeholder: p.placeholder });
+    /** Saves (or, with '', removes) the key of this provider. */
+    async function saveKey(key) {
+      try {
+        Object.assign(session, await api('PUT', '/key', { provider: p.id, key }));
+      } catch (e) {
+        return toast(e.message); // not shaped like a key: say so and leave things as they were
+      }
+      toast(key ? 'Key saved' : 'Key removed');
+      drawAi();
     }
-    toast(key.trim() ? 'Key saved' : 'Key removed');
-    settingsView(ctx);
+    const savePasted = () => (keyBox.value.trim() ? saveKey(keyBox.value) : toast('Paste a key first'));
+    const saveModel = async (e) => {
+      try { await save({ models: { ...session.settings.models, [p.id]: e.target.value.trim() } }); } catch { toast('That is not a model name'); drawAi(); }
+    };
+    fill(aiBox,
+      h('p', { class: 'muted small' }, 'Everything else works without it. With an API key, an AI can also draft cards, suggest words, translate texts, '
+        + 'write example sentences and explain how a sentence or character is built. You pay the provider for what you use. '
+        + 'Without a key, “Copy prompt” on the Discover page works with any chatbot.'),
+      h('label', { for: 'provider' }, 'Which AI to use'),
+      h('select', { id: 'provider', onchange: async (e) => {
+        await save({ provider: e.target.value });
+        Object.assign(session, await api('GET', '/ai'));
+        drawAi();
+      } }, session.providers.map((x) => h('option', { value: x.id, selected: x.id === p.id },
+        (x.name === x.company ? x.name : `${x.name} (${x.company})`) + (x.keyHint ? ' — key saved' : '')))),
+      session.sandbox ? h('p', { class: 'muted small' },
+        p.keyHint ? `A ${p.name} key is set up (it ends in ${p.keyHint.slice(1)}). ` : `No ${p.name} key is set up. `,
+        'This is the sandbox: it uses the real app’s keys, which can only be changed there.') : [
+        h('label', { for: 'apikey' }, p.keyHint ? `Replace the ${p.name} key (the saved one ends in ${p.keyHint.slice(1)})` : `${p.name} API key`),
+        h('div', { class: 'row' },
+          keyBox,
+          h('button', { class: 'btn primary', onclick: savePasted }, 'Save key'),
+          p.keyHint ? h('button', { class: 'btn', onclick: () => saveKey('') }, 'Remove key') : null),
+        h('p', { class: 'muted small mt6' },
+          p.keyHint ? null : ['Create one at ', h('a', { href: p.keyUrl, target: '_blank', rel: 'noopener' }, p.keyUrl.replace('https://', '')), '. '],
+          `Kept only on this computer (in the .env file of the app folder) and sent only to ${p.company}. You can save a key for each AI and switch between them.`),
+      ],
+      session.aiOff ? h('p', { class: 'muted small' }, 'The AI is switched off for this run, so no key is being used.') : null,
+      h('label', { for: 'model' }, 'Model'),
+      h('input', { id: 'model', type: 'text', list: 'models', autocomplete: 'off', spellcheck: false, value: settings.models[p.id], onchange: saveModel }),
+      h('datalist', { id: 'models' }, p.models.map((m) => h('option', { value: m }))),
+      h('p', { class: 'muted small mt6' }, `For example ${p.models.join(', ')}. Any other ${p.company} model name works too.`));
   }
-  let keyStatus = ['No API key. The app works fully without one, using the dictionary. With a key (pay as you go) Claude drafts cards, '
-    + 'suggests words, translates texts and explains sentences. Create one at ',
-    h('a', { href: 'https://platform.claude.com', target: '_blank', rel: 'noopener' }, 'platform.claude.com'), ' and paste it here.'];
-  if (session.keyHint) keyStatus = `An API key is set up (it ends in ${session.keyHint.slice(1)}).`;
-  if (session.keyHint && session.aiOff) keyStatus += ' Claude is switched off for this run, so it is not being used.';
+  drawAi();
 
   const options = (pairs, current) => pairs.map(([value, label]) => h('option', { value, selected: current === value }, label));
   const checkbox = (key, label) => h('label', { class: 'check' },
@@ -63,16 +96,8 @@ export async function settingsView(ctx) {
     checkbox('showPinyinOnFront', 'Show pinyin on the question side of Chinese → English cards'),
     checkbox('autoSpeak', 'Say the Chinese out loud when the answer is shown'),
     h('p', { class: 'muted small' }, 'The voice is the one built into this computer. ', speakButton('你好，我们开始学习吧', { label: 'Try it' })),
-    h('h2', {}, 'Claude'),
-    h('p', { class: 'muted small' }, keyStatus),
-    session.sandbox ? h('p', { class: 'muted small' }, 'This is the sandbox: it uses the real app’s key, which can only be changed there.') : [
-      h('label', { for: 'apikey' }, session.keyHint ? 'Replace the API key' : 'API key'),
-      h('div', { class: 'row' },
-        keyBox,
-        h('button', { class: 'btn primary', onclick: () => saveKey(keyBox.value) }, 'Save key'),
-        session.keyHint ? h('button', { class: 'btn', onclick: () => saveKey('') }, 'Remove key') : null),
-      h('p', { class: 'muted small mt6' }, 'It is stored only on this computer (the .env file in the app’s folder) and is only ever sent to Anthropic.'),
-    ],
+    h('h2', {}, 'AI (optional)'),
+    aiBox,
 
     h('h2', {}, 'Tone colours'),
     h('p', { class: 'zh tones tone-samples' },

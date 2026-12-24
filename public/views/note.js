@@ -20,7 +20,8 @@ export async function noteView(ctx) {
     fill(ctx.page, h('p', {}, 'That card no longer exists. ', h('a', { href: '#/cards' }, 'Back to cards')));
     return;
   }
-  const { note, tree, examples } = data;
+  const { note, examples } = data;
+  let tree = data.tree;
 
   const suggestRelated = (e) => withBusy(e.target, `Asking ${session.aiName}…`, async () => {
     const r = await api('POST', '/suggestions/generate', { noteId: Number(id) }).catch((err) => ({ ok: false, reason: err.message }));
@@ -41,15 +42,22 @@ export async function noteView(ctx) {
     const fresh = await apiOrNull('/notes/' + id); // null: deleted from the panel
     if (!ctx.isCurrent()) return; // you already went to another page
     if (!fresh || savedText(fresh.note) !== savedText(note)) ctx.reload();
-    else { applyRoles(fresh.tree, roles); fill(treeBox, treeView(fresh.tree, treeState)); }
+    else { tree = fresh.tree; applyRoles(tree, roles); fill(treeBox, treeView(tree, treeState)); }
   });
   // When the AI's account of the sentence arrives, each word of the tree shows its job in this
   // sentence instead of its dictionary meaning. Kept in `roles` to put back after a refresh.
   let roles = null;
   const grammar = grammarBox(note.hanzi, {
-    onWords: (words) => {
+    onWords: async (words) => {
       roles = words;
-      if (applyRoles(tree, roles) && ctx.isCurrent()) fill(treeBox, treeView(tree, treeState));
+      // The AI may have cut the sentence into words differently from the tree on screen. The server
+      // has saved that cut, so asking for the tree again gives one the roles fit.
+      if (!applyRoles(tree, roles)) {
+        const fresh = await apiOrNull('/notes/' + id);
+        if (!fresh || !applyRoles(fresh.tree, roles)) return;
+        tree = fresh.tree;
+      }
+      if (ctx.isCurrent()) fill(treeBox, treeView(tree, treeState));
     },
   });
 

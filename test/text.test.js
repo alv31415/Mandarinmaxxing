@@ -18,6 +18,13 @@ test('tone numbers become tone marks', () => {
 test('phrases are split into dictionary words and given pinyin', () => {
   assert.deepEqual(segment('没关系').map((s) => s.text), ['没关系']);
   assert.deepEqual(segment('他会说中文').map((s) => s.text), ['他', '会', '说', '中文']);
+  // two ways to cut with the same number of words: the more common words win (手机, not 把手)
+  assert.deepEqual(segment('我把手机忘在出租车上了').map((s) => s.text), ['我', '把', '手机', '忘', '在', '出租车', '上', '了']);
+  assert.deepEqual(segment('研究生命的起源').map((s) => s.text), ['研究', '生命', '的', '起源']);
+  // known words stay whole even when their characters are very common alone
+  assert.deepEqual(segment('我有点累').map((s) => s.text), ['我', '有点', '累']);
+  // text that is not Chinese is kept as one piece
+  assert.deepEqual(segment('我用iPhone，你呢？').map((s) => s.text), ['我', '用', 'iPhone，', '你', '呢', '？']);
   assert.equal(autoPinyin('他会说中文'), 'tā huì shuō zhōng wén');
   assert.equal(autoPinyin('好吧'), 'hǎo ba');
   assert.equal(autoPinyin('你为啥是gay').split(' ').length, 4, 'one syllable per Chinese character, Latin skipped');

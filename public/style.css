@@ -250,6 +250,9 @@ h1.zh { font-family: var(--hanzi); }
 .pattern { border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; margin: 12px 0; }
 .pattern .zh { font-size: 17px; }
 .pattern .muted { font-size: 14px; }
+.pattern .py, .reuse .py { color: var(--muted); font-size: 14px; }
+.pattern .without { margin-top: 4px; }
+.reuse { margin: 8px 0; } .reuse .zh { font-size: 17px; } .reuse .muted { font-size: 14px; }
 .roles { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; align-items: baseline; font-size: 14px; margin-top: 6px; }
 .roles .zh { font-size: 18px; }
 details summary { cursor: pointer; margin-top: 6px; }

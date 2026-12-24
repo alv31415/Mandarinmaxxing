@@ -1,4 +1,4 @@
-// "How this sentence works": the patterns a sentence is built from and what each word does in it
+// "How this sentence works": a sentence explained chunk by chunk, and what each word does in it
 // (lib/grammar.js). Shown under a breakdown, for anything longer than one word.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
@@ -14,12 +14,27 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
   const box = h('div', { class: 'grammar', hidden: true });
   const path = '/grammar?text=' + encodeURIComponent(text);
 
+  // Chinese with its pinyin in brackets after it, the way the explanation text itself writes it.
+  const zhp = (hanzi, pinyin) => [h('span', { class: 'zh' }, hanzi), pinyin ? h('span', { class: 'py' }, ` (${pinyin})`) : null];
+
   const draw = (notes, waiting) => {
     if (notes.source === 'none') return;
-    if (!notes.patterns.length && !notes.words.length && !waiting) { box.hidden = true; return; }
+    const empty = !notes.steps.length && !notes.patterns.length && !notes.words.length;
+    if (empty && !waiting) { box.hidden = true; return; }
     box.hidden = false;
     fill(box,
       h('h2', {}, 'How this sentence works'),
+      // from the AI: the sentence in chunks, in the order it is read
+      notes.overview ? h('p', {}, notes.overview) : null,
+      notes.steps.map((s) => h('div', { class: 'pattern' },
+        h('div', {}, zhp(s.chunk, s.pinyin)),
+        h('div', { class: 'muted' }, s.text),
+        s.without ? h('div', { class: 'muted without' }, h('b', {}, 'Without it: '), s.without) : null)),
+      notes.reuse.length ? [
+        h('div', { class: 'why-label mt16' }, 'Say it yourself'),
+        notes.reuse.map((e) => h('div', { class: 'reuse' }, h('div', {}, zhp(e.hanzi, e.pinyin)), h('div', { class: 'muted' }, e.english))),
+      ] : null,
+      // offline: general notes on the common words in it
       notes.patterns.map((p) => h('div', { class: 'pattern' },
         h('div', { class: 'zh' }, p.pattern),
         h('div', { class: 'muted' }, p.note))),

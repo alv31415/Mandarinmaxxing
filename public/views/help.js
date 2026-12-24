@@ -47,7 +47,7 @@ export function helpView(ctx) {
 
     h('h2', {}, 'Tips'),
     h('p', {}, 'Click any character in a breakdown tree to see its meaning, its parts and why it is built that way.'),
-    h('p', {}, 'Under the breakdown of a sentence, “How this sentence works” explains the grammar: what each word is doing there and the patterns it is built from.'),
+    h('p', {}, 'Under the breakdown of a sentence, “How this sentence works” walks through it in plain words: what each part is doing there, what would be lost without the small words, and two sentences built the same way to try.'),
     h('p', {}, 'A long phrase makes a big tree. The buttons above it choose how deep it goes (words, characters or components), and the small + and − under a word or character open or close just that one. Settings has the depth a breakdown starts at.'),
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: showHintsAgain }, 'Show the page hints again')),
 

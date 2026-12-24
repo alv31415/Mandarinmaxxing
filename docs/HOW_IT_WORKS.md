@@ -50,7 +50,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `lib/lookup.js` | What the page asks about text that is not a card yet: its breakdown, a drafted card, "why is it built like this?" (dictionary plus the AI) |
 | `lib/notes.js` | Creating and editing cards; the kinds of card a note has |
 | `lib/texts.js` | Texts learned by heart: a card per line, and the "what comes next" cards |
-| `lib/grammar.js` | "How this sentence works": what each word does in a sentence, and its patterns |
+| `lib/grammar.js` | "How this sentence works": a sentence explained chunk by chunk, and what each word does in it |
 | `lib/examples.js` | Example sentences for a card, from your own deck and from the AI |
 | `lib/tags.js` | Tags |
 | `lib/starter.js` | The example cards offered to a new user |
@@ -146,6 +146,7 @@ sqlite> .quit
 | `examples` | An example sentence the AI wrote for a note | `note_id`, `hanzi`, `pinyin`, `english`, `sense` |
 | `suggestions` | An AI suggestion, or a dismissed word | `hanzi`, `reason`, `status`, `tag` |
 | `ai_cache` | A stored AI answer | `key`, `response` |
+| `splits` | A stretch of Chinese the AI cut into words differently from the dictionary rules | `text`, `words` |
 | `settings` | One setting | `key`, `value` |
 
 **Why notes and cards are separate.** A phrase has one set of facts (characters, pinyin, meaning) but several things to remember, and you forget them at different rates. So each gets its own card with its own schedule, told apart by `cards.direction`:
@@ -244,9 +245,24 @@ Pinyin is stored as one syllable per Chinese character, separated by spaces: `w�
 
 ### Splitting a phrase into words
 
-Chinese has no spaces, so `segment()` finds words by **longest match**: at each position it tries the longest dictionary word starting there, then shorter ones, down to a single character.
+Chinese has no spaces, so the same characters can often be cut in more than one way. `把手机` is either `把手 | 机` ("handle" + "machine") or `把 | 手机` (the word 把 + "phone"). `segment()` looks at every possible way to cut the phrase into dictionary words and picks one with two rules:
 
-This is simple and usually right, but it can take a character that belongs to the next word. `说中文` would split as `说中 | 文`. One extra rule handles the common case: a rare two-character match is rejected when its second character starts a common word (`中文`).
+1. **Fewest words.** This keeps known words whole: `没关系` stays one word, not three characters.
+2. **Most common words**, when several splits are equally short. The reference database has a frequency rank for the 11,000 HSK words, and `手机` is far more common than `把手`, so `把 | 手机` wins. The same rule turns `说中 | 文` into `说 | 中文`.
+
+Trying every split one by one would be slow for a long sentence. The code works left to right and remembers the best split of the first 1, 2, 3… characters, building each from the shorter ones (a method called dynamic programming).
+
+It is still a guess made without understanding the sentence. `把手洗干净` ("wash your hands clean") comes out as `把 | 手洗 | 干净`, because `手洗` ("hand-wash") is a dictionary word and that split is the shortest; the right one is `把 | 手 | 洗 | 干净`.
+
+**The AI corrects the guess.** When the AI explains a sentence ("How this sentence works"), it also cuts the sentence into words, because it has read the whole of it. `saveSplit()` checks that cut and stores it in the `splits` table of `user.db`, and from then on `segment()` uses the stored cut for that stretch of characters: in the breakdown tree, in the offline pinyin, everywhere. No further request is made, since the cut is now in your database (and the explanation itself is in `ai_cache`).
+
+The AI's cut is trusted only as far as it can be checked:
+
+- Its words must add up to exactly the characters of the sentence, and no word may reach across punctuation. Otherwise the whole cut is ignored.
+- A word of several characters must be in the dictionary. One that is not is cut by the two rules above. So the AI chooses between cuts the dictionary allows and cannot invent words the tree could not look up.
+- Only a cut that differs from the rules is stored, so the table holds corrections and nothing else.
+
+**Verbs pulled apart.** Many Chinese verbs are an action plus a thing (`放鸽子`, "release a pigeon", means to stand someone up), and other words can go between the halves: `放我鸽子`, "stood *me* up". The cut `放 | 我 | 鸽子` is correct, but the dictionary then explains "release" and "pigeon" separately. Offline, `pulledApart()` in `lib/grammar.js` adds a note joining them again. It looks for a one-character word, then one to three words from a short list (pronouns, 了, 过, 个, 的, small amounts), then a word that together with the first is a verb in the dictionary. The list is short on purpose: a missed case costs nothing, a wrong note misleads.
 
 ### Choosing a reading
 
@@ -284,7 +300,7 @@ The AI is given the recorded etymology and told to keep history and memory trick
 The tree answers "what is this piece?" from the dictionary, one word at a time. It cannot say why 会 stands before 说 in 他会说中文, or what 得 is doing in 说得还挺好, and it can mislead: the dictionary's commonest entry for 得 is *dé*, "to obtain". Two things address this.
 
 - **Readings come from the card.** `breakdown(text, idx, pinyin)` takes the card's pinyin; when it has one syllable per character, the words and characters of the tree use it, so 得 shows as *de*. Text that is not a card yet (the Add page) still gets dictionary readings.
-- **Sentence notes.** `sentenceNotes()` returns one line per word on its job in this sentence, and one to three patterns (`会 + verb`, `verb + 得 + description`) each with a short explanation. The AI writes them from the whole sentence; the answer is stored in `ai_cache`, so a sentence is asked about once. Without the AI, a table of about thirty common function words at the top of the file supplies general notes, which cannot take context into account.
+- **Sentence notes.** `sentenceNotes()` walks through the sentence in the order it is read. The AI cuts it into two to five chunks and says in everyday words what each means and why it is there; for a word that looks unnecessary it adds what the sentence would be without it; it ends with two new sentences built the same way ("Say it yourself"), and the sentence cut into words with one line per word on its job, which goes into the tree (the cut is saved too; see "Splitting a phrase into words"). Every piece of Chinese in the explanation is followed by its pinyin in brackets. A fixed expression or slang gets a memory picture instead of a rule, offered as a picture and never as the phrase's history. The wording of the prompt (`explainSentence()` in `lib/prompts.js`) was chosen by trying ten alternatives on the same sentences. Offline there is a short general note for each common function word (`会 + verb`, `verb + 得 + description`), from the table in `lib/grammar.js`, and a note for a verb whose halves were pulled apart (`放 … 鸽子`).
 
 The page asks twice (`ui/grammar.js`): first with `?ai=0` for the offline notes, shown at once, then for the AI's. When the AI's per-word roles arrive, `applyRoles()` puts them into the tree in place of the dictionary meanings, but only if they match the tree word for word.
 

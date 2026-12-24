@@ -112,10 +112,18 @@ export async function reviewView(ctx) {
     applyRoles(tree, roles);
     const shown = card;
     grammar ||= grammarBox(card.hanzi, {
-      onWords: (words) => {
+      onWords: async (words) => {
         if (card !== shown) return; // the answer came back after the card changed
         roles = words;
-        if (tree && applyRoles(tree, roles)) render();
+        if (!tree) return;
+        // The AI may have cut the sentence differently from the tree on screen; the server has
+        // saved that cut, so the tree is asked for again and then fits the roles.
+        if (!applyRoles(tree, roles)) {
+          const fresh = (await api('GET', '/notes/' + shown.note_id)).tree;
+          if (card !== shown || !tree || !applyRoles(fresh, roles)) return;
+          tree = fresh;
+        }
+        render();
       },
     });
     render();

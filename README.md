@@ -6,25 +6,25 @@ A personal Mandarin flashcard app: spaced repetition, character breakdowns, stat
 
 ## Install
 
-You need no programming knowledge and nothing installed beforehand. Pick one of three routes; the first two prepare everything by themselves. The first run needs an internet connection.
+You need no programming knowledge. The first run needs an internet connection.
 
-### Route A: one command (Mac or Linux)
+There are two tracks. They install the same app; the difference is how you get later versions.
 
-Open the Terminal (on a Mac: `Cmd+Space`, type "Terminal", Enter), paste this and press Enter:
+| | Track 1: with git | Track 2: plain files |
+|---|---|---|
+| You need beforehand | git | nothing |
+| Getting a later version | `git pull` | run the install command again, or download the ZIP again |
+| Suits you if | you want updates to be one short command, or you plan to change the code | you just want to use the app |
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/install.sh | bash
-```
+**Why git makes updating easy.** `git clone` downloads more than the app's files: it also keeps a hidden `.git` folder holding the project's history and the address it came from. Because of that, `git pull` can ask GitHub "what has changed since my copy?" and apply only those changes. A ZIP or a plain download is a snapshot: it has no memory of where it came from or which version it is, so the only way to update it is to fetch the whole thing again.
 
-It downloads the app into the `Mandarinmaxxing` folder of your user and prepares everything it needs. When it finishes it tells you how to open the app: double-click `start.command` inside that folder.
+On either track, your cards (`data/`) and your API key (`.env`) are never part of a download or an update, so updating cannot overwrite them.
 
-**To choose another folder**, name it with `MANDARIN_DIR` (it must be empty or not exist yet):
+### Track 1: with git (updates with `git pull`)
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/install.sh | MANDARIN_DIR="$HOME/Documents/Mandarinmaxxing" bash
-```
+You need **git**. Check with `git --version` in a terminal; if it is missing, get it from <https://git-scm.com/downloads> (on a Mac, typing `git --version` offers to install it).
 
-**If you prefer to download it yourself with git** and let one command install the rest:
+**The easy way (Mac or Linux):** let the install script prepare everything else.
 
 ```bash
 git clone https://github.com/alv31415/Mandarinmaxxing.git
@@ -32,15 +32,9 @@ cd Mandarinmaxxing
 bash install.sh
 ```
 
-### Route B: no terminal (Mac)
+Then open the app by double-clicking `start.command` in that folder, or with `./start.command` in the terminal.
 
-1. On the project's GitHub page press the green **Code → Download ZIP** button and unzip the file (double-click). Put the folder wherever you like, for example in Documents.
-2. Inside the folder, double-click **`start.command`**. The first time, macOS warns that it comes from the internet: right-click the file → **Open** → **Open**.
-3. A Terminal window opens (leave it open while you use the app). The first time it downloads what is missing, which takes a few minutes, and then opens the app in your browser: <http://localhost:4747>. To switch the app off, close that window.
-
-### Route C: by hand (Mac, Windows or Linux)
-
-Install **Node.js 24 or newer** from <https://nodejs.org> (download button, open the installer, "Continue" throughout). To download the app with a command you also need **git** (<https://git-scm.com/downloads>); without it, use "Download ZIP" as in route B. Then, in a terminal:
+**By hand (Mac, Windows or Linux):** install **Node.js 24 or newer** from <https://nodejs.org> first (download button, open the installer, "Continue" throughout; `node --version` must then print `v24` or higher), then:
 
 ```bash
 git clone https://github.com/alv31415/Mandarinmaxxing.git
@@ -50,20 +44,55 @@ npm run setup     # builds the dictionary: about 25 MB to download, a minute or 
 npm start
 ```
 
-and open <http://localhost:4747>. Stop the app with `Ctrl+C`. From then on, `npm start` is the only command you need. To check what is installed: `node --version` must print `v24` or higher. Windows is untested.
+and open <http://localhost:4747>. Stop the app with `Ctrl+C`. From then on, `npm start` is the only command you need. Windows is untested.
 
-### What the command and the launcher do
+**To update later**, in the app's folder:
 
-**The command of route A** has two parts: `curl` downloads the file [`install.sh`](install.sh) from this repository, and `bash` runs it. That file, which you can read first (about 100 commented lines), does four things and skips any that are already done:
+```bash
+git pull
+```
 
-1. **Downloads the app** into the `Mandarinmaxxing` folder of your user (or the one named with `MANDARIN_DIR`). With git it is a `git clone`, so later `git pull` brings new versions; without git it fetches a copy of the files. Run from inside the app's folder, it skips this step.
+Then start the app as usual. Your database is brought up to date by itself the next time the app starts.
+
+### Track 2: plain files (no git)
+
+**One command (Mac or Linux).** Open the Terminal (on a Mac: `Cmd+Space`, type "Terminal", Enter), paste this and press Enter:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/install.sh | bash
+```
+
+It downloads the app's files into the `Mandarinmaxxing` folder of your user and prepares everything it needs. When it finishes it tells you how to open the app: double-click `start.command` inside that folder.
+
+To choose another folder, name it with `MANDARIN_DIR` (it must be empty or not exist yet):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/install.sh | MANDARIN_DIR="$HOME/Documents/Mandarinmaxxing" bash
+```
+
+**No terminal at all (Mac).**
+
+1. On the project's GitHub page press the green **Code → Download ZIP** button and unzip the file (double-click). Put the folder wherever you like, for example in Documents.
+2. Inside the folder, double-click **`start.command`**. The first time, macOS warns that it comes from the internet: right-click the file → **Open** → **Open**.
+3. A Terminal window opens (leave it open while you use the app). The first time it downloads what is missing, which takes a few minutes, and then opens the app in your browser: <http://localhost:4747>. To switch the app off, close that window.
+
+**To update later:**
+
+- If you installed with the command, run the same command again (with the same `MANDARIN_DIR`, if you used one). It replaces the app's files with the newest ones.
+- If you downloaded the ZIP, download and unzip it again, then move your `data` folder (and `.env`, a hidden file, if you set an API key) from the old folder into the new one before opening it.
+
+### What the install script and the launcher do
+
+[`install.sh`](install.sh) is about 100 commented lines, which you can read before running. It does four things and skips any that are already done:
+
+1. **Downloads the app's files**, only when it is run through the `curl` command of track 2. Run from inside the app's folder (track 1, or the ZIP), it skips this step.
 2. **Node.js 24**, the program that runs the app. If you have no suitable one, it downloads the official one from <https://nodejs.org>, checks that the download matches the published checksum, and puts it in `.node/` inside the app's folder.
 3. **The app's library** (`npm install`): the Claude library, in `node_modules/`.
 4. **The dictionary** (`npm run setup`): three open datasets, about 25 MB, built into `data/reference.db`.
 
 It does not open the app, asks for no administrator password and installs nothing outside that folder: to uninstall, delete the folder.
 
-**The launcher** (`start.command`) runs the installer if Node.js is missing, then starts the app and opens it in your browser. On later runs it only starts the app.
+**The launcher** (`start.command`) runs the install script if Node.js is missing, then starts the app and opens it in your browser. On later runs it only starts the app.
 
 ### First steps
 

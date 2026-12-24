@@ -8,7 +8,7 @@
 #   Or, with the folder already downloaded (git clone or ZIP), from inside it:   bash install.sh
 #
 # What it does (each step is skipped if it is already done):
-#   1. Downloads the app, if this file is run on its own.
+#   1. Downloads the app, if this file is run on its own (run again later, it updates the app's files).
 #   2. Node.js 24: if you do not have it, downloads the official one from nodejs.org into the
 #      app's .node/ folder.
 #   3. The app's one library (npm install).
@@ -34,27 +34,30 @@ esac
 need curl; need tar
 
 # ---------- 1. the app itself ----------
-# Run as a file inside the app's folder, that folder is the app. Piped from curl there is no file: download.
+# Run as a file inside the app's folder, that folder is the app. Piped from curl there is no file:
+# download a plain copy of the files. (A plain copy cannot "git pull"; to get later versions, run
+# the same curl command again. For a copy that updates with git, clone it instead: see the README.)
+TARBALL="${MANDARIN_TARBALL:-$REPO/archive/refs/heads/main.tar.gz}"
+fetch_files() { curl -fsSL "$TARBALL" | tar -xz -C "$APP" --strip-components=1 || die "Could not download the app. Is there an internet connection?"; }
+is_app() { [ -f "$1/package.json" ] && grep -q '"name": "mandarinmaxxing"' "$1/package.json"; }
 HERE=""
 if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; fi
-if [ -n "$HERE" ] && [ -f "$HERE/package.json" ] && grep -q '"name": "mandarinmaxxing"' "$HERE/package.json"; then
+if [ -n "$HERE" ] && is_app "$HERE"; then
   APP="$HERE"
 else
   APP="${MANDARIN_DIR:-$HOME/Mandarinmaxxing}"
-  if [ -f "$APP/package.json" ]; then
-    say "The app is already in $APP"
+  if is_app "$APP" && [ -d "$APP/.git" ]; then
+    say "The app in $APP was downloaded with git. To update it:  cd \"$APP\" && git pull"
+  elif is_app "$APP"; then
+    # Unpacking over the old files replaces the app's code. Your cards (data/) and your API key
+    # (.env) are not part of the download, so they are left exactly as they are.
+    say "Updating the app in $APP (your cards and settings are kept)"
+    fetch_files
   else
+    [ -z "$(ls -A "$APP" 2>/dev/null)" ] || die "The folder $APP already exists and holds something else. Choose another with MANDARIN_DIR=/some/other/folder"
     say "Downloading the app to $APP"
-    [ -z "$(ls -A "$APP" 2>/dev/null)" ] || die "The folder $APP already exists and is not empty. Choose another with MANDARIN_DIR=/some/other/folder"
-    # With git, a clone (so that "git pull" brings later versions); without it, a plain copy of the files.
-    # On a Mac without the developer tools, /usr/bin/git is only a stub that pops up an installer window.
-    if [ -z "${MANDARIN_TARBALL:-}" ] && command -v git >/dev/null 2>&1 && { [ "$OS" != darwin ] || [ "$(command -v git)" != /usr/bin/git ] || xcode-select -p >/dev/null 2>&1; }; then
-      git clone --quiet --depth 1 "$REPO" "$APP" || die "Could not download the app. Is there an internet connection?"
-    else
-      mkdir -p "$APP"
-      curl -fsSL "${MANDARIN_TARBALL:-$REPO/archive/refs/heads/main.tar.gz}" | tar -xz -C "$APP" --strip-components=1 \
-        || die "Could not download the app. Is there an internet connection?"
-    fi
+    mkdir -p "$APP"
+    fetch_files
   fi
 fi
 cd "$APP"

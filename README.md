@@ -8,7 +8,9 @@ A personal Mandarin flashcard app: spaced repetition, character breakdowns, stat
 
 You need no programming knowledge. The first run needs an internet connection.
 
-There are two tracks. They install the same app; the difference is how you get later versions.
+Installing and running are two separate steps. This section gets the app onto your computer; [Run the app](#run-the-app) below starts it, and works the same however you installed.
+
+There are two tracks for installing. They give you the same app; the difference is how you get later versions.
 
 | | Track 1: with git | Track 2: plain files |
 |---|---|---|
@@ -32,8 +34,6 @@ cd Mandarinmaxxing
 bash install.sh
 ```
 
-Then open the app by double-clicking `start.command` in that folder, or with `./start.command` in the terminal.
-
 **By hand (Mac, Windows or Linux):** install **Node.js 24 or newer** from <https://nodejs.org> first (download button, open the installer, "Continue" throughout; `node --version` must then print `v24` or higher), then:
 
 ```bash
@@ -41,10 +41,9 @@ git clone https://github.com/alv31415/Mandarinmaxxing.git
 cd Mandarinmaxxing
 npm install
 npm run setup     # builds the dictionary: about 25 MB to download, a minute or so, once
-npm start
 ```
 
-and open <http://localhost:4747>. Stop the app with `Ctrl+C`. From then on, `npm start` is the only command you need. Windows is untested.
+Windows is untested.
 
 **To update later**, in the app's folder:
 
@@ -52,7 +51,7 @@ and open <http://localhost:4747>. Stop the app with `Ctrl+C`. From then on, `npm
 git pull
 ```
 
-Then start the app as usual. Your database is brought up to date by itself the next time the app starts.
+Your database is brought up to date by itself the next time the app starts.
 
 ### Track 2: plain files (no git)
 
@@ -62,7 +61,7 @@ Then start the app as usual. Your database is brought up to date by itself the n
 curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/install.sh | bash
 ```
 
-It downloads the app's files into the `Mandarinmaxxing` folder of your user and prepares everything it needs. When it finishes it tells you how to open the app: double-click `start.command` inside that folder.
+It downloads the app's files into the `Mandarinmaxxing` folder of your user and prepares everything it needs.
 
 To choose another folder, name it with `MANDARIN_DIR` (it must be empty or not exist yet):
 
@@ -70,11 +69,7 @@ To choose another folder, name it with `MANDARIN_DIR` (it must be empty or not e
 curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/install.sh | MANDARIN_DIR="$HOME/Documents/Mandarinmaxxing" bash
 ```
 
-**No terminal at all (Mac).**
-
-1. On the project's GitHub page press the green **Code → Download ZIP** button and unzip the file (double-click). Put the folder wherever you like, for example in Documents.
-2. Inside the folder, double-click **`start.command`**. The first time, macOS warns that it comes from the internet: right-click the file → **Open** → **Open**.
-3. A Terminal window opens (leave it open while you use the app). The first time it downloads what is missing, which takes a few minutes, and then opens the app in your browser: <http://localhost:4747>. To switch the app off, close that window.
+**No terminal at all (Mac).** On the project's GitHub page press the green **Code → Download ZIP** button and unzip the file (double-click). Put the folder wherever you like, for example in Documents. That is all: there is no install step, because the launcher prepares whatever is missing the first time you run the app.
 
 **To update later:**
 
@@ -93,6 +88,21 @@ curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/insta
 It does not open the app, asks for no administrator password and installs nothing outside that folder: to uninstall, delete the folder.
 
 **The launcher** (`start.command`) runs the install script if Node.js is missing, then starts the app and opens it in your browser. On later runs it only starts the app.
+
+## Run the app
+
+There are two ways to start the app. Which one you use has nothing to do with how you installed it.
+
+**Double-click `start.command`** in the app's folder (Mac), or run `./start.command` in a terminal (Mac or Linux).
+
+- A Terminal window opens and the app appears in your browser at <http://localhost:4747>. Leave the window open while you use the app; close it to switch the app off.
+- The first time, macOS warns that the file comes from the internet: right-click it → **Open** → **Open**.
+- If something is missing (Node.js, the library, the dictionary), it downloads it first. After a ZIP download that is everything, so the first start takes a few minutes.
+
+**Or run `npm start`** in a terminal, in the app's folder, then open <http://localhost:4747> yourself. Stop the app with `Ctrl+C`.
+
+- This needs Node.js installed on your system, which is the case if you got it from <https://nodejs.org> or already had it.
+- If the install script downloaded Node.js for you, it lives inside the app's folder (`.node/`), and your terminal does not know the `npm` command. Use `start.command` in that case.
 
 ### First steps
 

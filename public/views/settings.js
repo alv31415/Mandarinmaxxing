@@ -77,18 +77,23 @@ export async function settingsView(ctx) {
   const KIND = { suggestion: 'Suggestion', example: 'Examples', why: 'Why it is built this way', sentence: 'Sentence explanation' };
   const short = (t, max = 110) => (t.length > max ? t.slice(0, max - 1) + '…' : t);
   async function drawOpinions() {
-    const { opinions } = await api('GET', '/opinions');
+    const { opinions, told } = await api('GET', '/opinions');
     const remove = async (o) => { await api('DELETE', '/opinions/' + o.id); drawOpinions(); };
     fill(opinionsBox,
       h('p', { class: 'muted small' },
-        'The thumbs you give under suggestions, example sentences and explanations. The 8 most recent liked and the 8 most recent disliked of each kind are told to the AI the next time it writes that kind of thing. Answers already saved do not change.'),
+        'The thumbs you give under suggestions, example sentences and explanations. The 8 most recent liked and the 8 most recent disliked of each kind are told to the AI the next time it writes that kind of thing. Answers already saved do not change, unless you ask for one to be written again.'),
       opinions.length ? h('ul', { class: 'opinions' }, opinions.map((o) => h('li', {},
         h('span', { title: o.verdict > 0 ? 'It helped' : 'It did not help' }, o.verdict > 0 ? '👍' : '👎'),
         h('div', {},
           h('div', {}, h('span', { class: 'muted small' }, KIND[o.kind] + (o.kind !== 'suggestion' && o.context ? ` · ${short(o.context, 30)}` : '') + ': '), short(o.text)),
           o.reason ? h('div', { class: 'muted small' }, `“${o.reason}”`) : null),
         h('button', { class: 'btn quiet small', onclick: () => remove(o) }, 'Remove'))))
-        : h('p', { class: 'muted small' }, 'None yet.'));
+        : h('p', { class: 'muted small' }, 'None yet.'),
+      // the very text that is sent, so that what an opinion does is not a guess
+      told.length ? h('details', {}, h('summary', { class: 'muted small' }, 'See what the AI reads from your opinions'),
+        told.map((t) => [
+          h('p', { class: 'muted small' }, `Sent whenever it writes this: ${KIND[t.kind]}`),
+          h('pre', { class: 'told' }, t.text)])) : null);
   }
   await drawOpinions();
 

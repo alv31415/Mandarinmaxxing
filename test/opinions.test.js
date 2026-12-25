@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
 import './helpers.js'; // first: it points the app at a throwaway data folder
-import { addOpinion, listOpinions, removeOpinion, opinionOn, opinionSection, opinionsFor } from '../lib/opinions.js';
+import { addOpinion, listOpinions, removeOpinion, opinionOn, opinionSection, opinionsFor, opinionsTold } from '../lib/opinions.js';
+import { undoRewrite } from '../lib/ai.js';
 import { why } from '../lib/lookup.js';
 import { sentenceNotes } from '../lib/grammar.js';
 import { generateExamples } from '../lib/examples.js';
@@ -86,7 +87,8 @@ test('a new opinion never makes the app ask again; "Write it again" asks once an
       assert.ok(!sent[1].includes('WRITTEN AGAIN'));
 
       // written again: one request, told what there is and why it did not help
-      assert.deepEqual(await why('好', { rewrite: 'answer number 1' }), { why: 'answer number 3', source: 'ai' });
+      const rewritten = await why('好', { rewrite: 'answer number 1' });
+      assert.equal(rewritten.why, 'answer number 3');
       assert.equal(sent.length, 3);
       assert.match(sent[2], /WRITTEN AGAIN\\nWhat they have now: \\"answer number 1\\"\\nIt did NOT help them\. Their reason: I want a picture to remember/);
       // and the new answer is the saved one from now on, whatever is said of it
@@ -94,6 +96,18 @@ test('a new opinion never makes the app ask again; "Write it again" asks once an
       assert.equal((await why('好')).why, 'answer number 3');
       assert.equal((await why('妈')).why, 'answer number 2');
       assert.equal(sent.length, 3);
+
+      // what Settings shows is the very text that is sent, for the kinds that have opinions
+      assert.deepEqual(opinionsTold(), [{ kind: 'why', text: opinionSection('why') }]);
+
+      // the answer a rewrite replaced can be put back, also after another try at it; once only
+      const another = await why('好', { rewrite: 'answer number 3', again: true });
+      assert.equal(another.why, 'answer number 4');
+      assert.equal(another.undo, rewritten.undo);
+      assert.equal(undoRewrite(another.undo), true);
+      assert.deepEqual(await why('好'), { why: 'answer number 1', source: 'ai' });
+      assert.equal(undoRewrite(another.undo), false);
+      assert.equal(sent.length, 4);
     });
   } finally { clear(); openDb().exec('DELETE FROM ai_cache'); }
 });

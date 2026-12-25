@@ -276,3 +276,4 @@ input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API ke
 .opinions { list-style: none; padding: 0; }
 .opinions li { margin: 8px 0; font-size: 14px; display: flex; gap: 10px; align-items: baseline; }
 .opinions li > div { flex: 1; }
+.told { white-space: pre-wrap; font-size: 13px; margin: 4px 0 12px; }

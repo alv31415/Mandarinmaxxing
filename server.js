@@ -11,12 +11,12 @@ import { breakdown, charDetail } from './lib/breakdown.js';
 import { describe, draft, why } from './lib/lookup.js';
 import { stats } from './lib/stats.js';
 import { offlineSuggestions, storedSuggestions, aiSuggestions, suggestionPrompt, pasteSuggestions, dismissSuggestion } from './lib/suggest.js';
-import { aiState, setApiKey } from './lib/ai.js';
+import { aiState, setApiKey, undoRewrite } from './lib/ai.js';
 import { SUGGEST_INSTRUCTIONS } from './lib/prompts.js';
 import { addStarterDeck, STARTER } from './lib/starter.js';
 import { listTags, renameTag, deleteTag } from './lib/tags.js';
 import { sentenceNotes } from './lib/grammar.js';
-import { addOpinion, listOpinions, removeOpinion, opinionOn } from './lib/opinions.js';
+import { addOpinion, listOpinions, removeOpinion, opinionOn, opinionsTold } from './lib/opinions.js';
 import { examplesFor, generateExamples } from './lib/examples.js';
 import { previewText, createText, listTexts, getText, deleteText } from './lib/texts.js';
 import { httpError } from './lib/errors.js';
@@ -134,12 +134,14 @@ const routes = [
   // What you think of what the AI wrote (lib/opinions.js). With ?text= it answers for that one text.
   ['GET', '/api/opinions', ({ query }) => (query.get('text')
     ? { mine: opinionOn(query.get('kind'), query.get('text')) }
-    : { opinions: listOpinions() })],
+    : { opinions: listOpinions(), told: opinionsTold() })],
   ['POST', '/api/opinions', ({ body }) => addOpinion(body)],
   ['DELETE', '/api/opinions/:id', ({ params }) => removeOpinion(id(params.id))],
-  // "Write it again": `current` is the answer on screen; the new one replaces the saved one
-  ['POST', '/api/why/rewrite', ({ body }) => why(body.text, { rewrite: String(body.current ?? '') })],
-  ['POST', '/api/grammar/rewrite', ({ body }) => sentenceNotes(body.text, { rewrite: String(body.current ?? '') })],
+  // "Write it again": `current` is the answer on screen; the new one replaces the saved one, and
+  // comes with `undo`, the key that puts the replaced one back. `again`: another try at the same rewrite.
+  ['POST', '/api/answers/undo', ({ body }) => ({ ok: undoRewrite(String(body.key ?? '')) })],
+  ['POST', '/api/why/rewrite', ({ body }) => why(body.text, { rewrite: String(body.current ?? ''), again: body.again === true })],
+  ['POST', '/api/grammar/rewrite', ({ body }) => sentenceNotes(body.text, { rewrite: String(body.current ?? ''), again: body.again === true })],
 
   ['GET', '/api/stats', () => stats()],
 

@@ -8,7 +8,7 @@ import { cardEditor, memoryTable } from './card-editor.js';
 import { cardForm } from './card-form.js';
 import { speakButton } from './speak.js';
 import { examplesBox } from './examples.js';
-import { opinionBar } from './opinion.js';
+import { opinionBar, undoRewrite } from './opinion.js';
 import { HAN, cardKey } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
 
@@ -27,10 +27,12 @@ function whyBox(text, offline) {
     body.textContent = r.why;
     opinion.replaceChildren(...(r.source !== 'ai' ? [] : [opinionBar({
       kind: 'why', text: r.why, context: text,
-      rewrite: async () => {
-        const next = await api('POST', '/why/rewrite', { text, current: r.why });
+      rewrite: async (another) => {
+        const next = await api('POST', '/why/rewrite', { text, current: r.why, again: another });
         if (next.source === 'ai') show(next); else toast(next.aiError || 'The AI could not write another one.');
       },
+      // a rewrite just made: the one it replaced can be put back, and is then what is asked for again
+      undo: r.undo ? async () => { await undoRewrite(r.undo); show(await api('GET', '/why?text=' + encodeURIComponent(text))); } : null,
     })]));
   };
   if (session.ai) {

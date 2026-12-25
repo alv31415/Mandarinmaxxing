@@ -3,7 +3,7 @@
 import { h, fill } from './dom.js';
 import { api } from './api.js';
 import { session, toast, withBusy } from './common.js';
-import { opinionBar } from './opinion.js';
+import { opinionBar, undoRewrite } from './opinion.js';
 
 /**
  * Returns a box that fills itself in. It shows the built-in notes at once, or the AI's explanation
@@ -23,11 +23,18 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
 
   // The AI's explanation as one text: what an opinion is attached to, and what a rewrite is told you have.
   const asText = (notes) => [notes.overview, ...notes.steps.map((s) => `${s.chunk}: ${s.text}`)].join(' ');
-  const rewrite = async (notes) => {
-    const next = await api('POST', '/grammar/rewrite', { text, current: asText(notes) });
+  const rewrite = async (notes, another) => {
+    const next = await api('POST', '/grammar/rewrite', { text, current: asText(notes), again: another });
     if (next.source !== 'ai') { toast(next.aiError || 'The AI could not write another one.'); return; }
     draw(next);
     if (next.words.length) onWords(next.words);
+  };
+  // After a rewrite: puts back the explanation it replaced, which is then the saved one again.
+  const goBack = async (notes) => {
+    await undoRewrite(notes.undo);
+    const saved = await api('GET', path + '&ai=saved');
+    draw(saved);
+    if (saved.words.length) onWords(saved.words);
   };
 
   // The button for the fuller explanation: asks the AI, then shows its answer in place of the notes.
@@ -71,7 +78,8 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
         h('button', { class: 'btn', onclick: askFuller, title: 'What each part is doing in this sentence, in plain words' },
           `Ask ${session.aiName} to explain this sentence`)) : null,
       notes.source === 'ai' ? opinionBar({
-        kind: 'sentence', text: asText(notes), context: text, question: 'Did this explanation help?', rewrite: () => rewrite(notes),
+        kind: 'sentence', text: asText(notes), context: text, question: 'Did this explanation help?', rewrite: (another) => rewrite(notes, another),
+        undo: notes.undo ? () => goBack(notes) : null,
       }) : null);
   };
 

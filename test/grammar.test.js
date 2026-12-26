@@ -44,7 +44,17 @@ test('with an AI: roles are matched to the words of the tree, and a failure fall
       { chunk: '他会说中文', pinyin: 'tā huì shuō zhōng wén', text: 'He can speak Chinese.', without: '' },
       { chunk: '得', pinyin: 'de', text: 'The glue.', without: 'Without 得 it breaks.' },
     ]);
-    assert.deepEqual(notes.reuse, [{ hanzi: '她会做饭', pinyin: 'tā huì zuò fàn', english: 'She can cook' }, { hanzi: '我会', pinyin: 'wǒ huì', english: 'I can' }]);
+    assert.deepEqual(notes.reuse.map(({ hanzi, pinyin, english }) => ({ hanzi, pinyin, english })),
+      [{ hanzi: '她会做饭', pinyin: 'tā huì zuò fàn', english: 'She can cook' }, { hanzi: '我会', pinyin: 'wǒ huì', english: 'I can' }]);
+    // each sentence to try comes with its words (for adding one as a card) and whether it is a card already
+    assert.deepEqual(notes.reuse[0].parts.map((p) => [p.text, p.pinyin, p.type]), [['她', 'tā', 'char'], ['会', 'huì', 'char'], ['做饭', 'zuò fàn', 'word']]);
+    assert.ok(notes.reuse[0].parts[2].gloss.length > 0);
+    assert.equal(notes.reuse[0].noteId, null);
+    const made = createNote({ hanzi: '她会做饭。', pinyin: 'tā huì zuò fàn', english: 'She can cook' });
+    try {
+      const later = await sentenceNotes(SENTENCE, { ask: async () => reply(words) });
+      assert.equal(later.reuse[0].noteId, made); // found by its characters, whatever the punctuation
+    } finally { deleteNote(made); }
 
     // the roles replace the dictionary meanings in the tree, only when they match it word for word
     assert.equal(applyRoles(tree, notes.words), true);

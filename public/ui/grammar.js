@@ -2,7 +2,8 @@
 // (lib/grammar.js). Shown under a breakdown, for anything longer than one word.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { session, toast, withBusy } from './common.js';
+import { session, toast, withBusy, deckChanged } from './common.js';
+import { openPanel } from './panel.js';
 import { opinionBar, undoRewrite } from './opinion.js';
 
 /**
@@ -20,6 +21,40 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
 
   // Chinese with its pinyin in brackets after it, the way the explanation text itself writes it.
   const zhp = (hanzi, pinyin) => [h('span', { class: 'zh' }, hanzi), pinyin ? h('span', { class: 'py' }, ` (${pinyin})`) : null];
+
+  /**
+   * One "Say it yourself" sentence. Each word is a button that opens the side panel on it, where it
+   * can be looked into and added as a card; "Add as card" adds the whole sentence as the AI wrote it.
+   */
+  const reuseRow = (e) => {
+    // the sentence, word by word; what lies between the words (punctuation) is printed as it is
+    const pieces = [];
+    let rest = e.hanzi;
+    for (const part of e.parts || []) {
+      const at = rest.indexOf(part.text);
+      if (at < 0) continue;
+      if (at > 0) pieces.push(rest.slice(0, at));
+      pieces.push(h('button', { type: 'button', class: 'word', title: 'Look inside, or add it as a card', onclick: () => openPanel(part) }, part.text));
+      rest = rest.slice(at + part.text.length);
+    }
+    pieces.push(rest);
+    const have = () => h('span', { class: 'muted small' }, 'In your cards');
+    const addCard = async (ev) => {
+      const button = ev.target;
+      try {
+        await api('POST', '/notes', { hanzi: e.hanzi, pinyin: e.pinyin, english: e.english, source: 'ai' });
+        toast(`Added ${e.hanzi}`);
+        deckChanged(); // the page behind recounts its cards
+      } catch (err) {
+        if (err.status !== 409) { toast(err.message); return; } // 409: it is a card already, which is what was wanted
+      }
+      button.replaceWith(have());
+    };
+    return h('div', { class: 'reuse' },
+      h('div', {}, h('span', { class: 'zh' }, pieces), e.pinyin ? h('span', { class: 'py' }, ` (${e.pinyin})`) : null),
+      h('div', { class: 'row' }, h('span', { class: 'muted' }, e.english),
+        e.noteId ? have() : h('button', { type: 'button', class: 'btn quiet small', onclick: addCard }, 'Add as card')));
+  };
 
   // The AI's explanation as one text: what an opinion is attached to, and what a rewrite is told you have.
   const asText = (notes) => [notes.overview, ...notes.steps.map((s) => `${s.chunk}: ${s.text}`)].join(' ');
@@ -61,7 +96,8 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
         s.without ? h('div', { class: 'muted without' }, h('b', {}, 'Without it: '), s.without) : null)),
       notes.reuse.length ? [
         h('div', { class: 'why-label mt16' }, 'Say it yourself'),
-        notes.reuse.map((e) => h('div', { class: 'reuse' }, h('div', {}, zhp(e.hanzi, e.pinyin)), h('div', { class: 'muted' }, e.english))),
+        notes.reuse.map(reuseRow),
+        h('p', { class: 'muted small' }, 'Click a word to look inside it or add just that word; “Add as card” adds the whole sentence.'),
       ] : null,
       // offline: general notes on the common words in it
       notes.patterns.map((p) => h('div', { class: 'pattern' },

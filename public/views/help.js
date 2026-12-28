@@ -37,7 +37,7 @@ export function helpView(ctx) {
       row('Texts', 'Learn a passage by heart, line by line.'),
       row('Discover', 'Ready-made word lists to fetch, and suggestions for what to learn next.'),
       row('Stats', 'Your activity, and the radicals and components in your deck.'),
-      row('Settings', 'New cards per day, card directions, tone colours.')),
+      row('Settings', 'New cards per day, card directions, tone colours, and “Download a backup”.')),
 
     h('h2', {}, 'Tags'),
     h('p', {}, 'Tags are labels you make up to group cards, such as “colours” or “top 100”. '

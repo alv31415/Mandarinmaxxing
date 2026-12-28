@@ -134,7 +134,7 @@ sqlite> .quit
 - `data/user.db` holds what you created. It is small and irreplaceable.
 - `data/reference.db` holds dictionary data. It is large and can be rebuilt.
 
-**Why split them.** Rebuilding or upgrading the dictionary can never damage your cards, and backing up means copying one small file. `db.js` opens `user.db` and *attaches* the other file under the name `ref`, so one query can use both (`ref.dict`, `ref.chars`, `ref.hsk`).
+**Why split them.** Rebuilding or upgrading the dictionary can never damage your cards, and a backup is one small file (the "Download a backup" button in Settings, `backupFile()` in `lib/db.js`). The button exists because copying `user.db` by hand is not safe: SQLite writes changes to a side file first (`user.db-wal`, the "write-ahead log") and moves them into `user.db` only now and then, so the main file alone can be missing your latest work. `VACUUM INTO` asks SQLite to write a complete fresh copy, which is correct at any moment. `db.js` opens `user.db` and *attaches* the other file under the name `ref`, so one query can use both (`ref.dict`, `ref.chars`, `ref.hsk`).
 
 ### Tables in user.db
 

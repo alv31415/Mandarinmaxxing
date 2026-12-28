@@ -86,3 +86,27 @@ test('the launcher knows how to open a browser on each system and which Node is 
   assert.equal(openCommand('http://x', 'win32')[0], 'cmd');
   assert.deepEqual(['24.0.0', '26.4.0', '22.19.0', '18.1.0'].map(nodeOk), [true, true, false, false]);
 });
+
+test('the backup is a complete database file, offered as a download', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { mkdtempSync, writeFileSync, readdirSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const { createNote, deleteNote } = await import('../lib/notes.js');
+  const { start } = await import('../server.js');
+  const server = await start(0);
+  const noteId = createNote({ hanzi: '备份', english: 'backup' }); // just written: still only in the side file (WAL)
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/backup`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get('content-disposition'), /^attachment; filename="mandarinmaxxing-backup-\d{4}-\d\d-\d\d\.db"$/);
+    const dir = mkdtempSync(path.join(tmpdir(), 'mandarin-backup-'));
+    writeFileSync(path.join(dir, 'copy.db'), Buffer.from(await res.arrayBuffer()));
+    const copy = new DatabaseSync(path.join(dir, 'copy.db'));
+    assert.equal(copy.prepare("SELECT english FROM notes WHERE hanzi = '备份'").get().english, 'backup');
+    assert.equal(copy.prepare('SELECT COUNT(*) n FROM cards WHERE note_id = ?').get(noteId).n, 3);
+    copy.close();
+    // nothing is left behind in the data folder
+    assert.deepEqual(readdirSync(process.env.MANDARIN_DATA_DIR).filter((f) => f.endsWith('.tmp')), []);
+  } finally { deleteNote(noteId); server.close(); }
+});

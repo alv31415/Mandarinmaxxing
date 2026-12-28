@@ -4,7 +4,7 @@
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { openDb, getSettings, setSettings, ROOT } from './lib/db.js';
+import { openDb, getSettings, setSettings, backupFile, ROOT } from './lib/db.js';
 import { createNote, updateNote, deleteNote, getNote, listNotes } from './lib/notes.js';
 import { nextCard, answer, undo, counts, nextDue } from './lib/scheduler.js';
 import { breakdown, charDetail } from './lib/breakdown.js';
@@ -149,6 +149,8 @@ const routes = [
   ['GET', '/api/stats', () => stats()],
 
   // Ready-made word lists (lib/wordlists.js). Fetching one downloads its words; they become cards a few a day.
+  // the whole deck as one file, saved by the browser like any download (the button is in Settings)
+  ['GET', '/api/backup', () => ({ download: `mandarinmaxxing-backup-${new Date().toLocaleDateString('sv')}.db`, data: backupFile() })],
   ['GET', '/api/lists', () => (feedLists(), listLists())], // feedLists first, so a list just fetched or un-paused shows today's words
   ['POST', '/api/lists/:id/fetch', async ({ params, body }) => fetchList(params.id, { placement: body.placement === true })],
   ['PUT', '/api/lists/:id', ({ params, body }) => updateList(params.id, body)],
@@ -252,7 +254,13 @@ async function handle(req, res) {
         const m = r.method === req.method && r.regex.exec(pathname);
         if (!m) continue;
         const body = req.method === 'GET' ? {} : await readBody(req);
-        return send(200, await r.handler({ params: m.groups || {}, query: url.searchParams, body }));
+        const result = await r.handler({ params: m.groups || {}, query: url.searchParams, body });
+        if (result?.download) { // a file for the browser to save, not JSON for the page (the backup)
+          res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store',
+            'content-length': result.data.length, 'content-disposition': `attachment; filename="${result.download}"` });
+          return res.end(result.data);
+        }
+        return send(200, result);
       }
       throw httpError(404, 'not found');
     }

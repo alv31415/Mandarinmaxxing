@@ -203,7 +203,7 @@ The sandbox uses your real API keys, and so your real credits, unless you add `-
 
 ## Your data
 
-Everything you create lives in `data/user.db`. To back up, copy that file while the app is stopped. `data/reference.db` and `data/raw/` can always be rebuilt with `npm run setup`.
+Everything you create lives in `data/user.db`. **To back up, press "Download a backup" in Settings**: it saves a complete copy of your deck as one file in your Downloads folder. Do not copy `data/user.db` by hand instead: the database keeps its latest changes in a second file beside it (`user.db-wal`), so the main file alone can be missing recent work. To put a backup back: stop the app, delete `user.db`, `user.db-wal` and `user.db-shm` from `data/`, put the backup there named `user.db`, and start the app again. `data/reference.db` and `data/raw/` can always be rebuilt with `npm run setup`.
 
 ## Learn how it works
 

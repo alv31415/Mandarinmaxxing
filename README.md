@@ -156,9 +156,22 @@ Running it again is safe: cards you already have are skipped. Other export forma
 | **Cards** | Search, open, edit and delete everything in your deck. Pinyin can be typed without tones (`huang mao` finds 黄毛). Group cards with tags of your own ("colours", "top 100"); a card can have several. |
 | **Add** | Type a phrase; see its breakdown and which parts you already know; save it as a card. |
 | **Texts** | Learn a passage by heart. Paste a poem, song or dialogue, put one line per row, and save: each line becomes a card, and "what comes next" cards show you the lines before and ask for the following one. |
-| **Discover** | Suggestions: semantic ones from an AI (with an API key, or through any chatbot), and offline ones built from characters you know. |
+| **Discover** | Ready-made word lists to fetch (HSK 1 to 9), and suggestions based on your cards: semantic ones from an AI (with an API key, or through any chatbot), and offline ones built from characters you know. |
 | **Stats** | Review activity, radicals and components across your deck, hardest cards. |
-| **Settings** | New cards per day, directions, listening cards on or off, speaking the answer out loud, target recall, tone colours, how deep a breakdown opens. |
+| **Settings** | New cards per day (separately for your own cards, word lists and texts), directions, listening cards on or off, speaking the answer out loud, target recall, tone colours, how deep a breakdown opens. |
+
+### Word lists
+
+**Discover** offers ready-made lists: the words of the official Chinese proficiency syllabus (HSK, 2025 edition), one list per level, with short meanings written for learners by [Pandarin](https://pandarin.me). The app does not come with these words. Pressing **Fetch** downloads the one list you chose (HSK 1 is about 10 KB) and stores it on your computer.
+
+- **A few words a day.** Fetching makes no cards by itself. Each day the app turns just enough of the list's words into cards to fill the daily limit, most common word first. A list of 1,000 words never lands in your deck at once.
+- **A limit of their own.** List cards have their own "new cards per day" in Settings (9 to start with, about 3 words a day), separate from the limit for your own cards, so working through a list does not slow down what you add yourself. Texts you learn by heart have a third limit of their own (6 to start with). One switch puts everything under a single limit instead.
+- **A pace, not a cap.** **More now** turns the next ten words into cards on the spot, as often as you like. You can start another list at any time, or pause one.
+- **One tag per list.** Every card of a list carries its tag (`HSK 1`), so the Review page can show that list alone. A word you already have as a card is not duplicated: it gets the tag.
+- **Meanings grow with the lists you fetch.** The syllabus gives some words a second meaning at a higher level: 只 is "measure word for animals" (zhī) in HSK 1 and "only" (zhǐ) in HSK 3. With only HSK 1 fetched, the card shows the first. When you fetch HSK 3, the card gains the second ("measure word for animals; (zhǐ) only") and the second tag, and the list's box tells you which cards changed. A card whose English you edited yourself is never overwritten.
+- **Check what I already know first** (optional, off to start with). The check only asks about words you have probably met, going by your cards: words that appear inside one of your cards, and words made only of characters your cards contain. The list's box says how many that is before you start. For each you guess the meaning, see the answer, and say whether you knew it (nothing is typed). Words you knew are set aside and come back once in about three weeks, to confirm; words you did not know become new cards. Guessing first, even wrongly, helps a word stick. Every other word has a character you have never had, so it is taken to be new and arrives at the daily pace without asking; **Check the rest too** goes through those as well, if you want. Leave the check off if you have no patience for it: every word then arrives as a new card, and you press Easy on the ones you know.
+- **Progress.** Each list shows how many of its words are solid (every card answered and expected to last three weeks or more), how many are in your deck, how many wait, and when you would finish at the current pace.
+- **Removing a list** drops its waiting words. The cards you have stay, with their tag.
 
 A breakdown of a long phrase can get large. The buttons above it choose how deep it goes (words, characters or components), and the small **+** and **−** under a word or character open or close just that one.
 
@@ -225,3 +238,4 @@ The code is released under the [MIT + NO CLAUDE licence (MITNC-1.0)](LICENSE): M
 - [CC-CEDICT](https://www.mdbg.net/chinese/dictionary?page=cc-cedict) (CC BY-SA 4.0): dictionary
 - [Make Me a Hanzi](https://github.com/skishore/makemeahanzi) (LGPL / Arphic PL): character decomposition and etymology
 - [complete-hsk-vocabulary](https://github.com/drkameleon/complete-hsk-vocabulary) (MIT): HSK levels and word frequency
+- Word lists: Pandarin (https://pandarin.me), CC BY 4.0. These are the lists offered on the Discover page and the meanings on their cards, downloaded from [Pandarin's repository](https://github.com/NapoleonB17/pandarin-hsk-3.0-vocabulary-list) only when you fetch one. Changes made here: the words are put in order of how common they are, the pinyin is rewritten in this app's style (the list only decides which reading a single character has), and the meanings a word has in several lists are joined on one card

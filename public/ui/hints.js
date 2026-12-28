@@ -19,7 +19,8 @@ const HINTS = {
     'Pinyin and a translation are filled in for you as you type. Check them, add tags if you like, then save.',
   ],
   discover: () => [
-    'Ideas for what to learn next, chosen to reuse characters you already have. Add one with a click, or dismiss it. '
+    'Word lists such as HSK 1 can be fetched here: their words become cards a few each day. Below them are ideas '
+    + 'for what to learn next, chosen to reuse characters you already have. Add one with a click, or dismiss it. '
     + 'An AI can also suggest words connected to your deck, to one tag, or to your interests.',
   ],
   texts: () => [

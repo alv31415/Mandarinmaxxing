@@ -3,6 +3,7 @@ import { h, fill } from '../ui/dom.js';
 import { session, toast, kbd } from '../ui/common.js';
 import { resetHints } from '../ui/hints.js';
 import { issueUrl, FEEDBACK_FORM } from '../shared/feedback.js';
+import { CHECK_EXPLAINED } from '../ui/wordlists.js';
 
 const row = (what, text) => h('tr', {}, h('td', {}, what), h('td', { class: 'muted' }, text));
 
@@ -34,7 +35,7 @@ export function helpView(ctx) {
       row('Cards', 'Search, open and edit your deck.'),
       row('Add', 'Make a new card from any Chinese word or phrase.'),
       row('Texts', 'Learn a passage by heart, line by line.'),
-      row('Discover', 'Suggestions for what to learn next.'),
+      row('Discover', 'Ready-made word lists to fetch, and suggestions for what to learn next.'),
       row('Stats', 'Your activity, and the radicals and components in your deck.'),
       row('Settings', 'New cards per day, card directions, tone colours.')),
 
@@ -44,6 +45,16 @@ export function helpView(ctx) {
     h('p', {}, 'On the Cards page, click a tag to see only its cards. On the Review page, the menu next to the counts '
       + 'switches between all cards and one tag. Each card has a single schedule: reviewing it under one tag counts '
       + 'everywhere, and the daily limit of new cards is shared.'),
+
+    h('h2', {}, 'Word lists'),
+    h('p', {}, 'Discover offers ready-made lists such as HSK 1. The app does not come with their words: “Fetch” downloads the one list you chose. '
+      + 'Its words then become cards a few each day, most common first, and every card of the list carries the list’s tag, so the Review page can show that list alone. '
+      + 'A word you already have as a card is not duplicated; it just gets the tag. The lists and their meanings are by Pandarin (pandarin.me, CC BY 4.0).'),
+    h('p', {}, 'Some words have a second meaning at a higher level: 只 is “measure word for animals” in HSK 1 and “only” in HSK 3. A card shows the meanings of the lists you have fetched. '
+      + 'Fetching the higher list later adds its meaning to the card you already have, and the list’s box on Discover tells you which cards changed. A meaning you edited yourself is left alone.'),
+    h('p', {}, 'Your own cards, word lists and texts each have their own daily limit of new cards (Settings), so none of them slows the others down; one switch there puts everything under a single limit instead. '
+      + 'The limit is a pace, not a cap: “More now” turns the next ten words into cards on the spot, as often as you like, and you can start another list at any time.'),
+    h('p', {}, h('b', {}, 'Check what I already know first'), ' is an optional switch on each list. ', CHECK_EXPLAINED),
 
     h('h2', {}, 'Tips'),
     h('p', {}, 'Click any character in a breakdown tree to see its meaning, its parts and why it is built that way.'),

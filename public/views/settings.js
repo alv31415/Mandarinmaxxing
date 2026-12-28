@@ -102,12 +102,34 @@ export async function settingsView(ctx) {
     h('input', { type: 'checkbox', checked: s[key], onchange: (e) => save({ [key]: e.target.checked }) }),
     label);
   // keep what was typed inside 0-500 whole cards, the range the server accepts
-  const saveNewPerDay = (e) => save({ newPerDay: Math.min(500, Math.max(0, Math.round(Number(e.target.value)) || 0)) });
+  const wholeCards = (e) => Math.min(500, Math.max(0, Math.round(Number(e.target.value)) || 0));
+  const saveNewPerDay = (e) => save({ newPerDay: wholeCards(e) }).then(drawLoad);
+  // What the limits add up to. The factor is a rule of thumb, not a measurement: with the
+  // standard 90% recall, each new card a day ends up costing roughly nine reviews a day after a year.
+  const load = h('p', { class: 'muted small' });
+  function drawLoad() {
+    const t = session.settings, perDay = t.newPerDay + (t.oneNewLimit ? 0 : t.listNewPerDay + t.textNewPerDay);
+    fill(load, t.oneNewLimit ? `One limit: up to ${perDay} new cards a day in all. ` : `If all three are in use, that is up to ${perDay} new cards a day. `,
+      `As a rough guide, each new card a day ends up costing about 9 reviews a day, so after a year at ${perDay} a day expect around ${perDay * 9} reviews a day. `
+      + 'Lower the numbers if the reviews pile up.');
+  }
+  drawLoad();
 
   fill(ctx.page,
     h('h1', {}, 'Settings'),
-    h('label', {}, 'New cards per day'),
+    h('label', {}, 'New cards per day (your own cards)'),
     h('input', { type: 'number', min: 0, max: 500, value: s.newPerDay, onchange: saveNewPerDay }),
+    h('label', {}, 'New cards per day from word lists (the lists you fetch on the Discover page)'),
+    h('input', { type: 'number', min: 0, max: 500, value: s.listNewPerDay, onchange: (e) => save({ listNewPerDay: wholeCards(e) }).then(drawLoad) }),
+    h('label', {}, 'New cards per day from texts (the passages you learn by heart on the Texts page)'),
+    h('input', { type: 'number', min: 0, max: 500, value: s.textNewPerDay, onchange: (e) => save({ textNewPerDay: wholeCards(e) }).then(drawLoad) }),
+    h('label', { class: 'check' },
+      h('input', { type: 'checkbox', checked: s.oneNewLimit, onchange: (e) => save({ oneNewLimit: e.target.checked }).then(drawLoad) }),
+      'Use one limit for everything: word-list and text cards count inside “New cards per day”'),
+    h('p', { class: 'muted small' }, 'Kept separate, your own cards, word lists and texts each get their own new cards every day, so none of them slows the others down. '
+      + 'With one limit, the oldest cards come first whatever they belong to. A word has up to three cards (Chinese → English, English → Chinese, listening) and meets one of them a day, '
+      + 'so 9 cards a day is about 3 new words a day; a line of a text has a fourth card, “what comes next”. “More now” on a word list adds to the day’s limit.'),
+    load,
     h('label', {}, 'Directions to study'),
     h('select', { onchange: (e) => save({ directions: e.target.value }) }, options(DIRECTIONS, s.directions)),
     checkbox('listening', 'Also study listening cards: hear the Chinese, then type what you heard'),

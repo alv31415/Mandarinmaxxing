@@ -56,6 +56,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `lib/starter.js` | The example cards offered to a new user |
 | `lib/stats.js` | Statistics |
 | `lib/suggest.js` | Suggestions: offline, via the AI, or pasted back from a chatbot |
+| `lib/wordlists.js` | Ready-made word lists (HSK 1, …): the catalogue, fetching one, turning its words into cards a few a day, "check what I already know" |
 | `lib/prompts.js` | What the AI is asked, and the form its answer must have |
 | `lib/opinions.js` | Your thumbs up and down on what the AI wrote, and how they are told to it |
 | `lib/ai.js` | The providers (Claude, OpenAI, Gemini), their API keys, and sending a question |
@@ -67,7 +68,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 |---|---|
 | `public/index.html` | The fixed frame: header, navigation, and the empty `<main>` the pages are drawn into |
 | `public/app.js` | The router: which page to show for which address |
-| `public/views/*.js` | One file per page: `review`, `cards`, `note`, `add`, `texts` (the list and the paste form), `text` (one text), `discover`, `stats`, `settings`, `help` |
+| `public/views/*.js` | One file per page: `review`, `cards`, `note`, `add`, `texts` (the list and the paste form), `text` (one text), `discover`, `check` (a word list's "check what I already know"), `stats`, `settings`, `help` |
 | `public/ui/dom.js` | `h()`, the function every element on screen is built with |
 | `public/ui/api.js` | `api()`, the function every request to the server goes through, and `apiOrNull()` for things that may have been deleted |
 | `public/ui/common.js` | Shared small pieces: messages, Chinese text with pinyin, labels, form helpers |
@@ -79,6 +80,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/ui/grammar.js` | The "How this sentence works" box under a breakdown |
 | `public/ui/opinion.js` | The two thumbs under something the AI wrote, and "Write it again" |
 | `public/ui/examples.js` | The "In context" list of example sentences |
+| `public/ui/wordlists.js` | The "Word lists" part of the Discover page |
 | `public/ui/tags.js`, `hints.js` | The tag picker; the first-visit hints |
 | `public/style.css` | All styling |
 
@@ -150,6 +152,8 @@ sqlite> .quit
 | `ai_cache` | A stored AI answer | `key`, `response` |
 | `splits` | A stretch of Chinese the AI cut into words differently from the dictionary rules | `text`, `words` |
 | `opinions` | What you thought of something the AI wrote | `kind`, `verdict`, `reason`, `text`, `context` |
+| `word_lists` | A ready-made list you fetched | `id`, `tag`, `placement`, `paused`, `extra_day`, `extra_cards`, `notice` |
+| `list_words` | One word of a fetched list | `list_id`, `position`, `key`, `hanzi`, `pinyin`, `senses`, `met` |
 | `settings` | One setting | `key`, `value` |
 
 **Why notes and cards are separate.** A phrase has one set of facts (characters, pinyin, meaning) but several things to remember, and you forget them at different rates. So each gets its own card with its own schedule, told apart by `cards.direction`:
@@ -230,7 +234,7 @@ New cards first pass through short **learning steps** (1, 5, 10 minutes) so you 
 
 1. Cards in a learning step that are due.
 2. Review cards that are due, most overdue first.
-3. A new card, if today's limit is not used up.
+3. A new card, if today's limit is not used up. There are three limits: one for your own cards, one for cards made by a word list and one for the lines of a text (section 7).
 4. A learning card due within 20 minutes, so a session can finish.
 
 Two details worth knowing:
@@ -340,6 +344,30 @@ Both kinds of suggestion follow one principle: a good next word is useful and cl
 **The AI.** The server sends your deck (characters and meanings only) and asks for opposites, missing members of sets, same-topic words, and register variants, each tied to a specific card with a one-line reason. The reply is then checked by code: duplicates are dropped, pinyin that is empty or has the wrong syllable count is replaced from the dictionary (`pinyinFits()`), and new characters are counted the same way as offline.
 
 **Why both.** The dictionary knows which characters words share but not that 早安 is the counterpart of 晚安. The AI knows that, but needs a network and credits. The offline list is always there.
+
+### Word lists (`lib/wordlists.js`)
+
+A word list is somebody else's selection of useful words, here the levels of the HSK syllabus. Five decisions shape the code.
+
+**The words are not in the app.** `CATALOGUE` holds only a description of each list and its address. `fetchList()` downloads the one you asked for, a small CSV file (a table written as text, read by `parseCsv()`), and stores it in `list_words`, most common word first. The order comes from the frequency rank already in the reference database. A downloaded file is somebody else's data, so `readList()` checks every row and skips whatever is not shaped like a word.
+
+**The meanings come from a learner's list, not from the dictionary.** The lists and their English are [Pandarin's](https://pandarin.me) (CC BY 4.0). The first version took the meanings from CC-CEDICT, the dictionary behind the rest of the app, and that failed in an instructive way. A dictionary records every sense a word has ever had, in no order of usefulness: its entry for 给 begins "to; for; for the benefit of" and reaches "to give" fourth; 只 came out as "grain that has begun to ripen". Cutting an entry to card length keeps whatever happens to come first. On the 137 single characters of HSK 1, that missed the everyday meaning of about 12 and was noisy for 10 more; Pandarin's list missed none. The dictionary is still the right tool for what it is used for elsewhere: pinyin, splitting, and looking a word up. The pinyin on a list card is also still the app's own, one syllable per character; the list is only asked which reading a single character has (`cardPinyin()`), because 只 is zhī on this list and the dictionary cannot know that.
+
+**A word can be on two lists with two meanings.** The syllabus lists 只 at level 1 (zhī, "measure word for animals") and again at level 3 (zhǐ, "only"). Each list keeps its own meanings for a word in `list_words.senses`. What a card says is worked out from the lists you have fetched (`cardFields()`): the meanings of all of them in level order, a different reading marked in brackets (`mergeSenses()`). So with HSK 1 alone the card says "measure word for animals". Fetching HSK 3 later changes it to "measure word for animals; (zhǐ) only", but only if the card was made by a list and still says exactly what the lists gave it: a meaning you edited is yours and is left alone. The cards that changed are written to `word_lists.notice`, and the Discover page lists them until you press "Got it".
+
+**A list word is not a card.** Nothing is added to your deck by fetching. A word becomes a note, with its cards, only when one of three functions makes it: `feedLists()` (the daily pace), `moreNow()` (ten at once) or `judgeWord()` (the check). No column records which words have become cards. A word is "waiting" exactly while no note has its characters: `list_words.key` is compared with `notes.card_key`, the same key that forbids duplicate cards. Two things follow for free: a card you made yourself counts for the list, and deleting a card makes its word wait again, which is how the check page undoes a verdict.
+
+**The tag follows the list, not the other way round.** Which words belong to a list is decided by `list_words`. The tag is only a label put on the cards so the Review page can filter by it: on fetching, for the cards you already have, and in `createNote()` for every card made later, by any route. Removing the tag from a card does not take the word out of the list's progress.
+
+**Three limits on new cards (`allowances()` in `lib/scheduler.js`).** A note made by a list has `source = 'list'`, and a line of a text has `source = 'text'`. New cards are counted in three pools: your own, the lists', and the texts' (a text's lines and every "what comes next" card). Each pool is counted against its own setting (`newPerDay`, `listNewPerDay`, `textNewPerDay`), so none can use up another's day. With `oneNewLimit` on there is one pool, limited by `newPerDay`. `feedLists()` runs before the queue is read and makes just enough notes for today's list limit to be usable: it compares the limit with `readyNewNotes()`, the number of phrases that still have a new card to show today. Because a phrase shows only one new card a day, 9 cards a day works out at about 3 new words a day when all three kinds of card are studied. "More now" stores how many words it added in `word_lists.extra_cards` together with the day, and the limit grows by that much for that day only.
+
+**The check (`judgeWord()`).** A word you say you know still gets cards, but they skip the learning steps: `knownCard()` in `lib/fsrs.js` puts them in the review state with a stability of 21 days, due in 21, 24 and 27 days so the three cards of a word do not answer each other. From then on they are ordinary cards, so a wrong claim corrects itself: "again" at that first review sends the card to relearning. A word you did not know becomes a plain new card. The check is optional per list (`word_lists.placement`).
+
+**The check asks only about words you have probably met (`classify()`).** Asking about all 300 words of a list would be tedious, and your deck already says a lot. Each list word gets a number in `list_words.met`: 2 if the word appears inside one of your cards (我们 inside 我们去吧), 1 if it does not but every character of it is in your cards (今天, when you have 今年 and 明天), 0 if it has a character you have never had. "Your cards" means the ones you made yourself, plus list cards you have started studying or said you knew; a list card still waiting to be studied says nothing about what you know. The check asks about the 2s and then the 1s. The 0s are taken to be new: while the check is on, `feedLists()` and `moreNow()` hand out only those, and hold the others back for you to judge. "Check the rest too" is the same page over the 0s (`?rest=1`), for anyone who knows words the deck gives no hint of.
+
+The number is stored, not worked out on every request, so that the questions do not shift under you while the list's own new cards arrive. It is worked out when the list is fetched and again whenever the check is switched on. The column was added after the first version of the lists, which is what step 5 of `MIGRATIONS` in `lib/db.js` is for; lists fetched before it are filled in the first time they are looked at (`classifyMissing()`).
+
+The page shows a list's progress from `listState()`: how many words are cards, how many are solid (every studied card answered and with a stability of three weeks or more), and a finish date, which is the cards still to be met divided by the daily pace.
 
 ## 8. The AI (`lib/ai.js` and `lib/prompts.js`)
 
@@ -484,6 +512,7 @@ All styling is in `public/style.css`: the page code only names classes. The one 
 | Change what the AI is asked | The `system` texts in `lib/prompts.js` (for suggestions, also on the Discover page) |
 | Let another kind of AI answer be judged | Add the kind to `KINDS` and `WHAT` in `lib/opinions.js`, pass `opinionSection(kind)` as `extra` where it is requested, and put an `opinionBar` under it on the page |
 | Change how offline suggestions are ranked | `offlineSuggestions()` in `lib/suggest.js` |
+| Offer another word list | An entry in `CATALOGUE` in `lib/wordlists.js` (its address, and a description); if the file is not a CSV with `Word`, `Pinyin` and `Meaning` columns, teach `readList()` to read it |
 | Change the example cards for new users | `STARTER` in `lib/starter.js` |
 | Add a statistic | Compute it in `lib/stats.js`, draw it in `public/views/stats.js` |
 | Add a setting | A default and a validity rule in `lib/db.js`, a control in `public/views/settings.js`. No database upgrade step is needed: settings are stored as key/value rows |

@@ -1,0 +1,283 @@
+// Ready-made word lists (lib/wordlists.js): fetching, the daily feed, "More now", the check, and
+// the two daily limits on new cards (lib/scheduler.js).
+// Run all tests with: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DAY, quietDay } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { openDb, setSettings } from '../lib/db.js';
+import { createNote, deleteNote, getNote } from '../lib/notes.js';
+import { nextCard, answer, counts } from '../lib/scheduler.js';
+import { fetchList, removeList, updateList, feedLists, moreNow, checkWords, judgeWord, listLists, readList, parseCsv, mergeSenses } from '../lib/wordlists.js';
+
+const db = openDb();
+// What a download gives: the list's file, as text. Deliberately not in order of how common the words are,
+// with a quoted field, a word listed twice, and a row that is not a word.
+const FILE = `\uFEFFNo.,Word,Pinyin,Meaning
+1,苹果,píngguǒ,apple
+2,的,de,"of, 's"
+3,香蕉,xiāngjiāo,banana
+4,我们,wǒmen,we
+5,西瓜,xīguā,watermelon
+6,葡萄,pútao,grape
+7,橘子,júzi,tangerine
+8,草莓,cǎoméi,strawberry
+9,苹果,píngguǒ,"an ""apple"" again"
+10,not a word,x,y
+`;
+// Two small lists that share words: 只 and 还 have one reading in the first and another in the second.
+const FILE_1B = 'No.,Word,Pinyin,Meaning\n1,只,zhī,measure word for animals\n2,还,hái,still; yet\n';
+const FILE_3 = 'No.,Word,Pinyin,Meaning\n1,只,zhǐ,only\n2,还,huán,"to return, to give back (huán)"\n';
+const download = async () => FILE;
+const listNotes = () => db.prepare("SELECT hanzi FROM notes WHERE source = 'list' ORDER BY id").all().map((n) => n.hanzi);
+const state = (id = 'hsk-1') => listLists(Date.now(), db).lists.find((l) => l.id === id).fetched;
+
+/** Runs the body with a freshly fetched list and the given settings, then puts everything back. */
+async function withList(settings, fn, { placement = false, own = [] } = {}) {
+  setSettings({ newPerDay: 12, listNewPerDay: 9, oneNewLimit: false, directions: 'both', listening: true, ...settings });
+  for (const hanzi of own) createNote({ hanzi, english: 'one of my own' }, db); // cards you had before the list
+  await fetchList('hsk-1', { placement, download }, db);
+  try { await fn(); } finally {
+    removeList('hsk-1', db);
+    for (const n of db.prepare('SELECT id FROM notes').all()) deleteNote(n.id, db);
+    setSettings({ newPerDay: 12, listNewPerDay: 9, oneNewLimit: false });
+  }
+}
+
+test('a fetched list is stored most common first, without repeats or junk', async () => {
+  await withList({}, () => {
+    const words = db.prepare("SELECT hanzi FROM list_words WHERE list_id = 'hsk-1' ORDER BY position").all().map((w) => w.hanzi);
+    // by the frequency rank in the reference data; 草莓 has none there, so it goes last
+    assert.deepEqual(words, ['的', '我们', '苹果', '香蕉', '葡萄', '橘子', '西瓜', '草莓']);
+    assert.equal(listNotes().length, 0); // fetching makes no cards by itself
+    assert.deepEqual([state().total, state().cards, state().waiting], [8, 0, 8]);
+  });
+});
+
+test('reading a list file: quoted fields, a word listed twice, the reading of a single character', () => {
+  assert.deepEqual(parseCsv('a,"b, c","d ""e"""\r\n\r\nf,,g'), [['a', 'b, c', 'd "e"'], ['f', '', 'g']]);
+  const words = readList(FILE, db);
+  assert.equal(words.length, 8);
+  assert.equal(mergeSenses(words.find((w) => w.hanzi === '的').senses), "of, 's");
+  assert.equal(mergeSenses(words.find((w) => w.hanzi === '苹果').senses), 'apple; an "apple" again');
+  assert.equal(words.find((w) => w.hanzi === '我们').pinyin, 'wǒ men');           // our own pinyin, one syllable per character
+  const zhi = readList(FILE_1B, db).find((w) => w.hanzi === '只');
+  assert.deepEqual([zhi.hanzi, zhi.pinyin], ['只', 'zhī']);                       // the list says which reading is meant
+  assert.equal(mergeSenses([{ reading: 'zhī', meaning: 'measure word for animals' }, { reading: 'zhǐ', meaning: 'only' }]), 'measure word for animals; (zhǐ) only');
+  assert.equal(mergeSenses([{ reading: 'hái', meaning: 'still; yet' }, { reading: 'huán', meaning: 'to return, to give back (huán)' }]), 'still; yet; to return, to give back (huán)');
+  assert.throws(() => readList('just some text', db), (e) => e.status === 502);
+  assert.throws(() => readList('No.,Word,Pinyin,Meaning\n1,abc,x,y\n', db), (e) => e.status === 502);
+});
+
+test('a later list adds its meaning to the card an earlier list made, and says so', async () => {
+  setSettings({ listNewPerDay: 9 });
+  await fetchList('hsk-1', { placement: true, download: async () => FILE_1B }, db);
+  const now = quietDay();
+  const zhi = judgeWord('hsk-1', '只', false, now, db).noteId;
+  const hai = judgeWord('hsk-1', '还', false, now, db).noteId;
+  db.prepare("UPDATE notes SET english = 'still (my own wording)' WHERE id = ?").run(hai); // edited by hand
+  try {
+    assert.deepEqual([getNote(zhi, db).pinyin, getNote(zhi, db).english, getNote(zhi, db).tags], ['zhī', 'measure word for animals', ['HSK 1']]);
+    const third = await fetchList('hsk-3', { download: async () => FILE_3 }, db);
+    assert.deepEqual([getNote(zhi, db).pinyin, getNote(zhi, db).english], ['zhī', 'measure word for animals; (zhǐ) only']);
+    assert.deepEqual(getNote(zhi, db).tags, ['HSK 1', 'HSK 3']);                 // the second tag arrives with the second list
+    assert.equal(getNote(hai, db).english, 'still (my own wording)');           // your own wording is left alone
+    assert.deepEqual(third.merged, [{ noteId: zhi, hanzi: '只', before: 'measure word for animals', after: 'measure word for animals; (zhǐ) only' }]);
+    assert.deepEqual(updateList('hsk-3', { seen: true }, db).merged, []);
+    // a word that becomes a card after both lists are there starts with the merged meaning
+    deleteNote(hai, db);
+    assert.equal(checkWords('hsk-1', { rest: true }, db).words.find((w) => w.hanzi === '还').english, 'still; yet; to return, to give back (huán)');
+  } finally {
+    removeList('hsk-1', db); removeList('hsk-3', db);
+    for (const n of db.prepare('SELECT id FROM notes').all()) deleteNote(n.id, db);
+  }
+});
+
+test('cards you already have get the list tag, and so does one you add by hand later', async () => {
+  const mine = createNote({ hanzi: '苹果', english: 'apple' }, db);
+  await withList({}, () => {
+    assert.deepEqual(getNote(mine, db).tags, ['HSK 1']);
+    assert.equal(state().cards, 1);
+    const later = createNote({ hanzi: '西瓜！', english: 'watermelon', tags: ['fruit'] }, db);
+    assert.deepEqual(getNote(later, db).tags, ['fruit', 'HSK 1']);
+    assert.equal(state().cards, 2);
+  });
+});
+
+test('the feed makes only as many cards as the day can use', async () => {
+  await withList({ listNewPerDay: 2 }, () => {
+    const now = quietDay();
+    assert.equal(feedLists(now, db), 2);
+    assert.deepEqual(listNotes(), ['的', '我们']);       // the two most common, not all eight
+    assert.equal(feedLists(now, db), 0);                // asking again changes nothing
+    assert.equal(counts(now, db).new, 2);
+    for (let i = 0; i < 2; i++) answer(nextCard(now, db).id, 4, { now });
+    assert.equal(nextCard(now, db), null);              // today's two are done
+    assert.equal(feedLists(now, db), 0);                // and no more arrive today
+    // tomorrow the same two words still have new cards (the other directions), so no new word is needed yet
+    assert.equal(feedLists(now + DAY, db), 0);
+    setSettings({ listNewPerDay: 3 });
+    assert.equal(feedLists(now + DAY, db), 1);
+    assert.deepEqual(listNotes(), ['的', '我们', '苹果']);
+    assert.equal(db.prepare("SELECT english FROM notes WHERE hanzi = '的'").get().english, "of, 's"); // the list's meaning, as written
+  });
+});
+
+test('list cards and your own cards have separate daily limits, unless you share one', async () => {
+  await withList({ newPerDay: 1, listNewPerDay: 1 }, () => {
+    const now = quietDay();
+    createNote({ hanzi: '自己一', english: 'own one' }, db);
+    createNote({ hanzi: '自己二', english: 'own two' }, db);
+    feedLists(now, db);
+    assert.equal(counts(now, db).new, 2);               // one of each
+    const first = nextCard(now, db), second = (answer(first.id, 4, { now }), nextCard(now, db));
+    assert.deepEqual([first.hanzi, second.hanzi].sort(), ['的', '自己一'].sort());
+    answer(second.id, 4, { now });
+    assert.equal(nextCard(now, db), null);
+    assert.equal(counts(now, db).limitReached, true);
+
+    // one shared limit: your own cards come first, and list words only fill what is left
+    setSettings({ oneNewLimit: true, newPerDay: 2 });
+    const next = now + DAY;
+    assert.equal(feedLists(next, db), 0);
+    assert.equal(counts(next, db).new, 2);
+    setSettings({ newPerDay: 4 });
+    assert.equal(feedLists(next, db), 1);               // 自己一, 自己二 and 的 still have new cards: room for one more word
+    assert.equal(counts(next, db).new, 4);
+  });
+});
+
+test('the lines of a text have a daily limit of their own too', async () => {
+  const { createText, deleteText } = await import('../lib/texts.js');
+  setSettings({ newPerDay: 1, textNewPerDay: 2, oneNewLimit: false });
+  const own = createNote({ hanzi: '自己三', english: 'own three' }, db);
+  const text = createText({ title: 'limit poem', lines: [{ hanzi: '床前明月光', english: 'a' }, { hanzi: '疑是地上霜', english: 'b' }, { hanzi: '举头望明月', english: 'c' }] }, db);
+  try {
+    const now = quietDay();
+    assert.equal(counts(now, db).new, 3);               // one of your own and two lines
+    const seen = [];
+    for (let c = nextCard(now, db); c; c = nextCard(now, db)) { seen.push(c.hanzi); answer(c.id, 4, { now }); }
+    assert.deepEqual(seen.sort(), ['自己三', '床前明月光', '疑是地上霜'].sort());
+    assert.equal(counts(now, db).limitReached, true);
+    setSettings({ oneNewLimit: true, newPerDay: 2 });   // one limit for everything
+    assert.equal(counts(now + DAY, db).new, 2);
+  } finally {
+    deleteText(text.id ?? text, { cards: true }, db); deleteNote(own, db);
+    setSettings({ newPerDay: 12, textNewPerDay: 6, oneNewLimit: false });
+  }
+});
+
+test('"More now" adds ten words at most and makes room for them today', async () => {
+  await withList({ listNewPerDay: 1 }, () => {
+    const now = quietDay();
+    feedLists(now, db);
+    const { added } = moreNow('hsk-1', now, db);
+    assert.equal(added, 7);                             // the list only had seven more
+    assert.equal(counts(now, db).new, 8);
+    assert.equal(moreNow('hsk-1', now, db).added, 0);
+    assert.equal(counts(now + DAY, db).new, 1);         // the extra room was for that day only
+  });
+});
+
+test('a paused list feeds nothing', async () => {
+  await withList({}, () => {
+    const now = quietDay();
+    updateList('hsk-1', { paused: true }, db);
+    assert.equal(feedLists(now, db), 0);
+    assert.throws(() => updateList('hsk-1', { paused: 'yes' }, db), (e) => e.status === 400);
+  });
+});
+
+test('with the check on, words you have probably met wait for it and the rest arrive as new cards', async () => {
+  // 我们 and 苹果 appear inside a card; 西瓜 does not, but both its characters are in cards; the other five have unseen characters
+  await withList({}, () => {
+    const now = quietDay();
+    assert.deepEqual([state().toCheck, state().assumedNew], [3, 5]);
+    const first = checkWords('hsk-1', {}, db);
+    assert.deepEqual(first.words.map((w) => w.hanzi), ['我们', '苹果', '西瓜']);   // inside a card first, then by how common
+    assert.deepEqual([first.left, first.restLeft, first.rest], [3, 5, false]);
+    // the optional second pass asks about the words taken to be new
+    const rest = checkWords('hsk-1', { rest: true, limit: 2 }, db);
+    assert.deepEqual([rest.words.map((w) => w.hanzi), rest.left, rest.rest], [['的', '香蕉'], 5, true]);
+    assert.equal(judgeWord('hsk-1', '的', true, now, db, { rest: true }).left, 4);
+    // the feed and "More now" hand out only the words the check does not ask about
+    assert.equal(feedLists(now, db), 4);
+    assert.deepEqual(listNotes(), ['的', '香蕉', '葡萄', '橘子', '草莓']);
+    assert.equal(moreNow('hsk-1', now, db).added, 0);
+    assert.deepEqual([state().toCheck, state().assumedNew], [3, 0]);
+    // with the check switched off, the words it was holding back are handed out like the others
+    updateList('hsk-1', { placement: false }, db);
+    assert.equal(moreNow('hsk-1', now, db).added, 3);
+  }, { placement: true, own: ['我们去吃苹果吧', '西边', '黄瓜'] });
+});
+
+test('what you have probably met is judged from your own cards, and afresh when the check is switched on', async () => {
+  await withList({}, () => {
+    const now = quietDay();
+    assert.deepEqual([state().toCheck, state().assumedNew], [0, 8]);              // an empty deck: nothing to ask
+    // a list card you have not studied yet says nothing about what you know …
+    feedLists(now, db);
+    createNote({ hanzi: '吃香蕉', english: 'to eat a banana' }, db);
+    updateList('hsk-1', { placement: false }, db);
+    updateList('hsk-1', { placement: true }, db);
+    assert.equal(state().toCheck, 0);                                           // 香蕉 is a card already, so it is not waiting at all
+    // … but a card of your own does
+    for (const n of db.prepare("SELECT id FROM notes WHERE source = 'list'").all()) deleteNote(n.id, db);
+    assert.equal(state().toCheck, 1);
+    assert.deepEqual(checkWords('hsk-1', {}, db).words.map((w) => w.hanzi), ['香蕉']);
+  }, { placement: true });
+});
+
+test('the check: a known word comes back in about three weeks, an unknown one is a new card', async () => {
+  await withList({}, () => {
+    const now = quietDay();
+    assert.deepEqual(checkWords('hsk-1', { limit: 3 }, db).words.map((w) => w.hanzi), ['的', '我们', '苹果']);
+    const before = counts(now, db).new;
+    const knew = judgeWord('hsk-1', '的', true, now, db);
+    const not = judgeWord('hsk-1', '我们', false, now, db);
+    assert.equal(not.left, 1);
+    const cards = (id) => getNote(id, db).cards;
+    assert.deepEqual(cards(knew.noteId).map((c) => [c.state, Math.round((c.due - now) / DAY)]), [[2, 21], [2, 24], [2, 27]]);
+    assert.ok(cards(not.noteId).every((c) => c.state === 0));
+    assert.equal(counts(now, db).new, before + 3);      // only the unknown word's three cards are new
+    assert.throws(() => judgeWord('hsk-1', '的', true, now, db), (e) => e.status === 409);
+    assert.throws(() => judgeWord('hsk-1', '没有', true, now, db), (e) => e.status === 404);
+    // three weeks on the known word is asked like any review; "again" sends it to relearning
+    const due = nextCard(now + 21 * DAY + 1000, db);
+    assert.deepEqual([due.hanzi, due.direction], ['的', 'zh2en']);
+    answer(due.id, 1, { now: now + 21 * DAY + 1000 });
+    assert.equal(cards(knew.noteId)[0].state, 3);
+    // undoing a verdict = deleting the card: the word waits again
+    deleteNote(not.noteId, db);
+    assert.equal(checkWords('hsk-1', { limit: 1 }, db).words[0].hanzi, '我们');
+  }, { placement: true, own: ['的确', '我们好', '吃苹果'] });
+});
+
+test('progress: cards, solid words and a finish date', async () => {
+  await withList({ listNewPerDay: 3 }, () => {
+    const now = quietDay();
+    judgeWord('hsk-1', '的', true, now, db);
+    let s = listLists(now, db).lists[0].fetched;
+    assert.deepEqual([s.cards, s.solid, s.waiting], [1, 0, 7]);        // claimed, not yet shown: not solid
+    for (const c of getNote(db.prepare("SELECT id FROM notes WHERE hanzi = '的'").get().id, db).cards) answer(c.id, 3, { now: c.due });
+    s = listLists(now + 30 * DAY, db).lists[0].fetched;
+    assert.equal(s.solid, 1);
+    // 7 waiting words x 3 cards each = 21 cards at 3 a day = 7 days
+    assert.equal(Math.round((s.finish - (now + 30 * DAY)) / DAY), 7);
+    updateList('hsk-1', { paused: true }, db);
+    assert.equal(listLists(now, db).lists[0].fetched.finish, null);
+  });
+});
+
+test('removing a list keeps its cards and their tag', async () => {
+  setSettings({ listNewPerDay: 2 });
+  await fetchList('hsk-1', { download }, db);
+  feedLists(quietDay(), db);
+  removeList('hsk-1', db);
+  assert.equal(state(), null);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM list_words').get().n, 0);
+  const notes = db.prepare("SELECT id FROM notes WHERE source = 'list'").all();
+  assert.equal(notes.length, 2);
+  assert.ok(notes.every((n) => getNote(n.id, db).tags.includes('HSK 1')));
+  notes.forEach((n) => deleteNote(n.id, db));
+  await assert.rejects(fetchList('nope', { download }, db), (e) => e.status === 404);
+});

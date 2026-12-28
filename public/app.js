@@ -22,12 +22,13 @@ import { textView } from './views/text.js';
 import { statsView } from './views/stats.js';
 import { settingsView } from './views/settings.js';
 import { helpView } from './views/help.js';
+import { checkView } from './views/check.js';
 
 // address -> view. '#/note/12' uses the 'note' view with 12 as its argument.
 const VIEWS = {
   review: reviewView, cards: cardsView, note: noteView, add: addView,
   discover: discoverView, stats: statsView, settings: settingsView, help: helpView,
-  texts: textsView, text: textView,
+  texts: textsView, text: textView, check: checkView,
 };
 
 // The keyboard shortcuts of the page on screen (only Review has any). A view sets it with ctx.onKey().
@@ -74,8 +75,8 @@ async function route() {
   deckChangedHandler = null;
   closePanel();
   hush(); // stop a sentence still being read out on the page being left
-  // a card's page belongs to the Cards tab, and one text's page to the Texts tab
-  const navName = { note: 'cards', text: 'texts' }[viewName] || viewName;
+  // a card's page belongs to the Cards tab, one text's page to the Texts tab, a list's check to Discover
+  const navName = { note: 'cards', text: 'texts', check: 'discover' }[viewName] || viewName;
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#/' + navName));
 
   const page = h('main', { id: 'app' });

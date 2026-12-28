@@ -19,6 +19,7 @@ import { sentenceNotes } from './lib/grammar.js';
 import { addOpinion, listOpinions, removeOpinion, opinionOn, opinionsTold } from './lib/opinions.js';
 import { examplesFor, generateExamples } from './lib/examples.js';
 import { previewText, createText, listTexts, getText, deleteText } from './lib/texts.js';
+import { listLists, fetchList, updateList, removeList, moreNow, feedLists, checkWords, judgeWord } from './lib/wordlists.js';
 import { httpError } from './lib/errors.js';
 import { fileURLToPath } from 'node:url';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -51,7 +52,7 @@ const ABOUT = {
 // Each route: [METHOD, /path/with/:params, handler({ params, query, body }) -> JSON-able value]
 const routes = [
   ['GET', '/api/state', () => ({
-    counts: counts(),
+    counts: (feedLists(), counts()), // feedLists first: today's words from your word lists become cards before anything is counted
     nextDue: nextDue(),
     settings: getSettings(),
     ...aiState(),                // which AI is chosen, and of each key only its last four characters
@@ -68,11 +69,13 @@ const routes = [
   // ?tag=<id> narrows the review to one tag; an unknown tag falls back to all cards
   ['GET', '/api/review/next', ({ query }) => {
     const now = Date.now();
+    feedLists(now);
     const { tag, tags } = reviewScope(query);
     return { card: nextCard(now, db, tag), ...reviewNumbers(now, tag), tag, tags };
   }],
   // The numbers around the card without the card: for refreshing the page while a card is on screen.
   ['GET', '/api/review/counts', ({ query }) => {
+    feedLists();
     const { tag, tags } = reviewScope(query);
     return { ...reviewNumbers(Date.now(), tag), tag, tags };
   }],
@@ -144,6 +147,20 @@ const routes = [
   ['POST', '/api/grammar/rewrite', ({ body }) => sentenceNotes(body.text, { rewrite: String(body.current ?? ''), again: body.again === true })],
 
   ['GET', '/api/stats', () => stats()],
+
+  // Ready-made word lists (lib/wordlists.js). Fetching one downloads its words; they become cards a few a day.
+  ['GET', '/api/lists', () => (feedLists(), listLists())], // feedLists first, so a list just fetched or un-paused shows today's words
+  ['POST', '/api/lists/:id/fetch', async ({ params, body }) => fetchList(params.id, { placement: body.placement === true })],
+  ['PUT', '/api/lists/:id', ({ params, body }) => updateList(params.id, body)],
+  ['DELETE', '/api/lists/:id', ({ params }) => {
+    removeList(params.id);
+    return { ok: true };
+  }],
+  ['POST', '/api/lists/:id/more', ({ params }) => moreNow(params.id)],
+  // "Check what I already know": the next words to judge, and your verdict on one of them
+  // ?rest=1 is the optional second pass, over the words the check takes to be new
+  ['GET', '/api/lists/:id/check', ({ params, query }) => checkWords(params.id, { rest: query.get('rest') === '1' })],
+  ['POST', '/api/lists/:id/check', ({ params, body }) => judgeWord(params.id, body.hanzi, body.knew, Date.now(), db, { rest: body.rest === true })],
 
   ['GET', '/api/suggestions', () => ({ connected: storedSuggestions(), offline: offlineSuggestions() })],
   ['POST', '/api/suggestions/generate', async ({ body }) => aiSuggestions({

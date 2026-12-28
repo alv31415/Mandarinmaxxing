@@ -282,3 +282,13 @@ input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API ke
 .reuse .word { font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px dotted var(--muted); padding: 0; margin: 0 1px; cursor: pointer; }
 .reuse .word:hover { border-bottom-color: var(--accent); color: var(--accent); }
 .reuse .row { gap: 10px; align-items: baseline; }
+
+/* Discover: ready-made word lists */
+.wordlist { padding: 16px 4px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; }
+.wordlist p { margin: 6px 0; }
+.wordlist details p { margin: 4px 0 8px; max-width: 62ch; }
+.listbar { display: flex; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 10px 0 6px; max-width: 420px; }
+.listbar .solid { background: var(--bar); }
+.listbar .learning { background: var(--bar); opacity: .4; }
+.merged { border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px 12px; margin: 10px 0; max-width: 62ch; }
+.merged ul { margin: 6px 0 10px; padding-left: 18px; }

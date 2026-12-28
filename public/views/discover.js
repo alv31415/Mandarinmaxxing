@@ -1,10 +1,12 @@
-// The Discover page: ideas for what to learn next. Two lists: the AI's (connected by meaning) and
+// The Discover page: what to learn next. First the ready-made word lists (ui/wordlists.js), then
+// ideas based on your own cards, in two lists: the AI's (connected by meaning) and
 // the offline one (built from characters you already know). The AI can be asked directly, with an API key, or
 // through any chatbot: copy the prompt there, and paste its answer here.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
 import { session, toast, zh, goAdd, withBusy, copyText } from '../ui/common.js';
 import { opinionBar } from '../ui/opinion.js';
+import { wordLists } from '../ui/wordlists.js';
 
 export async function discoverView(ctx) {
   const box = h('div'), chatbot = h('div');
@@ -133,19 +135,22 @@ export async function discoverView(ctx) {
       d.connected.length ? d.connected.map(suggestion) : h('p', { class: 'muted' },
         'An AI can suggest opposites, missing members of sets, and related slang based on your cards. ',
         session.ai ? null : ['Press “Copy prompt” to use any chatbot, or add an API key in ', h('a', { href: '#/settings' }, 'Settings'), ' to do it in one click.']),
-      h('h2', {}, 'One step from your characters'),
+      h('h2', {}, 'Based on your cards: one step from your characters'),
       h('p', { class: 'muted small' },
         'Common words made of characters you already know plus at most one new one. Works offline.'),
       d.offline.map(suggestion));
   }
 
+  const lists = wordLists();
   fill(ctx.page,
     h('h1', {}, 'Discover'),
-    h('h2', {}, 'Connected to what you know'),
+    h('h2', {}, 'Word lists'),
+    lists.el,
+    h('h2', {}, 'Based on your cards: connected to what you know'),
     h('div', { class: 'row' }, target, session.ai ? askButton : null,
       h('button', { class: 'btn', title: 'Ask any chatbot yourself, without an API key', onclick: copyPrompt }, 'Copy prompt')),
     customise,
     chatbot,
     box);
-  await draw();
+  await Promise.all([lists.draw(), draw()]);
 }

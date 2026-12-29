@@ -3,7 +3,7 @@
 // here, so that the page behind (a review in progress, say) is left as it is.
 import { $, h, add } from './dom.js';
 import { api, apiOrNull } from './api.js';
-import { session, zh, toast } from './common.js';
+import { session, zh, toast, plural } from './common.js';
 import { cardEditor, memoryTable } from './card-editor.js';
 import { cardForm } from './card-form.js';
 import { speakButton } from './speak.js';
@@ -105,7 +105,7 @@ export async function openPanel(node) {
         h('button', { class: 'pill', title: n.english, onclick: () => openCardPanel(n.id, { back, onDeleted: forget }) }, n.hanzi))),
     ] : null,
     d.inChars.length ? [
-      h('h2', {}, `Inside ${d.inChars.length} characters you know`),
+      h('h2', {}, `Inside ${plural(d.inChars.length, 'character')} you know`),
       h('div', { class: 'pills' }, d.inChars.map((c) =>
         h('button', { class: 'pill', onclick: () => openPanel({ text: c, type: 'char' }) }, c))),
     ] : null,

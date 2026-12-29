@@ -4,7 +4,7 @@
 // than patching individual elements: the page always matches the variables.
 import { h, fill } from '../ui/dom.js';
 import { api, apiOrNull } from '../ui/api.js';
-import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember } from '../ui/common.js';
+import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember, plural } from '../ui/common.js';
 import { treeView } from '../ui/tree.js';
 import { openCardPanel } from '../ui/panel.js';
 import { speak, speakButton } from '../ui/speak.js';
@@ -235,7 +235,7 @@ export async function reviewView(ctx) {
     const scopeName = tags.find((t) => t.id === scope)?.name;
     let headline = 'Nothing is due.';
     if (scope) headline = `Nothing is due in “${scopeName}”.`;
-    else if (counts.doneToday) headline = `Done for now — ${counts.doneToday} reviews today.`;
+    else if (counts.doneToday) headline = `Done for now — ${plural(counts.doneToday, 'review')} today.`;
     fill(page, h('div', { class: 'done' },
       h('div', { class: 'zh' }, '完成'),
       h('p', {}, headline),

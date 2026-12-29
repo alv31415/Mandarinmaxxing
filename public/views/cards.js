@@ -1,7 +1,7 @@
 // The Cards page: every card in the deck, with search and a tag filter.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { session, zh, fmtDue, plural } from '../ui/common.js';
+import { zh, fmtDue, plural } from '../ui/common.js';
 import { latestOnly } from '../shared/latest-only.js';
 
 export async function cardsView(ctx) {
@@ -28,7 +28,7 @@ export async function cardsView(ctx) {
   }
 
   async function deleteTag(current) {
-    if (!confirm(`Delete the tag “${current.name}”? Its ${plural(current.count, 'card')} are kept.`)) return;
+    if (!confirm(`Delete the tag “${current.name}”? ${current.count === 1 ? 'The card carrying it is' : `The ${current.count} cards carrying it are`} kept.`)) return;
     await api('DELETE', '/tags/' + current.id);
     await selectTag(0);
   }
@@ -54,8 +54,8 @@ export async function cardsView(ctx) {
 
   /** Where a note is in its life: never studied, partly studied, due, or the time until it is due. */
   function status(note) {
-    if (note.max_state === 0) return 'new';        // neither direction studied
-    if (note.min_state === 0) return 'started';    // one direction studied
+    if (note.max_state === 0) return 'new';        // none of its cards studied
+    if (note.min_state === 0) return 'started';    // some of its cards studied, some still new
     return note.next_due <= Date.now() ? 'due' : fmtDue(note.next_due);
   }
 

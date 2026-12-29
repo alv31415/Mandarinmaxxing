@@ -79,9 +79,8 @@ const ABOUT = {
 // Each route: [METHOD, /path/with/:params, handler({ params, query, body, fromPage }) -> JSON-able value]
 // fromPage: the request was made by one of the app's own pages (see onlyFromThePage above)
 const routes = [
+  // asked on every page change, so it holds only what every page needs and nothing that costs a count of the deck's cards
   ['GET', '/api/state', () => ({
-    counts: (topUp(), counts()), // the top-up first: today's words from your word lists become cards before anything is counted
-    nextDue: nextDue(),
     settings: getSettings(),
     ...aiState(),                // which AI is chosen, and of each key only its last four characters
     notes: db.prepare('SELECT COUNT(*) n FROM notes').get().n,

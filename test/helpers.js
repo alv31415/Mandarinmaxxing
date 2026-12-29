@@ -6,13 +6,15 @@
 // loads lib/ only inside its functions, never at the top.
 //
 // `node --test` runs each test file as a separate program, so each file gets its own empty deck.
-import { mkdtempSync, copyFileSync } from 'node:fs';
+import { mkdtempSync, copyFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'mandarin-test-'));
 copyFileSync(new URL('../data/reference.db', import.meta.url), path.join(dir, 'reference.db'));
 process.env.MANDARIN_DATA_DIR = dir;
+// The folder holds a 15 MB copy of the dictionary, so it is deleted when this test file's program ends.
+process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 // Safety net: no test may reach an AI, even through the server and even with a key in .env.
 process.env.MANDARIN_NO_AI = '1';
 // A key saved by a test goes here, never into your real .env.

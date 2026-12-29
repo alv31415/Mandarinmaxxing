@@ -14,7 +14,7 @@ You need no programming knowledge. The first run needs an internet connection.
 
 This section gets the app onto your computer, and [Run the app](#run-the-app) below starts it.
 
-There are two tracks for installing. They give you the same app; the main difference is how you update thea pp to later versions.
+There are two tracks for installing. They give you the same app; the main difference is how you update the app to later versions.
 
 | | Track 1: with git | Track 2: plain files |
 |---|---|---|
@@ -44,7 +44,7 @@ bash install.sh
 git clone https://github.com/alv31415/Mandarinmaxxing.git
 cd Mandarinmaxxing
 npm install
-npm run setup     # builds the dictionary: about 25 MB to download, a minute or so, once
+npm run setup     # builds the dictionary: about 16 MB to download, a minute or so, once
 ```
 
 Windows is untested.
@@ -87,7 +87,7 @@ curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/insta
 1. **Downloads the app's files**, only when it is run through the `curl` command of track 2. Run from inside the app's folder (track 1, or the ZIP), it skips this step.
 2. **Node.js 24**, the program that runs the app. If you have no suitable one, it downloads the official one from <https://nodejs.org>, checks that the download matches the published checksum, and puts it in `.node/` inside the app's folder.
 3. **The app's libraries** (`npm install`): the ones that talk to Claude, OpenAI and Gemini, in `node_modules/`. Only the optional AI features need them.
-4. **The dictionary** (`npm run setup`): three open datasets, about 25 MB, built into `data/reference.db`.
+4. **The dictionary** (`npm run setup`): three open datasets, about 16 MB, built into `data/reference.db`.
 
 It does not open the app, asks for no administrator password and installs nothing outside that folder: to uninstall, delete the folder.
 

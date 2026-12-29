@@ -63,7 +63,7 @@ export function wordLists() {
     } }, 'More now');
     const review = () => { remember('scope', f.tagId); location.hash = '#/review'; }; // the Review page opens on the tag remembered here
     const remove = async () => {
-      if (!confirm(`Remove ${list.title}? Its ${plural(f.waiting, 'waiting word')} go. The ${plural(f.cards, 'card')} you have are kept, with their tag.`)) return;
+      if (!confirm(`Remove ${list.title}? Waiting words dropped: ${f.waiting}. Cards kept, with their tag: ${f.cards}.`)) return;
       await api('DELETE', '/lists/' + list.id);
       await draw();
     };
@@ -134,7 +134,7 @@ export function wordLists() {
       d.problem ? h('p', { class: 'problem small' }, d.problem) : null,
       have.map((l) => mine(l, d)),
       shown.map(offer),
-      rest.length > shown.length ? h('button', { class: 'btn quiet', onclick: () => { showAll = true; draw(); } }, `Show ${rest.length - shown.length} more lists`) : null);
+      rest.length > shown.length ? h('button', { class: 'btn quiet', onclick: () => { showAll = true; draw(); } }, `Show ${plural(rest.length - shown.length, 'more list')}`) : null);
   }
 
   return { el: box, draw };

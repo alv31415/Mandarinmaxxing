@@ -1,7 +1,7 @@
 // The Stats page. All numbers come from one request, GET /api/stats (lib/stats.js); this file only draws them.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { dayLabel, directionLabel } from '../ui/common.js';
+import { dayLabel, directionLabel, plural } from '../ui/common.js';
 import { openPanel } from '../ui/panel.js';
 
 const percent = (fraction) => Math.round(fraction * 100) + '%';
@@ -12,8 +12,8 @@ const tile = (number, label) => h('div', { class: 'tile' }, h('b', {}, number), 
 /** A row of vertical bars, one per day, with the first and last date underneath. */
 function dayBars(rows, value, tooltip) {
   const max = Math.max(1, ...rows.map(value));
-  // The two style: attributes in this file are the only ones in the page code. They set a bar's
-  // size from the data, which a fixed rule in style.css cannot do.
+  // A style: attribute sets a bar's size from the data, which a fixed rule in style.css cannot do.
+  // (The progress bar of a word list in ui/wordlists.js does the same.)
   const bar = (r) => h('div', { 'data-tip': tooltip(r) }, h('i', { style: `height:${(value(r) / max) * 100}%` }));
   return h('div', {},
     h('div', { class: 'bars' }, rows.map(bar)),
@@ -61,7 +61,7 @@ export async function statsView(ctx) {
   // ---------- tables ----------
   const tagRow = (g) => h('tr', {},
     h('td', {}, g.name), h('td', {}, g.notes), h('td', {}, g.new), h('td', {}, g.learning), h('td', {}, g.review), h('td', {}, g.due),
-    h('td', { 'data-tip': g.attempts ? `${g.attempts} answers so far` : 'No reviews yet' }, g.recall == null ? '—' : percent(g.recall)));
+    h('td', { 'data-tip': g.attempts ? `${plural(g.attempts, 'answer')} so far` : 'No reviews yet' }, g.recall == null ? '—' : percent(g.recall)));
   const byTag = !s.tags.length ? null : [
     h('h2', {}, 'By tag'),
     h('p', { class: 'muted small' },
@@ -84,7 +84,7 @@ export async function statsView(ctx) {
 
   const activityTip = (r) => {
     const recalled = r.reviews ? `, ${percent(r.correct / r.reviews)} recalled` : '';
-    return `${dayLabel(r.day)}: ${r.reviews} reviews${recalled}`;
+    return `${dayLabel(r.day)}: ${plural(r.reviews, 'review')}${recalled}`;
   };
 
   fill(ctx.page,

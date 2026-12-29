@@ -33,7 +33,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 
 **Why this shape.** A browser UI needs no installation and is easy to restyle. A local server is needed because a web page cannot read files on your disk or keep an API key secret. Everything runs on `127.0.0.1`, which means only this Mac can reach it.
 
-**Why so few dependencies.** Node.js (version 24 or newer) ships with an HTTP server, SQLite and a test runner. The only installed package is the Anthropic SDK, and the app runs without it.
+**Why so few dependencies.** Node.js (version 24 or newer) ships with an HTTP server, SQLite and a test runner. The only installed packages are the ones that talk to an AI provider (`ai` and one small package each for Claude, OpenAI and Gemini), and the app runs without them.
 
 ## 2. Files, in reading order
 
@@ -84,7 +84,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/ui/tags.js`, `hints.js` | The tag picker; the first-visit hints |
 | `public/style.css` | All styling |
 
-**Logic with no drawing in it** (used by the page and run by the tests; `pinyin.js` is also used by the server)
+**Logic with no drawing in it** (used by the page and run by the tests; `pinyin.js` and `text-split.js` are also used by the server)
 
 | File | Read it to understand |
 |---|---|
@@ -237,7 +237,7 @@ New cards first pass through short **learning steps** (1, 5, 10 minutes) so you 
 3. A new card, if today's limit is not used up. There are three limits: one for your own cards, one for cards made by a word list and one for the lines of a text (section 7).
 4. A learning card due within 20 minutes, so a session can finish.
 
-Two details worth knowing:
+A few details worth knowing:
 
 - The study day starts at 04:00, so a late-night session counts for the day you started it.
 - A new card is held back if another card of the same note was studied today. Otherwise seeing 中 → EN would give away EN → 中, or the listening card, a minute later. A note therefore takes three days to introduce fully (four for a line of a text).
@@ -341,7 +341,7 @@ Both kinds of suggestion follow one principle: a good next word is useful and cl
 
 **Offline.** For every word in the HSK list, count how many of its characters are in your deck. Keep words with at most one unknown character, rank by how common the word is, and limit how many hang off the same known character so the list stays varied. Words already inside one of your phrases are skipped.
 
-**The AI.** The server sends your deck (characters and meanings only) and asks for opposites, missing members of sets, same-topic words, and register variants, each tied to a specific card with a one-line reason. The reply is then checked by code: duplicates are dropped, pinyin that is empty or has the wrong syllable count is replaced from the dictionary (`pinyinFits()`), and new characters are counted the same way as offline.
+**The AI.** The server sends your deck (characters and meanings only) and asks for opposites, missing members of sets, same-topic words, register variants, and words that reuse a character you know, each tied to a specific card with a one-line reason. The reply is then checked by code: duplicates are dropped, pinyin that is empty or has the wrong syllable count is replaced from the dictionary (`pinyinFits()`), and new characters are counted the same way as offline.
 
 **Why both.** The dictionary knows which characters words share but not that 早安 is the counterpart of 晚安. The AI knows that, but needs a network and credits. The offline list is always there.
 

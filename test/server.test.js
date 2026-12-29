@@ -89,7 +89,7 @@ test('the launcher knows how to open a browser on each system and which Node is 
 
 test('the backup is a complete database file, offered as a download', async () => {
   const { DatabaseSync } = await import('node:sqlite');
-  const { mkdtempSync, writeFileSync, readdirSync } = await import('node:fs');
+  const { mkdtempSync, writeFileSync, readdirSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const path = await import('node:path');
   const { createNote, deleteNote } = await import('../lib/notes.js');
@@ -106,6 +106,7 @@ test('the backup is a complete database file, offered as a download', async () =
     assert.equal(copy.prepare("SELECT english FROM notes WHERE hanzi = '备份'").get().english, 'backup');
     assert.equal(copy.prepare('SELECT COUNT(*) n FROM cards WHERE note_id = ?').get(noteId).n, 3);
     copy.close();
+    rmSync(dir, { recursive: true });
     // nothing is left behind in the data folder
     assert.deepEqual(readdirSync(process.env.MANDARIN_DATA_DIR).filter((f) => f.endsWith('.tmp')), []);
   } finally { deleteNote(noteId); server.close(); }

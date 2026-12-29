@@ -25,8 +25,8 @@ export function helpView(ctx) {
       row(kbd('space'), 'Flip the card. Pressed again, it grades the card Good.'),
       row([kbd('1'), kbd('2'), kbd('3'), kbd('4')], 'Grade: Again (forgot), Hard, Good, Easy.'),
       row(kbd('u'), 'Undo the last grade.'),
-      row(kbd('b'), 'Show or hide the breakdown of the characters.'),
-      row(kbd('p'), 'Play the Chinese again (shift-click the 🔊 button to hear it slowly).'),
+      row(kbd('b'), 'Show or hide the breakdown of the characters (once the answer is showing).'),
+      row(kbd('p'), 'Play the Chinese again, once the answer is showing (shift-click the 🔊 button to hear it slowly).'),
       row(kbd('t'), 'Switch between flipping cards and typing the answer.')),
 
     h('h2', {}, 'Pages'),
@@ -44,7 +44,7 @@ export function helpView(ctx) {
       + 'A card can have several. Add them when creating a card or on its page.'),
     h('p', {}, 'On the Cards page, click a tag to see only its cards. On the Review page, the menu next to the counts '
       + 'switches between all cards and one tag. Each card has a single schedule: reviewing it under one tag counts '
-      + 'everywhere, and the daily limit of new cards is shared.'),
+      + 'everywhere, and the daily limits of new cards do not depend on the tag.'),
 
     h('h2', {}, 'Word lists'),
     h('p', {}, 'Discover offers ready-made lists such as HSK 1. The app does not come with their words: “Fetch” downloads the one list you chose. '

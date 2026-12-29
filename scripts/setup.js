@@ -2,7 +2,8 @@
 //   CC-CEDICT        dictionary: word -> pinyin + English definitions
 //   Make Me a Hanzi  per-character decomposition, radical and etymology
 //   complete-hsk     HSK word list with level and frequency rank (used for suggestions)
-// Safe to re-run: it only rebuilds reference data and never touches data/user.db.
+// Safe to re-run: it only rebuilds reference data. Your cards (data/user.db) are opened, to reach
+// the dictionary through the app's own code, but nothing in them is changed.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
@@ -18,7 +19,7 @@ const SOURCES = {
 // --if-missing: do nothing when the dictionary is already built. install.sh and the launcher
 // call it this way on every start, so the download happens once.
 if (process.argv.includes('--if-missing') && openDb().prepare('SELECT 1 FROM ref.dict LIMIT 1').get()) process.exit(0);
-if (process.argv.includes('--if-missing')) console.log('Building the dictionary (about 25 MB to download, a minute or so; first time only)…');
+if (process.argv.includes('--if-missing')) console.log('Building the dictionary (about 16 MB to download, a minute or so; first time only)…');
 
 mkdirSync(RAW, { recursive: true });
 for (const [file, url] of Object.entries(SOURCES)) {

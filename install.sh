@@ -12,7 +12,7 @@
 #   2. Node.js 24: if you do not have it, downloads the official one from nodejs.org into the
 #      app's .node/ folder.
 #   3. The app's libraries (npm install).
-#   4. The dictionary: downloads three open datasets (about 25 MB) and builds data/reference.db.
+#   4. The dictionary: downloads three open datasets (about 16 MB) and builds data/reference.db.
 # Everything stays inside the app's folder: to uninstall, delete the folder.
 set -euo pipefail
 

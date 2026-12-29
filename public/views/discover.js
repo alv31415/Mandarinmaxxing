@@ -4,7 +4,7 @@
 // through any chatbot: copy the prompt there, and paste its answer here.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { session, toast, zh, goAdd, withBusy, copyText } from '../ui/common.js';
+import { session, toast, zh, goAdd, withBusy, copyText, plural } from '../ui/common.js';
 import { opinionBar } from '../ui/opinion.js';
 import { wordLists } from '../ui/wordlists.js';
 
@@ -27,7 +27,7 @@ export async function discoverView(ctx) {
       return api('POST', '/suggestions/generate', { tagId: tagId() });
     }).catch((e) => ({ ok: false, reason: e.message }));
     if (!r.ok) { toast(r.reason); return; }
-    toast(`${r.added} new ideas`);
+    toast(plural(r.added, 'new idea'));
     await draw();
   }
 
@@ -43,7 +43,7 @@ export async function discoverView(ctx) {
     async function paste() {
       try {
         const { added } = await withBusy(addButton, 'Reading…', () => api('POST', '/suggestions/paste', { text: answer.value, tagId: forTag }));
-        toast(`${added} new ideas`);
+        toast(plural(added, 'new idea'));
       } catch (e) { toast(e.message); return; }
       fill(chatbot);
       await draw();

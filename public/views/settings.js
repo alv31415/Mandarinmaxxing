@@ -1,7 +1,7 @@
 // The Settings page. Each control saves as soon as it changes; only the API keys have a Save button.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { session, toast } from '../ui/common.js';
+import { session, toast, plural } from '../ui/common.js';
 import { DEPTHS } from '../shared/tree-depth.js';
 import { speakButton } from '../ui/speak.js';
 
@@ -109,7 +109,7 @@ export async function settingsView(ctx) {
   const load = h('p', { class: 'muted small' });
   function drawLoad() {
     const t = session.settings, perDay = t.newPerDay + (t.oneNewLimit ? 0 : t.listNewPerDay + t.textNewPerDay);
-    fill(load, t.oneNewLimit ? `One limit: up to ${perDay} new cards a day in all. ` : `If all three are in use, that is up to ${perDay} new cards a day. `,
+    fill(load, t.oneNewLimit ? `One limit: up to ${plural(perDay, 'new card')} a day in all. ` : `If all three are in use, that is up to ${plural(perDay, 'new card')} a day. `,
       `As a rough guide, each new card a day ends up costing about 9 reviews a day, so after a year at ${perDay} a day expect around ${perDay * 9} reviews a day. `
       + 'Lower the numbers if the reviews pile up.');
   }

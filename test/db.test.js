@@ -34,7 +34,9 @@ test('an old database is upgraded step by step, once, and a new one needs no ste
     INSERT INTO notes(hanzi, created_at) VALUES('你好', 0), ('谢谢。', 0), ('你好！', 0);
     CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     INSERT INTO settings VALUES('model', '"claude-sonnet-5-6"');
-    INSERT INTO suggestions(hanzi, source, created_at) VALUES('旧', 'claude', 0);`);
+    INSERT INTO suggestions(hanzi, source, created_at) VALUES('旧', 'claude', 0);
+    CREATE TABLE list_words (list_id TEXT NOT NULL, position INTEGER NOT NULL, key TEXT NOT NULL, hanzi TEXT NOT NULL);
+    CREATE TABLE ai_cache (key TEXT PRIMARY KEY, response TEXT NOT NULL, created_at INTEGER NOT NULL);`);
   assert.equal(old.prepare('PRAGMA user_version').get().user_version, 0);
 
   assert.equal(migrate(old), MIGRATIONS.length);
@@ -50,6 +52,9 @@ test('an old database is upgraded step by step, once, and a new one needs no ste
   assert.equal(old.prepare('SELECT source FROM suggestions').get().source, 'ai');
   assert.deepEqual(old.prepare('SELECT key FROM settings').all().map((r) => r.key), ['models']);
   assert.equal(JSON.parse(old.prepare("SELECT value FROM settings WHERE key = 'models'").get().value).anthropic, 'claude-sonnet-5-6');
+  // steps 5 and 6: columns added to tables that came later
+  assert.ok(old.prepare('PRAGMA table_info(list_words)').all().some((c) => c.name === 'met'));
+  assert.ok(old.prepare('PRAGMA table_info(ai_cache)').all().some((c) => c.name === 'model'));
   assert.equal(old.prepare('PRAGMA user_version').get().user_version, MIGRATIONS.length);
   assert.equal(migrate(old), MIGRATIONS.length);                                      // running again changes nothing
 

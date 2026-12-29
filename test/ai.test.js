@@ -5,8 +5,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { withNotes } from './helpers.js'; // first: it points the app at a throwaway data folder
-import { aiState, setApiKey } from '../lib/ai.js';
-import { draftCard, parseSuggestions, SUGGEST_INSTRUCTIONS, suggestRequest } from '../lib/prompts.js';
+import { createHash } from 'node:crypto';
+import { aiState, askJson } from '../lib/ai.js';
+import { draftCard, translateLines, explainSentence, parseSuggestions, SUGGEST_INSTRUCTIONS, suggestRequest } from '../lib/prompts.js';
 import { aiSuggestions, pasteSuggestions, storedSuggestions, suggestionPrompt } from '../lib/suggest.js';
 import { getSettings, openDb, setSettings } from '../lib/db.js';
 
@@ -144,6 +145,59 @@ test('what goes wrong is explained, and nothing bad is kept', () => withKeys({ O
   assert.equal(await outcome({ json: REPLY.openai('{"english": "dog"}') }), 'OpenAI returned something unreadable.', 'a field is missing');
   assert.equal(await outcome({ json: REPLY.openai('{"cards": [{"id": "1", "pinyin": "a", "english": "b"}]}') }), 'OpenAI returned something unreadable.', 'not the card that was asked for');
   assert.equal(await outcome({ json: REPLY.openai('Sorry!') }), 'OpenAI returned something unreadable.');
+}));
+
+test('a saved answer: only a usable one is kept, and it is found again after a change of model or card', () => withKeys({ ANTHROPIC_API_KEY: fakeKey('a') }, async () => {
+  const db = openDb(), saved = () => db.prepare('SELECT COUNT(*) n FROM ai_cache').get().n;
+  db.exec('DELETE FROM ai_cache');
+  const reply = (data) => () => ({ json: REPLY.anthropic(JSON.stringify(data)) });
+  const line = { pinyin: 'a', english: 'b' };
+  try {
+    // an answer with a line missing is refused and not kept, so asking again really asks again
+    await withFakeAi(reply({ lines: [line, line] }), async (sent) => {
+      assert.deepEqual(await translateLines('诗', ['一', '二', '三']), { ok: false, reason: 'The AI returned a different number of lines.' });
+      assert.equal(saved(), 0);
+      await translateLines('诗', ['一', '二', '三']);
+      assert.equal(sent.length, 2);
+    });
+    await withFakeAi(reply({ lines: [line, line, line] }), async (sent) => {
+      assert.equal((await translateLines('诗', ['一', '二', '三'])).ok, true);
+      assert.equal((await translateLines('诗', ['一', '二', '三'])).cached, true);
+      assert.equal(sent.length, 1);
+      assert.equal(db.prepare('SELECT model FROM ai_cache').get().model, 'claude-opus-5-5');   // who wrote it is recorded beside it
+    });
+    // a sentence explanation is filed under the sentence: editing the card or changing model keeps it
+    const explanation = { overview: 'o', steps: [{ chunk: '我', pinyin: 'wǒ', text: 't', without: '' }], reuse: [], words: [{ text: '我', role: 'r' }, { text: '去', role: 'r' }] };
+    await withFakeAi(reply(explanation), async (sent) => {
+      assert.equal((await explainSentence({ sentence: '我去', pinyin: 'wǒ qù', english: 'I go' })).ok, true);
+      setSettings({ models: { ...getSettings().models, anthropic: 'claude-other' } });
+      assert.equal((await explainSentence({ sentence: '我去', pinyin: 'wǒ qù', english: 'I am going (edited)' }, { savedOnly: true })).cached, true);
+      assert.equal(sent.length, 1);
+      // an explanation with nothing in it is not kept either
+      assert.equal((await explainSentence({ sentence: '你去', pinyin: '', english: '' })).ok, true);
+    });
+    await withFakeAi(reply({ ...explanation, steps: [] }), async () => {
+      assert.equal((await explainSentence({ sentence: '他去', pinyin: '', english: '' })).reason, 'The AI returned no usable explanation.');
+      assert.equal((await explainSentence({ sentence: '他去', pinyin: '', english: '' }, { savedOnly: true })).unasked, true);
+    });
+    // two requests for the same thing at once are sent once
+    await withFakeAi(reply(CARD), async (sent) => {
+      const both = await Promise.all([draftCard('同时'), draftCard('同时')]);
+      assert.deepEqual([both.map((r) => r.ok), sent.length], [[true, true], 1]);
+    });
+    // an answer saved by an older version (filed under model and full request) is still found, and refiled
+    db.exec('DELETE FROM ai_cache');
+    const schema = { type: 'object', properties: { a: { type: 'string' } }, required: ['a'], additionalProperties: false };
+    const oldKey = createHash('sha256').update(JSON.stringify(['old', getSettings().models.anthropic, 'S', 'U'])).digest('hex');
+    db.prepare('INSERT INTO ai_cache(key, response, created_at) VALUES(?, ?, 0)').run(oldKey, '{"a":"from before"}');
+    assert.deepEqual(await askJson({ kind: 'old', system: 'S', user: 'U', schema }), { ok: true, data: { a: 'from before' }, cached: true });
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM ai_cache WHERE key = ?').get(oldKey).n, 0);
+    assert.equal(db.prepare('SELECT model FROM ai_cache').get().model, 'claude-other');        // found under that model's name, so written by it
+    setSettings({ models: { ...getSettings().models, anthropic: 'claude-third' } });
+    assert.equal((await askJson({ kind: 'old', system: 'S (reworded)', user: 'U', schema, savedOnly: true })).cached, true);
+    // a saved answer that lacks a field asked for today counts as not saved
+    assert.equal((await askJson({ kind: 'old', system: 'S', user: 'U', savedOnly: true, schema: { ...schema, properties: { ...schema.properties, b: { type: 'string' } }, required: ['a', 'b'] } })).unasked, true);
+  } finally { db.exec('DELETE FROM ai_cache'); }
 }));
 
 test('settings: a provider the app knows, and a model for each', () => withKeys({}, () => {

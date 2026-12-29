@@ -41,7 +41,18 @@ export async function textsView(ctx) {
     return !untouched || line.yours === line.english ? now : ''; // a box you left alone still counts if what is in it is yours
   });
 
+  // What was on screen right after the AI last answered: the title and every box. While it is
+  // still exactly that, asking the AI again would be the same question about the same lines, and
+  // a second, paid request (a line the AI corrected no longer counts as typed by you, so the
+  // request would not even match the saved answer). So nothing is sent until something is edited.
+  let answered = null;
+  const onScreen = () => JSON.stringify([title.value, (lines || []).map((line) => (line.noteId ? '' : line.input.value))]);
+
   async function preview(ai) {
+    if (ai && lines && answered === onScreen()) {
+      toast(`Nothing has changed since ${session.aiName} answered. Edit a translation to ask again.`);
+      return;
+    }
     const stillLatest = beginPreview();
     const r = await api('POST', '/texts/preview', { title: title.value, text: body.value, ai, typed: typedSoFar() });
     if (!stillLatest()) return;
@@ -49,14 +60,15 @@ export async function textsView(ctx) {
     lines = r.lines.map((line) => ({ ...line, input: h('input', { type: 'text', value: line.english, placeholder: 'English' }) }));
     const kept = lines.filter((l) => l.verdict === 'kept').length, changed = lines.filter((l) => l.verdict === 'changed').length;
     if (kept || changed) toast(`${session.aiName} kept ${kept} of your ${plural(kept + changed, 'translation')} and changed ${changed}${changed ? ': see the notes under those lines' : ''}.`);
+    answered = ai && !r.aiError ? onScreen() : null;
     drawPreview(r.missing);
   }
 
   /** Under a line you translated yourself, after the AI saw it: what the AI did with your wording, and a way back to it. */
   function verdictNote(line) {
-    if (line.verdict === 'kept') return h('div', { class: 'muted small verdict' }, `✓ ${session.aiName} read your translation and left it as it is.`);
+    if (line.verdict === 'kept') return h('div', { class: 'muted small line-note' }, `✓ ${session.aiName} read your translation and left it as it is.`);
     if (line.verdict !== 'changed') return null;
-    const note = h('div', { class: 'muted small verdict' },
+    const note = h('div', { class: 'muted small line-note' },
       h('b', {}, `${session.aiName} changed your translation`), line.why ? `: ${line.why}` : '.',
       h('br'), `You wrote: “${line.yours}” `,
       h('button', { type: 'button', class: 'btn quiet small', onclick: () => { line.input.value = line.yours; fill(note, 'Back to your own wording.'); } }, 'Use mine'));

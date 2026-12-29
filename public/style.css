@@ -229,7 +229,7 @@ textarea.passage { font-size: 20px; line-height: 1.7; }
 .line .body { cursor: pointer; }
 .line .body:hover .zh { color: var(--accent); }
 .line input { margin-top: 4px; }
-.line .verdict { margin-top: 4px; }
+.line .line-note { margin-top: 4px; }
 .line .chip { margin-left: 6px; }
 .passage-lines { margin-top: 16px; }
 h1.zh { font-family: var(--hanzi); }

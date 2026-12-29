@@ -60,3 +60,24 @@ test('tags: stats per tag, and a waiting suggestion follows a tag rename', async
   assert.equal(db.prepare("SELECT tag FROM suggestions WHERE hanzi = '紫色'").get().tag, '');
   db.prepare("DELETE FROM suggestions WHERE hanzi = '紫色'").run(); deleteNote(a); deleteNote(b);
 });
+
+test('stats count only the kinds of card you study', async () => {
+  const { openDb, setSettings, getSettings } = await import('../lib/db.js');
+  const { deleteNote } = await import('../lib/notes.js');
+  const db = openDb(), before = getSettings(db);
+  const id = createNote({ hanzi: '方向', english: 'direction', tags: ['dir-test'] });
+  const card = (direction) => db.prepare('SELECT id FROM cards WHERE note_id = ? AND direction = ?').get(id, direction).id;
+  const now = Date.now();
+  try {
+    answer(card('en2zh'), 4, { now });                          // studied once: it will come due in a few days
+    const due = now + 30 * DAY, row = (s) => s.tags.find((t) => t.name === 'dir-test');
+    const both = stats(due);
+    assert.deepEqual([row(both).new, row(both).due], [2, 1]);
+    assert.equal(both.forecast[0].due, 1);
+    setSettings({ directions: 'zh2en', listening: false });     // English → Chinese and listening switched off
+    const one = stats(due);
+    assert.deepEqual([row(one).new, row(one).due], [1, 0]);     // the card that is due is one Review will never offer
+    assert.equal(one.forecast[0].due, 0);
+    assert.ok(one.totals.new < both.totals.new);                // the totals leave out the switched-off kinds too
+  } finally { setSettings({ directions: before.directions, listening: before.listening }); deleteNote(id); }
+});

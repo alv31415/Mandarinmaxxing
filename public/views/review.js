@@ -30,6 +30,7 @@ export async function reviewView(ctx) {
   let scope = Number(recall('scope')) || 0;               // 0 = all cards, otherwise a tag id
   let tags = [];
   let card = null, counts = null, nextDue = null;
+  let elsewhere = 0;      // while reviewing one tag: cards that could be studied now outside it
   let listProblem = null; // set when today's list words could not be added (server.js, topUp)
   let flipped = false;   // is the answer side showing?
   let verdict = null;    // result of checking a typed answer: 'ok' | 'near' | 'no' | null
@@ -68,6 +69,7 @@ export async function reviewView(ctx) {
     counts = r.counts;
     nextDue = r.nextDue;
     listProblem = r.listProblem;
+    elsewhere = r.elsewhere;
     flipped = false;
     verdict = null;
     typedParts = null;
@@ -187,6 +189,7 @@ export async function reviewView(ctx) {
     counts = numbers.counts;
     nextDue = numbers.nextDue;
     listProblem = numbers.listProblem;
+    elsewhere = numbers.elsewhere;
     tags = numbers.tags;
     scope = numbers.tag || 0;
     const { hanzi, pinyin, english, notes, needs_check } = data.note;
@@ -240,6 +243,9 @@ export async function reviewView(ctx) {
       h('div', { class: 'zh' }, '完成'),
       h('p', {}, headline),
       scope ? h('p', {}, scopePicker()) : null, // so you can switch back to all cards
+      // the tag is remembered between visits, so without this line "nothing is due" could hide a full queue
+      scope && elsewhere ? h('p', {}, `${plural(elsewhere, 'card')} ${elsewhere === 1 ? 'is' : 'are'} waiting outside this tag. `,
+        h('button', { class: 'btn primary', onclick: () => chooseScope({ target: { value: 0 } }) }, 'Review all cards')) : null,
       h('p', { class: 'muted small' }, nextDue ? `Next card ${fmtDue(nextDue)}. ` : '', waitingNote(counts)),
       listProblem ? h('p', { class: 'problem small' }, listProblem) : null,
       h('div', { class: 'row centered' },

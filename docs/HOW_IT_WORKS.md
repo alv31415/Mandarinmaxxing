@@ -108,7 +108,7 @@ These live under `public/` because a browser can only load files from that folde
 | `scripts/import-deck.js` | Importing a flashcard export |
 | `public/shared/feedback.js` | Where the feedback buttons on the Help page lead: the repository's address, and the text a new issue starts with |
 | `.github/ISSUE_TEMPLATE/` | The two questionnaires GitHub offers when someone opens an issue there |
-| `scripts/polish.js` | One-off pinyin correction with the AI |
+| `scripts/polish.js` | One-off pinyin correction with the AI. Says how many cards it would send and asks first; only touches pinyin that is still the dictionary's guess |
 | `scripts/record-demo.js` | Films the tour shown in the README (`docs/demo.mp4` and `docs/demo.gif`) by clicking through the app on a throwaway example deck. Needs ffmpeg and Chrome; run it again after changing how the app looks |
 | `scripts/sandbox.js` | Running a safe test copy of the app |
 | `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |

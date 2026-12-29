@@ -164,3 +164,21 @@ test('a word the lists cannot turn into a card does not take the pages down', as
     removeList('hsk-1', db); db.prepare("DELETE FROM notes WHERE card_key = '的#99'").run();
   }
 });
+
+test('reviewing one tag: the numbers say how many cards wait outside it', async () => {
+  const { createNote, deleteNote } = await import('../lib/notes.js');
+  const { listTags } = await import('../lib/tags.js');
+  const { start } = await import('../server.js');
+  const inTag = createNote({ hanzi: '标签里', english: 'inside the tag', tags: ['scope-test'] });
+  const outside = [createNote({ hanzi: '标签外', english: 'outside' }), createNote({ hanzi: '也在外', english: 'outside too' })];
+  const server = await start(0);
+  try {
+    const get = async (path) => (await fetch(`http://127.0.0.1:${server.address().port}${path}`)).json();
+    const tag = listTags().find((t) => t.name === 'scope-test').id;
+    const all = await get('/api/review/counts'), scoped = await get('/api/review/counts?tag=' + tag);
+    assert.equal(all.elsewhere, 0);                                         // not reviewing a tag: nothing is "outside"
+    assert.equal(scoped.counts.new, 1);
+    assert.equal(scoped.elsewhere, all.counts.new - 1);                     // every other new card that could be shown now
+    assert.ok(scoped.elsewhere >= 2);
+  } finally { server.close(); [inTag, ...outside].forEach((id) => deleteNote(id)); }
+});

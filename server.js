@@ -67,7 +67,14 @@ function onlyFromThePage(fromPage) {
   if (!fromPage) throw httpError(403, 'This address can ask the AI, which costs credits, so it only answers the app\'s own pages.');
 }
 
-const reviewNumbers = (now, tag) => ({ counts: counts(now, db, tag), nextDue: nextDue(db, tag), listProblem });
+const reviewNumbers = (now, tag) => {
+  const inScope = counts(now, db, tag);
+  // When reviewing one tag: how many cards could be studied right now outside it. The page says so
+  // when the tag has nothing left, because the tag choice is remembered from one day to the next.
+  const showable = (c) => c.learning + c.review + c.new;
+  const elsewhere = tag ? Math.max(0, showable(counts(now, db, null)) - showable(inScope)) : 0;
+  return { counts: inScope, nextDue: nextDue(db, tag), listProblem, elsewhere };
+};
 
 // What a bug report needs to say about where the problem was seen. Read once, at start-up.
 const ABOUT = {

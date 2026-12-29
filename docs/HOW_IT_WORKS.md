@@ -145,7 +145,7 @@ sqlite> .quit
 | `reviews` | One time you answered a card | `card_id`, `ts`, `rating`, `mode`, `duration_ms`, `prev` |
 | `tags` | A label you invented, such as "colours" | `name` |
 | `note_tags` | One tag on one note | `note_id`, `tag_id` |
-| `texts` | A passage you are learning by heart | `title` |
+| `texts` | A passage you are learning by heart | `title`, `tag` |
 | `text_lines` | One line of a text: which note it is, and where it sits | `text_id`, `position`, `note_id` |
 | `examples` | An example sentence the AI wrote for a note | `note_id`, `hanzi`, `pinyin`, `english`, `sense` |
 | `suggestions` | An AI suggestion, or a dismissed word | `hanzi`, `reason`, `status`, `tag` |
@@ -167,7 +167,7 @@ sqlite> .quit
 
 Editing the note fixes all its cards at once. This is the same model Anki uses. The list lives at the top of `lib/notes.js`; which kinds are studied is decided by `SCOPE` in `lib/scheduler.js` from the settings.
 
-**Texts.** A text adds no new kind of thing to review. Each line is an ordinary note, so search, tags, breakdowns and the schedule work on it unchanged. `texts` holds the title and `text_lines` says "note 40 is line 3 of text 2"; every line also carries the title as a tag, which is how Review narrows to one text. Notes are created in line order, and new cards are introduced in creation order, so a text is learned from its first line onwards. A line whose characters match a card you already have reuses that card. One limit: a note has at most one `next` card, so a line that occurs twice (a refrain) is asked about once, with the lines before its first occurrence as the cue.
+**Texts.** A text adds no new kind of thing to review. Each line is an ordinary note, so search, tags, breakdowns and the schedule work on it unchanged. `texts` holds the title and `text_lines` says "note 40 is line 3 of text 2"; every line also carries the title as a tag, which is how Review narrows to one text. The text remembers the name of that tag in its own column (`texts.tag`), and `renameTag()` updates it, so renaming the tag does not cut the text off from it; the title itself stays. A word list keeps its tag the same way (`word_lists.tag`), and its tag cannot be deleted while the list is fetched, because the list would put it straight back on the next card it makes. Notes are created in line order, and new cards are introduced in creation order, so a text is learned from its first line onwards. A line whose characters match a card you already have reuses that card. One limit: a note has at most one `next` card, so a line that occurs twice (a refrain) is asked about once, with the lines before its first occurrence as the cue.
 
 **Examples.** The sentences listed under "In context" come from two places. Longer cards and text lines that contain the word are found by a query each time (`instr(card_key, …)`), so nothing is stored for them and they can never go stale. Sentences written by the AI are saved in `examples`, so each word is paid for once; asking again replaces them.
 

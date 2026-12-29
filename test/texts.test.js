@@ -155,3 +155,18 @@ test('examples: longer cards and text lines containing a word, plus saved senten
   }
   assert.equal(db.prepare('SELECT COUNT(*) n FROM examples').get().n, 0);
 });
+
+test('a text keeps its tag when the tag is renamed, and only loses it when the tag is deleted', async () => {
+  const { listTags, renameTag, deleteTag } = await import('../lib/tags.js');
+  const db = openDb();
+  const { id } = createText({ title: '小诗', lines: [{ hanzi: '春眠不觉晓', english: 'a' }, { hanzi: '处处闻啼鸟', english: 'b' }] }, db);
+  try {
+    const tagId = getText(id, db).tagId;
+    assert.equal(listTags(db).find((t) => t.id === tagId).name, '小诗');
+    renameTag(tagId, 'spring poem', db);
+    assert.deepEqual([getText(id, db).title, getText(id, db).tagId], ['小诗', tagId]);  // the title stays, "review this text" still works
+    deleteTag(tagId, db);
+    assert.equal(getText(id, db).tagId, null);
+  } finally { deleteText(id, { cards: true }, db); }
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM notes WHERE hanzi IN ('春眠不觉晓', '处处闻啼鸟')").get().n, 0);
+});

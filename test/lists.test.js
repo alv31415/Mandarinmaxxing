@@ -297,6 +297,18 @@ test('progress: cards, solid words and a finish date', async () => {
   });
 });
 
+test('the tag of a fetched list can be renamed but not deleted', async () => {
+  const { listTags, renameTag, deleteTag } = await import('../lib/tags.js');
+  await withList({ listNewPerDay: 2 }, () => {
+    feedLists(quietDay(), db);
+    const tag = listTags(db).find((t) => t.name === 'HSK 1').id;
+    assert.throws(() => deleteTag(tag, db), (e) => e.status === 409 && /word list HSK 1/.test(e.message));
+    renameTag(tag, 'exam words', db);
+    assert.equal(state().tag, 'exam words');
+    assert.throws(() => deleteTag(tag, db), (e) => e.status === 409);       // still the list's tag under its new name
+  });
+});
+
 test('removing a list keeps its cards and their tag', async () => {
   setSettings({ listNewPerDay: 2 });
   await fetchList('hsk-1', { download }, db);

@@ -1,4 +1,7 @@
 // The Cards page: every card in the deck, with search and a tag filter.
+// The page opens as you left it: after looking at a card and coming back, the search text, the
+// chosen tag and the place you had scrolled to are still there (ctx.keep and ctx.kept, see app.js).
+// Kept while the app is open in this browser tab; reloading the page starts afresh.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
 import { zh, fmtDue, plural } from '../ui/common.js';
@@ -8,8 +11,8 @@ export async function cardsView(ctx) {
   const list = h('div', { class: 'list' });
   const count = h('span', { class: 'muted small' });
   const tagBar = h('div', { class: 'tags' });
-  let query = '';   // the search text
-  let tag = 0;      // the selected tag id, 0 for all
+  let query = ctx.kept?.query ?? ''; // the search text
+  let tag = ctx.kept?.tag ?? 0;      // the selected tag id, 0 for all
   let tags = [];
   const beginList = latestOnly(); // results for an earlier search must not replace a later one
 
@@ -82,10 +85,14 @@ export async function cardsView(ctx) {
     timer = setTimeout(() => { query = e.target.value; drawList(); }, 150);
   };
 
+  const search = h('input', { type: 'search', placeholder: 'Search characters, pinyin or English', value: query, oninput: onSearch });
   fill(ctx.page,
     h('div', { class: 'row spread' }, h('h1', {}, 'Cards'), count),
-    h('input', { type: 'search', placeholder: 'Search characters, pinyin or English', oninput: onSearch }),
+    search,
     tagBar,
     list);
   await refresh();
+  // What to find in ctx.kept next time (the router asks for it when the page is left, and also
+  // puts back the scroll position). search.value, not `query`: text typed in the last 150 ms has not reached `query` yet.
+  ctx.keep(() => ({ query: search.value, tag }));
 }

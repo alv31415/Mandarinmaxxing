@@ -45,6 +45,35 @@ document.addEventListener('keydown', (e) => {
 let deckChangedHandler = null;
 document.addEventListener('deckchanged', () => deckChangedHandler?.());
 
+// ---------- coming back to a page as you left it ----------
+// Two things are remembered, both only while the app is open in this browser tab:
+//
+// 1. How far down you had scrolled, for every step of the browser's history. Going Back or Forward
+//    reopens the page at that place, as on an ordinary website. Pages need no code for this.
+//    Each step of the history is given a number (kept in history.state, a small note the browser
+//    stores with each step), which is how a step is recognised when you return to it.
+//
+// 2. What a page asks to keep (its search text, its chosen tag …), by page. A view hands over a
+//    function, ctx.keep(() => ({ query, tag })), and finds the result in ctx.kept the next time it
+//    is opened. Such a page also reopens at its scroll position however you get back to it, also
+//    through the top bar: it is "the page where you left it".
+//
+// Without this the browser would try to restore the scroll position by itself, too early: when
+// you go Back, the page's content has not been loaded yet. So that is switched off.
+history.scrollRestoration = 'manual';
+const thisLoad = Date.now();     // tells this run's history steps from those of before a reload
+let steps = 0;                   // how many history steps have been numbered
+const scrollOfStep = new Map();  // step number -> how far down it was when left
+const keptOfPage = new Map();    // 'cards', 'text/3' -> { state, scroll }
+let shown = null;                // the page on screen: { step, page, keep }
+
+/** Notes the scroll position and the kept state of the page that is about to be replaced. */
+function noteLeaving() {
+  if (!shown) return;
+  scrollOfStep.set(shown.step, scrollY);
+  if (shown.keep) keptOfPage.set(shown.page, { state: shown.keep(), scroll: scrollY });
+}
+
 // Safety net: if any click or key handler fails (network down, server refusal) and nothing caught
 // it, say so on screen instead of failing silently. Views still catch the errors they can explain better.
 addEventListener('unhandledrejection', (e) => {
@@ -73,6 +102,15 @@ async function route(redraw = false) {
   const [name = '', arg] = pathPart.split('/');
   const viewName = name in VIEWS ? name : 'review';
 
+  noteLeaving();
+  // Which step of the history is this? One with our number on it has been shown before: you came
+  // back to it. Otherwise it is a new step, and gets the next number.
+  const numbered = history.state?.load === thisLoad;
+  const step = redraw ? shown.step : numbered ? history.state.step : ++steps;
+  if (!redraw && !numbered) history.replaceState({ load: thisLoad, step }, '');
+  const cameBack = !redraw && numbered;
+  const saved = keptOfPage.get(pathPart); // what this page kept last time, if it keeps anything
+  shown = { step, page: pathPart, keep: null };
   keyHandler = null;
   deckChangedHandler = null;
   if (!redraw) closePanel();
@@ -94,6 +132,8 @@ async function route(redraw = false) {
     isCurrent,
     onKey: (handler) => { if (isCurrent()) keyHandler = handler; },
     onDeckChanged: (handler) => { if (isCurrent()) deckChangedHandler = handler; },
+    kept: saved?.state ?? null,             // what this page asked to keep when it was last left (see ctx.keep), or null
+    keep: (getState) => { if (isCurrent()) shown.keep = getState; }, // getState() is called when the page is left
     hint: (hintName) => { hint = hintName; if (onScreen && isCurrent()) showHint(hint); },
     reload: () => route(true),
   };
@@ -119,7 +159,8 @@ async function route(redraw = false) {
   showHint(hint);
   if (redraw) { scrollTo(0, scrolled); return; }
   page.querySelector('[autofocus]')?.focus(); // a view marks the box to type in; it can only take focus once on screen
-  scrollTo(0, 0);
+  // Back or Forward: where this step was left. A page that keeps its state: where the page was left. Otherwise the top.
+  scrollTo(0, cameBack ? scrollOfStep.get(step) ?? 0 : shown.keep && saved ? saved.scroll : 0);
 }
 
 function showSandboxBadge() {

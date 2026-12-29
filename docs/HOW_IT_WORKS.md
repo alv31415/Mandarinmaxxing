@@ -469,9 +469,13 @@ Two useful properties fall out of step 2. The old page stays visible until the n
 | `ctx.params` | Anything after `?` in the address, e.g. `ctx.params.get('tag')` |
 | `ctx.isCurrent()` | `false` once you have navigated away; a view checks it after waiting for the server |
 | `ctx.onKey(fn)` | Sets this page's keyboard shortcuts |
+| `ctx.keep(fn)` | "Remember this for next time": `fn` returns what the page wants back (the Cards page: `{ query, tag }`). The router calls it when the page is left |
+| `ctx.kept` | What `ctx.keep` saved the last time this page was left, or `null` |
 | `ctx.onDeckChanged(fn)` | Runs `fn` when a card is added, edited or deleted in the side panel, so the page can update itself |
 | `ctx.hint(name)` | Shows or hides the first-visit hint strip |
 | `ctx.reload()` | Draws the page again from fresh data |
+
+**Coming back to a page as you left it.** The router does this for every page, so no page has code of its own for it. Going Back or Forward in the browser reopens a page at the place you had scrolled to: each step of the browser's history gets a number (stored in `history.state`), and the router notes the scroll position of the step being left. A page that also wants its own state back (a search box, a chosen tag) says so in one line with `ctx.keep()` and reads it from `ctx.kept`; such a page reopens at its scroll position however you return to it. All of this lasts while the app is open in the tab.
 
 Everything a view does outside its own page goes through `ctx`. That is what stops a page you have already left from changing the shortcuts or hints of the page you are on.
 

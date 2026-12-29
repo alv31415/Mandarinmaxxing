@@ -7,9 +7,12 @@
  * caller can react to one case (e.status === 409) and let the rest reach the on-screen error toast.
  */
 export async function api(method, path, body) {
-  const options = { method };
+  // The header marks the request as coming from one of the app's own pages. A link clicked in a
+  // mail, or a page of another website, cannot add it, and the server refuses to spend AI credits
+  // on a request without it (onlyFromThePage in server.js).
+  const options = { method, headers: { 'x-mandarinmaxxing': 'page' } };
   if (body) {
-    options.headers = { 'content-type': 'application/json' };
+    options.headers['content-type'] = 'application/json';
     options.body = JSON.stringify(body);
   }
   const res = await fetch('/api' + path, options);

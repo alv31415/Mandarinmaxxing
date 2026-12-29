@@ -40,10 +40,7 @@ async function main() {
   const port = Number(process.env.PORT) || 4747;
   let server;
   try {
-    server = await new Promise((resolve, reject) => {
-      process.once('uncaughtException', reject); // "address already in use" arrives this way
-      start(port).then((s) => { process.removeListener('uncaughtException', reject); resolve(s); });
-    });
+    server = await start(port); // fails with "address already in use" when the app is open already
   } catch (e) {
     if (e.code !== 'EADDRINUSE') throw e;
     console.log('The app was already open: showing it in the browser.');

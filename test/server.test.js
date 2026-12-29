@@ -110,3 +110,56 @@ test('the backup is a complete database file, offered as a download', async () =
     assert.deepEqual(readdirSync(process.env.MANDARIN_DATA_DIR).filter((f) => f.endsWith('.tmp')), []);
   } finally { deleteNote(noteId); server.close(); }
 });
+
+test('addresses that can spend AI credits answer only the app\'s own pages; every answer says its type is not to be guessed', async () => {
+  const { start } = await import('../server.js');
+  const server = await start(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const page = { 'x-mandarinmaxxing': 'page' };                             // what public/ui/api.js adds to every request
+  const why = '/api/why?text=' + encodeURIComponent('好'), grammar = '/api/grammar?text=' + encodeURIComponent('我很好');
+  try {
+    const status = async (path, headers) => (await fetch(base + path, { headers })).status;
+    assert.equal(await status(why), 403);                                   // a link in a mail, or an address typed by hand
+    assert.equal(await status(why, page), 200);
+    assert.equal(await status(grammar), 403);                               // would ask the AI
+    assert.equal(await status(grammar, page), 200);
+    assert.equal(await status(grammar + '&ai=saved'), 200);                 // these two never send a request, so anyone local may look
+    assert.equal(await status(grammar + '&ai=0'), 200);
+    assert.equal(await status('/api/stats'), 200);                          // reading your data by hand still works
+    for (const path of ['/api/stats', '/', '/api/nope', '/api/backup']) {
+      assert.equal((await fetch(base + path)).headers.get('x-content-type-options'), 'nosniff', path);
+    }
+    // a port that is taken is reported as such, not as a crash
+    await assert.rejects(start(server.address().port), { code: 'EADDRINUSE' });
+  } finally { server.close(); }
+});
+
+test('a word the lists cannot turn into a card does not take the pages down', async () => {
+  const { openDb, setSettings } = await import('../lib/db.js');
+  const { fetchList, removeList } = await import('../lib/wordlists.js');
+  const { start } = await import('../server.js');
+  const db = openDb();
+  setSettings({ listNewPerDay: 5 });
+  // a look-alike kept from an old version: its characters are 的, but it is filed under another key,
+  // so the list thinks 的 is still waiting and the database then refuses a second card with those characters
+  db.prepare("INSERT INTO notes(hanzi, card_key, created_at) VALUES('的', '的#99', 0)").run();
+  await fetchList('hsk-1', { download: async () => 'No.,Word,Pinyin,Meaning\n1,的,de,of\n' }, db);
+  const server = await start(0);
+  const errors = [], realError = console.error;
+  console.error = (...a) => errors.push(a);
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    for (const path of ['/api/state', '/api/review/next', '/api/review/counts', '/api/lists']) assert.equal((await fetch(base + path)).status, 200, path);
+    assert.match(String(errors[0]?.[0]), /word lists could not add/);       // printed for debugging …
+    // … and said on the pages, since nobody watches the terminal
+    const lists = await (await fetch(base + '/api/lists')).json(), next = await (await fetch(base + '/api/review/next')).json();
+    assert.match(lists.problem, /could not be added.*UNIQUE/);
+    assert.equal(next.listProblem, lists.problem);
+    // once the cause is gone, so is the message
+    db.prepare("DELETE FROM notes WHERE card_key = '的#99'").run();
+    assert.equal((await (await fetch(base + '/api/lists')).json()).problem, null);
+  } finally {
+    console.error = realError; server.close();
+    removeList('hsk-1', db); db.prepare("DELETE FROM notes WHERE card_key = '的#99'").run();
+  }
+});

@@ -40,7 +40,34 @@ function reviewScope(query) {
   const tag = tags.find((t) => t.id === Number(query.get('tag')))?.id ?? null;
   return { tag, tags };
 }
-const reviewNumbers = (now, tag) => ({ counts: counts(now, db, tag), nextDue: nextDue(db, tag) });
+/**
+ * Today's words from your word lists become cards (feedLists) before the queue is read. It runs
+ * inside ordinary page requests, so a failure here must not take every page down with it: the
+ * request carries on with the cards there are. The failure is not hidden, though. All you would
+ * notice is "no new list words today", so the pages say why (`listProblem`, shown on Discover and
+ * on Review's "nothing is due" screen), and the full error is printed in the terminal for debugging.
+ */
+let listProblem = null; // a sentence for the pages while the last top-up failed, otherwise null
+function topUp(now = Date.now()) {
+  try {
+    feedLists(now);
+    listProblem = null;
+  } catch (e) {
+    console.error('The word lists could not add today\'s words:', e);
+    listProblem = `Today's new words from your word lists could not be added, so no new list cards will appear. The cards you have are not affected. Please report this (Help → feedback) with this detail: ${e.message}`;
+  }
+}
+
+/**
+ * For the two addresses that can spend AI credits on a plain GET. A link to one of them, clicked
+ * in a mail or a chat, would otherwise make a paid request with nothing asked of you. The app's
+ * own pages mark their requests (public/ui/api.js); a link or a typed address cannot.
+ */
+function onlyFromThePage(fromPage) {
+  if (!fromPage) throw httpError(403, 'This address can ask the AI, which costs credits, so it only answers the app\'s own pages.');
+}
+
+const reviewNumbers = (now, tag) => ({ counts: counts(now, db, tag), nextDue: nextDue(db, tag), listProblem });
 
 // What a bug report needs to say about where the problem was seen. Read once, at start-up.
 const ABOUT = {
@@ -49,10 +76,11 @@ const ABOUT = {
   platform: { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[process.platform] ?? process.platform,
 };
 
-// Each route: [METHOD, /path/with/:params, handler({ params, query, body }) -> JSON-able value]
+// Each route: [METHOD, /path/with/:params, handler({ params, query, body, fromPage }) -> JSON-able value]
+// fromPage: the request was made by one of the app's own pages (see onlyFromThePage above)
 const routes = [
   ['GET', '/api/state', () => ({
-    counts: (feedLists(), counts()), // feedLists first: today's words from your word lists become cards before anything is counted
+    counts: (topUp(), counts()), // the top-up first: today's words from your word lists become cards before anything is counted
     nextDue: nextDue(),
     settings: getSettings(),
     ...aiState(),                // which AI is chosen, and of each key only its last four characters
@@ -69,13 +97,13 @@ const routes = [
   // ?tag=<id> narrows the review to one tag; an unknown tag falls back to all cards
   ['GET', '/api/review/next', ({ query }) => {
     const now = Date.now();
-    feedLists(now);
+    topUp(now);
     const { tag, tags } = reviewScope(query);
     return { card: nextCard(now, db, tag), ...reviewNumbers(now, tag), tag, tags };
   }],
   // The numbers around the card without the card: for refreshing the page while a card is on screen.
   ['GET', '/api/review/counts', ({ query }) => {
-    feedLists();
+    topUp();
     const { tag, tags } = reviewScope(query);
     return { ...reviewNumbers(Date.now(), tag), tag, tags };
   }],
@@ -127,11 +155,14 @@ const routes = [
 
   ['GET', '/api/breakdown', ({ query }) => describe(query.get('text'))],
   ['GET', '/api/char/:ch', ({ params }) => charDetail(params.ch)],
-  ['GET', '/api/why', ({ query }) => why(query.get('text'))],
+  ['GET', '/api/why', ({ query, fromPage }) => (onlyFromThePage(fromPage), why(query.get('text')))],
   // ?ai=saved gives the AI's explanation only if there is a saved one, else the built-in notes: what the
   // page asks first. ?ai=1 asks the AI (the page's button). ?ai=0 is the built-in notes only.
-  ['GET', '/api/grammar', ({ query }) => sentenceNotes(query.get('text'),
-    { ai: query.get('ai') === '0' ? false : query.get('ai') === 'saved' ? 'saved' : true })],
+  ['GET', '/api/grammar', ({ query, fromPage }) => {
+    const ai = query.get('ai') === '0' ? false : query.get('ai') === 'saved' ? 'saved' : true;
+    if (ai === true) onlyFromThePage(fromPage); // the other two never send a request
+    return sentenceNotes(query.get('text'), { ai });
+  }],
   ['POST', '/api/draft', ({ body }) => draft(body.hanzi, { ai: body.ai !== false })],
 
   // What you think of what the AI wrote (lib/opinions.js). With ?text= it answers for that one text.
@@ -151,7 +182,7 @@ const routes = [
   // Ready-made word lists (lib/wordlists.js). Fetching one downloads its words; they become cards a few a day.
   // the whole deck as one file, saved by the browser like any download (the button is in Settings)
   ['GET', '/api/backup', () => ({ download: `mandarinmaxxing-backup-${new Date().toLocaleDateString('sv')}.db`, data: backupFile() })],
-  ['GET', '/api/lists', () => (feedLists(), listLists())], // feedLists first, so a list just fetched or un-paused shows today's words
+  ['GET', '/api/lists', () => (topUp(), { ...listLists(), problem: listProblem })], // the top-up first, so a list just fetched or un-paused shows today's words
   ['POST', '/api/lists/:id/fetch', async ({ params, body }) => fetchList(params.id, { placement: body.placement === true })],
   ['PUT', '/api/lists/:id', ({ params, body }) => updateList(params.id, body)],
   ['DELETE', '/api/lists/:id', ({ params }) => {
@@ -240,7 +271,8 @@ function checkOrigin(req) {
 
 async function handle(req, res) {
   const send = (status, body, type = 'application/json; charset=utf-8') => {
-    res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' });
+    // nosniff: the browser must treat each answer as the type stated here, never guess another from its contents
+    res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' });
     res.end(type.startsWith('application/json') ? JSON.stringify(body) : body);
   };
   try {
@@ -254,9 +286,10 @@ async function handle(req, res) {
         const m = r.method === req.method && r.regex.exec(pathname);
         if (!m) continue;
         const body = req.method === 'GET' ? {} : await readBody(req);
-        const result = await r.handler({ params: m.groups || {}, query: url.searchParams, body });
+        const fromPage = req.headers['x-mandarinmaxxing'] === 'page';
+        const result = await r.handler({ params: m.groups || {}, query: url.searchParams, body, fromPage });
         if (result?.download) { // a file for the browser to save, not JSON for the page (the backup)
-          res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store',
+          res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
             'content-length': result.data.length, 'content-disposition': `attachment; filename="${result.download}"` });
           return res.end(result.data);
         }
@@ -273,8 +306,12 @@ async function handle(req, res) {
     return send(200, data, MIME[path.extname(file)] || 'application/octet-stream');
   } catch (e) {
     // An error with a status is an expected refusal; one without is a bug, so print it for debugging.
+    // (A browser that gives up half-way through sending is not a bug either: nobody is left to answer.)
+    if (e.code === 'ECONNRESET' || e.message === 'aborted') { res.destroy(); return; }
     if (!e.status) console.error(e);
-    send(e.status || 500, { error: e.status ? e.message : 'Something went wrong on the server.', noteId: e.noteId });
+    try {
+      send(e.status || 500, { error: e.status ? e.message : 'Something went wrong on the server.', noteId: e.noteId });
+    } catch (failure) { console.error(failure); res.destroy(); } // e.g. the answer was already half sent: never let that stop the server
   }
 }
 
@@ -282,7 +319,7 @@ async function handle(req, res) {
 export function start(port = Number(process.env.PORT) || 4747) {
   const server = http.createServer(handle);
   // 127.0.0.1 = reachable from this computer only.
-  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => {
+  return new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', () => { // error: e.g. the port is taken
     console.log(`Mandarinmaxxing → http://localhost:${server.address().port}`);
     // Without the dictionary the app still runs, but cannot fill in pinyin, breakdowns or suggestions.
     if (!db.prepare('SELECT 1 FROM ref.dict LIMIT 1').get()) {
@@ -295,4 +332,10 @@ export function start(port = Number(process.env.PORT) || 4747) {
 // Start straight away when run as `node server.js`, but not when another file imports this one
 // (the tests and scripts/sandbox.js call start() themselves).
 // realpathSync: compare real locations, so starting through a shortcut (symlink) still counts.
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) start();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  start().catch((e) => {
+    if (e.code !== 'EADDRINUSE') throw e;
+    console.error(`Port ${e.port} is already in use: the app is probably running already. Open http://localhost:${e.port}, or stop the other copy first.`);
+    process.exit(1);
+  });
+}

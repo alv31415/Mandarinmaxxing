@@ -411,12 +411,16 @@ Most routes are one line that calls a function in `lib/`. That is deliberate: a 
 
 Below the list, `handle()` is the plumbing every request goes through: work out the path, check the request comes from the app's own page, find the matching route, read the body as JSON, call the route's function, and send back what it returns as JSON.
 
+**Who may ask.** `checkOrigin()` refuses any request that another website made, or that was addressed to this computer under a foreign name. That leaves one gap: a plain link. A link to `http://localhost:4747/api/why?text=…` clicked in a mail arrives looking like an address you typed yourself, and that address asks the AI, which costs credits. So the two addresses that can spend credits on a `GET` (`/api/why`, and `/api/grammar` unless it is told to use saved answers only) also require a mark that only the app's pages put on their requests: the header `x-mandarinmaxxing: page`, added by `api()` in `public/ui/api.js`. A link cannot add a header, and another website that tries is stopped by the browser before the request is sent. Every other address still answers when opened by hand, which is handy for looking at what the server returns.
+
+**The top-up cannot break a page.** Before the queue is read, the server turns today's list words into cards (`topUp()` around `feedLists()`). That runs inside ordinary requests, so if it ever fails it is printed in the terminal and the request carries on without it.
+
 **How errors travel.** Code anywhere in `lib/` refuses a request by throwing `httpError(status, message)` from `lib/errors.js`, for example `httpError(409, 'That card already exists.')`. `handle()` catches it and sends that status and message to the page. The status says whose fault it is:
 
 | Status | Meaning | Example |
 |---|---|---|
 | 400 | The request itself is wrong | a setting outside its allowed range, invalid JSON |
-| 403 | Not allowed | a request from another website |
+| 403 | Not allowed | a request from another website; an AI address opened by hand |
 | 404 | No such thing | a card that was deleted |
 | 409 | It clashes with what is stored | a duplicate card; a card that was already answered |
 | 500 | A bug in the app | anything thrown without a status |

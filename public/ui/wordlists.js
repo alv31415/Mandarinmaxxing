@@ -131,6 +131,7 @@ export function wordLists() {
         + 'with a daily limit of their own so they do not crowd out your cards. Words you already have as cards just get the list’s tag. '
         + 'Words and meanings: ', h('a', { href: 'https://pandarin.me', target: '_blank', rel: 'noopener' }, 'Pandarin'), ', CC BY 4.0. '
         + 'Where two of your lists give a word different meanings, the card shows both.'),
+      d.problem ? h('p', { class: 'problem small' }, d.problem) : null,
       have.map((l) => mine(l, d)),
       shown.map(offer),
       rest.length > shown.length ? h('button', { class: 'btn quiet', onclick: () => { showAll = true; draw(); } }, `Show ${rest.length - shown.length} more lists`) : null);

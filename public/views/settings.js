@@ -1,7 +1,7 @@
 // The Settings page. Each control saves as soon as it changes; only the API keys have a Save button.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { session, toast, plural } from '../ui/common.js';
+import { session, toast, plural, checkBox, outsideLink } from '../ui/common.js';
 import { DEPTHS } from '../shared/tree-depth.js';
 import { speakButton } from '../ui/speak.js';
 
@@ -65,7 +65,7 @@ export async function settingsView(ctx) {
           h('button', { class: 'btn primary', onclick: savePasted }, 'Save key'),
           p.keyHint ? h('button', { class: 'btn', onclick: () => saveKey('') }, 'Remove key') : null),
         h('p', { class: 'muted small mt6' },
-          p.keyHint ? null : ['Create one at ', h('a', { href: p.keyUrl, target: '_blank', rel: 'noopener' }, p.keyUrl.replace('https://', '')), '. '],
+          p.keyHint ? null : ['Create one at ', outsideLink(p.keyUrl, p.keyUrl.replace('https://', '')), '. '],
           `Kept only on this computer (in the .env file of the app folder) and sent only to ${p.company}. You can save a key for each AI and switch between them.`),
       ],
       session.aiOff ? h('p', { class: 'muted small' }, 'The AI is switched off for this run, so no key is being used.') : null,
@@ -102,9 +102,7 @@ export async function settingsView(ctx) {
   await drawOpinions();
 
   const options = (pairs, current) => pairs.map(([value, label]) => h('option', { value, selected: current === value }, label));
-  const checkbox = (key, label) => h('label', { class: 'check' },
-    h('input', { type: 'checkbox', checked: s[key], onchange: (e) => save({ [key]: e.target.checked }) }),
-    label);
+  const checkbox = (key, label) => checkBox(s[key], (e) => save({ [key]: e.target.checked }), label);
   /**
    * A box for one of the three daily limits. What is typed is brought inside 0-500 whole cards, the
    * range the server accepts, and the box then shows the number that was saved (9999 becomes 500).
@@ -138,8 +136,7 @@ export async function settingsView(ctx) {
     limitBox('listNewPerDay'),
     h('label', {}, 'New cards per day from texts (the passages you learn by heart on the Texts page)'),
     limitBox('textNewPerDay'),
-    h('label', { class: 'check' },
-      h('input', { type: 'checkbox', checked: s.oneNewLimit, onchange: (e) => save({ oneNewLimit: e.target.checked }).then(drawLoad) }),
+    checkBox(s.oneNewLimit, (e) => save({ oneNewLimit: e.target.checked }).then(drawLoad),
       'Use one limit for everything: word-list and text cards count inside “New cards per day”'),
     h('p', { class: 'muted small' }, 'Kept separate, your own cards, word lists and texts each get their own new cards every day, so none of them slows the others down. '
       + 'With one limit, the oldest cards come first whatever they belong to. A word has up to three cards (Chinese → English, English → Chinese, listening) and meets one of them a day, '

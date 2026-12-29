@@ -3,7 +3,7 @@
 // the top of lib/texts.js.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { session, toast, zh, plural, withBusy, dayLabel } from '../ui/common.js';
+import { session, toast, zh, plural, withBusy, dayLabel, askAi } from '../ui/common.js';
 import { oneSentencePerLine, linesOf } from '../shared/text-split.js';
 import { latestOnly } from '../shared/latest-only.js';
 
@@ -55,7 +55,7 @@ export async function textsView(ctx) {
         `${plural(missing.length, 'word')} in this text ${missing.length === 1 ? 'is' : 'are'} not in your cards yet. You can add them from the text’s page after saving.`) : null,
       h('div', { class: 'row mt16' },
         h('button', { class: 'btn primary', onclick: save }, 'Save text and make cards'),
-        session.ai ? h('button', { class: 'btn', onclick: (e) => withBusy(e.target, `Asking ${session.aiName}…`, () => preview(true)) }, `Translate with ${session.aiName}`) : null));
+        session.ai ? h('button', { class: 'btn', onclick: (e) => askAi(e.target, () => preview(true)) }, `Translate with ${session.aiName}`) : null));
   }
 
   let saving = false;

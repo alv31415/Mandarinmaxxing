@@ -2,7 +2,7 @@
 // The memory table and the form live in ui/card-editor.js, because the side panel shows them too.
 import { h, fill } from '../ui/dom.js';
 import { api, apiOrNull } from '../ui/api.js';
-import { session, toast, zh, withBusy } from '../ui/common.js';
+import { session, toast, zh, askAi } from '../ui/common.js';
 import { newTreeState } from '../shared/tree-depth.js';
 import { treeView } from '../ui/tree.js';
 import { cardEditor, memoryTable } from '../ui/card-editor.js';
@@ -23,7 +23,7 @@ export async function noteView(ctx) {
   const { note, examples } = data;
   let tree = data.tree;
 
-  const suggestRelated = (e) => withBusy(e.target, `Asking ${session.aiName}…`, async () => {
+  const suggestRelated = (e) => askAi(e.target, async () => {
     const r = await api('POST', '/suggestions/generate', { noteId: Number(id) }).catch((err) => ({ ok: false, reason: err.message }));
     if (r.ok) { if (ctx.isCurrent()) location.hash = '#/discover'; else toast('New ideas are waiting on the Discover page'); }
     else toast(r.reason);

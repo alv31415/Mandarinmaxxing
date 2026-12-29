@@ -2,7 +2,7 @@
 // (lib/grammar.js). Shown under a breakdown, for anything longer than one word.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { session, toast, withBusy, deckChanged } from './common.js';
+import { session, toast, deckChanged, askAi } from './common.js';
 import { openPanel } from './panel.js';
 import { opinionBar, undoRewrite } from './opinion.js';
 
@@ -73,7 +73,7 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
   };
 
   // The button for the fuller explanation: asks the AI, then shows its answer in place of the notes.
-  const askFuller = (e) => withBusy(e.target, `Asking ${session.aiName}…`, async () => {
+  const askFuller = (e) => askAi(e.target, async () => {
     const full = await api('GET', path + '&ai=1').catch((err) => ({ source: 'failed', aiError: err.message }));
     if (full.source !== 'ai') { toast(full.aiError || 'The AI could not explain it.'); return; }
     draw(full);

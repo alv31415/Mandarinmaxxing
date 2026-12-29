@@ -1,6 +1,6 @@
 // The Help page (the "?" link): shortcuts, what each page is for, how tags work, and where to send feedback.
 import { h, fill } from '../ui/dom.js';
-import { session, toast, kbd } from '../ui/common.js';
+import { session, toast, kbd, outsideLink } from '../ui/common.js';
 import { resetHints } from '../ui/hints.js';
 import { issueUrl, FEEDBACK_FORM } from '../shared/feedback.js';
 import { CHECK_EXPLAINED } from '../ui/wordlists.js';
@@ -13,7 +13,7 @@ export function helpView(ctx) {
     toast('Hints will show again on each page');
   };
   // Links that open in a new tab, so the app stays where it is.
-  const outside = (href, label) => h('a', { class: 'btn', href, target: '_blank', rel: 'noopener' }, label);
+  const outside = (href, label) => outsideLink(href, label, { class: 'btn' });
   const about = { ...session.about, browser: navigator.userAgent };
   fill(ctx.page, h('div', { class: 'help' },
     h('h1', {}, 'Help'),

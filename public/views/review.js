@@ -14,6 +14,7 @@ import { applyRoles, treeWithRoles } from '../shared/tree-roles.js';
 import { checkTyped, compareTyped } from '../shared/pinyin.js';
 import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction, sameCardAsLeft, faceOf } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';
+import { oneAtATime } from '../shared/one-at-a-time.js';
 import { isSubmitEnter } from '../shared/keys.js';
 import { newTreeState } from '../shared/tree-depth.js';
 
@@ -38,7 +39,7 @@ export async function reviewView(ctx) {
   let draft = '';        // what is in the answer box, not yet checked
   let tree = null;       // the breakdown, once "Break down" was pressed
   let started = 0;       // when this card was shown, to record how long the answer took
-  let busy = false;      // true while an answer or an undo is being saved, so a second press cannot act a second time
+  const saving = oneAtATime(); // an answer or an undo is being saved: a second press must not act a second time
   const beginTree = latestOnly(); // a breakdown that arrives after the card has changed is dropped
   let treeState = null;  // how far this card's breakdown is opened; kept while the card stays on screen
   // "How this sentence works" for this card. The box is made once per card, not on every redraw,
@@ -56,6 +57,23 @@ export async function reviewView(ctx) {
     };
   }
 
+  /**
+   * Takes over what the server says about the queue (it comes with the next card, and again when
+   * the deck changes): the counts, when the next card is due, and the tags with the one in force.
+   */
+  function takeNumbers(r) {
+    counts = r.counts;
+    nextDue = r.nextDue;
+    listProblem = r.listProblem;
+    elsewhere = r.elsewhere;
+    tags = r.tags;
+    // The server answers with tag = null if that tag no longer exists (deleted here in the panel, or
+    // in another tab). The remembered choice is then dropped at once: left in place, it would later
+    // point at whichever new tag is given the same id.
+    if (scope && !r.tag) reviewScope.set(0);
+    scope = r.tag || 0;
+  }
+
   /** `resume` true: this is the page being opened, so pick up the card you left if it is still the next one. */
   async function load({ resume = false } = {}) {
     const r = await api('GET', '/review/next' + (scope ? '?tag=' + scope : ''));
@@ -63,16 +81,8 @@ export async function reviewView(ctx) {
     // asked for while the line above was waiting. Cancelling here, after the wait, covers every
     // way of changing card: grading, undo and switching tag.
     beginTree();
-    tags = r.tags;
-    // The server answers with tag = null if that tag no longer exists. The remembered choice is then
-    // dropped at once: left in place, it would later point at whichever new tag is given the same id.
-    if (scope && !r.tag) reviewScope.set(0);
-    scope = r.tag || 0;
+    takeNumbers(r);
     card = r.card;
-    counts = r.counts;
-    nextDue = r.nextDue;
-    listProblem = r.listProblem;
-    elsewhere = r.elsewhere;
     flipped = false;
     verdict = null;
     typedParts = null;
@@ -101,32 +111,24 @@ export async function reviewView(ctx) {
   }
 
   async function grade(rating) {
-    if (!card || !flipped || busy) return;
-    busy = true;
-    try {
+    if (!card || !flipped) return;
+    await saving.run(async () => {
       // `reps` tells the server which version of the card we saw. It answers 409 if the card was
       // answered since (a double press, another tab); then there is nothing to save, just move on.
       const answered = card.direction === 'listen' ? 'type' : mode; // listening cards are always typed
       const answer = { cardId: card.id, rating, mode: answered, durationMs: Date.now() - started, reps: card.reps };
       try { await api('POST', '/review/answer', answer); } catch (e) { if (e.status !== 409) throw e; }
       await load();
-    } finally {
-      busy = false;
-    }
+    });
   }
 
-  async function undo() {
-    if (busy) return; // without this, a double press would take back two answers
-    busy = true;
-    try {
-      const r = await api('POST', '/review/undo');
-      if (!r.cardId) { toast('Nothing to undo'); return; }
-      toast('Undid the last answer');
-      await load();
-    } finally {
-      busy = false;
-    }
-  }
+  // The same guard as grade(): without it, a double press would take back two answers.
+  const undo = () => saving.run(async () => {
+    const r = await api('POST', '/review/undo');
+    if (!r.cardId) { toast('Nothing to undo'); return; }
+    toast('Undid the last answer');
+    await load();
+  });
 
   function checkAnswer(typed) {
     verdict = checkTyped(typed, card);
@@ -141,7 +143,7 @@ export async function reviewView(ctx) {
   }
 
   async function toggleTree() {
-    if (busy) return; // an answer is being saved: the card on screen is about to be replaced
+    if (saving.busy) return; // an answer is being saved: the card on screen is about to be replaced
     const stillLatest = beginTree();
     if (tree) { tree = null; render(); return; }
     const loaded = (await api('GET', '/notes/' + card.note_id)).tree;
@@ -169,26 +171,21 @@ export async function reviewView(ctx) {
     });
   }
 
-  function chooseScope(e) {
-    scope = Number(e.target.value);
+  /** Review only this tag from now on (0: all cards). */
+  function chooseScope(tagId) {
+    scope = tagId;
     reviewScope.set(scope);
     load();
   }
 
-  let starting = false; // a double click must not ask twice: the second answer would be "0 added"
-  async function addStarter() {
-    if (starting) return;
-    starting = true;
-    try {
-      const r = await api('POST', '/starter');
-      session.deckSize += r.added;
-      toast(`Added ${r.added} example cards`);
-      ctx.hint('review');
-      await load();
-    } finally {
-      starting = false;
-    }
-  }
+  const starting = oneAtATime(); // a double click must not ask twice: the second answer would be "0 added"
+  const addStarter = () => starting.run(async () => {
+    const r = await api('POST', '/starter');
+    session.deckSize += r.added;
+    toast(`Added ${r.added} example cards`);
+    ctx.hint('review');
+    await load();
+  });
 
   /**
    * A card was added, edited or deleted in the side panel while reviewing.
@@ -201,16 +198,10 @@ export async function reviewView(ctx) {
       numbers = await api('GET', '/review/counts' + (scope ? '?tag=' + scope : ''));
       data = await apiOrNull('/notes/' + shown.note_id); // null: the card on screen is the one that was deleted
     }
-    const action = deckChangeAction({ shown, current: card, busy, noteFound: Boolean(data) });
+    const action = deckChangeAction({ shown, current: card, busy: saving.busy, noteFound: Boolean(data) });
     if (action === 'ignore') return;
     if (action === 'reload') { await load(); return; }
-    counts = numbers.counts;
-    nextDue = numbers.nextDue;
-    listProblem = numbers.listProblem;
-    elsewhere = numbers.elsewhere;
-    tags = numbers.tags;
-    if (scope && !numbers.tag) reviewScope.set(0); // the tag was deleted in the panel: see load()
-    scope = numbers.tag || 0;
+    takeNumbers(numbers);
     const { hanzi, pinyin, english, notes, needs_check } = data.note;
     const retexted = hanzi !== card.hanzi;
     Object.assign(card, { hanzi, pinyin, english, notes, needs_check });
@@ -225,7 +216,7 @@ export async function reviewView(ctx) {
   /** The menu that switches between all cards and one tag. Nothing is drawn until a tag exists. */
   function scopePicker() {
     if (!tags.length) return null;
-    return h('select', { class: 'scope', title: 'Review all cards, or only one tag', onchange: chooseScope },
+    return h('select', { class: 'scope', title: 'Review all cards, or only one tag', onchange: (e) => chooseScope(Number(e.target.value)) },
       h('option', { value: 0, selected: !scope }, 'All cards'),
       tags.map((t) => h('option', { value: t.id, selected: t.id === scope }, `${t.name} (${t.count})`)));
   }
@@ -268,7 +259,7 @@ export async function reviewView(ctx) {
       scope ? h('p', {}, scopePicker()) : null, // so you can switch back to all cards
       // the tag is remembered between visits, so without this line "nothing is due" could hide a full queue
       scope && elsewhere ? h('p', {}, `${plural(elsewhere, 'card')} ${elsewhere === 1 ? 'is' : 'are'} waiting outside this tag. `,
-        h('button', { class: 'btn primary', onclick: () => chooseScope({ target: { value: 0 } }) }, 'Review all cards')) : null,
+        h('button', { class: 'btn primary', onclick: () => chooseScope(0) }, 'Review all cards')) : null,
       h('p', { class: 'muted small' }, nextDue ? `Next card ${fmtDue(nextDue)}. ` : '', waitingNote(counts)),
       listProblem ? h('p', { class: 'problem small' }, listProblem) : null,
       h('div', { class: 'row centered' },

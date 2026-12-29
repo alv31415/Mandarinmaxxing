@@ -4,7 +4,7 @@
 // through any chatbot: copy the prompt there, and paste its answer here.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { session, toast, zh, goAdd, withBusy, copyText, plural } from '../ui/common.js';
+import { session, toast, zh, goAdd, withBusy, copyText, plural, hskLevel } from '../ui/common.js';
 import { opinionBar } from '../ui/opinion.js';
 import { wordLists } from '../ui/wordlists.js';
 
@@ -13,7 +13,8 @@ export async function discoverView(ctx) {
 
   // Ideas can be for the whole deck or for one tag ("give me more colours").
   // Arriving from "Suggest more" on the Cards page preselects that tag (?tag=3 in the address).
-  const tags = await api('GET', '/tags');
+  // (asked for together with the standard instructions used further down: neither waits for the other)
+  const [tags, { standard }] = await Promise.all([api('GET', '/tags'), api('GET', '/suggestions/instructions')]);
   const wanted = Number(ctx.params.get('tag')) || 0;
   const target = !tags.length ? null : h('select', { class: 'scope', title: 'Ideas for the whole deck, or to grow one tag' },
     h('option', { value: 0 }, 'for the whole deck'),
@@ -63,7 +64,6 @@ export async function discoverView(ctx) {
     saving = api('PUT', '/settings', patch).then((s) => { session.settings = s; toast('Saved'); }, (e) => toast(e.message));
     return saving;
   }
-  const { standard } = await api('GET', '/suggestions/instructions');
   const interests = h('textarea', {
     id: 'interests', rows: 2, maxlength: 1000, value: session.settings.interests,
     placeholder: 'For example: food and cooking, internet slang, a trip to Chengdu, talking to my friends’ parents',
@@ -112,13 +112,13 @@ export async function discoverView(ctx) {
     h('div', {},
       h('div', {}, zh(s.hanzi, s.pinyin)),
       h('div', {}, s.english),
-      h('div', { class: 'why' }, s.reason),
+      h('div', { class: 'reason' }, s.reason),
       h('div', { class: 'row mt6' },
         s.tag ? chip('tag: ' + s.tag, { class: 'chip tag', title: 'Adding this card gives it this tag' }) : null,
         s.relation ? chip(s.relation) : null,
         s.related_to ? chip('↔ ' + s.related_to) : null,
         chip(s.newChars?.length ? `new: ${s.newChars.join(' ')}` : 'no new characters'),
-        s.level ? chip('HSK ' + (s.level === 7 ? '7–9' : s.level)) : null),
+        s.level ? chip('HSK ' + hskLevel(s.level)) : null),
       // An idea from the AI can be judged. A thumb down also dismisses it: the reason is what the AI learns from.
       s.source === 'ai' ? opinionBar({
         kind: 'suggestion', text: `${s.hanzi} (${s.english})`, context: s.reason, question: 'Good idea?',

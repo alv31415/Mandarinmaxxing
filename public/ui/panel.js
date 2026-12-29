@@ -3,7 +3,7 @@
 // here, so that the page behind (a review in progress, say) is left as it is.
 import { $, h, add } from './dom.js';
 import { api, apiOrNull } from './api.js';
-import { session, zh, toast, plural, withBusy } from './common.js';
+import { session, zh, toast, plural, askAi } from './common.js';
 import { cardEditor, memoryTable } from './card-editor.js';
 import { cardForm } from './card-form.js';
 import { speakButton } from './speak.js';
@@ -45,7 +45,7 @@ function whyBox(text, offline) {
     if (session.settings.autoWhy) {
       api('GET', path).then((r) => { if (r.why) show(r); else giveUp(); }, giveUp);
     } else {
-      const askButton = h('button', { class: 'btn quiet small', title: 'One small request to the AI; the answer is then kept', onclick: (e) => withBusy(e.target, `Asking ${session.aiName}…`, async () => {
+      const askButton = h('button', { class: 'btn quiet small', title: 'One small request to the AI; the answer is then kept', onclick: (e) => askAi(e.target, async () => {
         const r = await api('GET', path);
         if (r.source === 'ai') show(r); else toast(r.aiError || 'The AI could not explain this one.');
       }).catch((err) => toast(err.message)) }, `Ask ${session.aiName} why`);

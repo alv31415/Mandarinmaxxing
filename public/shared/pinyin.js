@@ -45,6 +45,13 @@ export function toneOf(syl) {
 }
 
 /**
+ * Typed pinyin cut into its runs of letters, each with the tone number that follows it if there is
+ * one: "Ni3 hao3" -> ["ni3", "hao3"], "nǐ hǎo" -> ["nǐ", "hǎo"]. Capitals do not matter, and
+ * "v" or "u:" (how ü is typed on a keyboard without it) count as ü.
+ */
+const pinyinRuns = (s) => s.toLowerCase().replace(/u:|v/g, 'ü').match(/[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+[1-5]?/g) || [];
+
+/**
  * Breaks typed pinyin into what can be compared:
  *   letters  the sounds with tones removed and everything joined: "nihao"
  *   tones    one tone per syllable, when the syllables can be told apart; otherwise null
@@ -54,7 +61,7 @@ export function toneOf(syl) {
  * working out where one syllable ends would need a full table of Mandarin syllables.
  */
 function parsePinyin(s) {
-  const runs = s.toLowerCase().replace(/u:|v/g, 'ü').match(/[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+[1-5]?/g) || [];
+  const runs = pinyinRuns(s);
   let letters = '', countable = true;
   const tones = [], marked = [];
   for (const run of runs) {
@@ -107,7 +114,7 @@ export function compareTyped(typed, { hanzi, pinyin }) {
     if (han.length !== want.length) return whole;
     return han.map((ch, i) => ({ text: ch, mark: ch === want[i] ? 'ok' : 'wrong' }));
   }
-  const pieces = typed.toLowerCase().replace(/u:|v/g, 'ü').match(/[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+[1-5]?/g) || [];
+  const pieces = pinyinRuns(typed);
   const want = pinyin.trim().split(/\s+/).filter(Boolean);
   if (pieces.length !== want.length) return whole;
   const out = [];

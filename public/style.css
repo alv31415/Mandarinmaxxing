@@ -108,9 +108,10 @@ a.item:hover { background: var(--surface); }
 .tags input.newtag { width: 170px; font-size: 13px; padding: 3px 10px; border-radius: 99px; }
 .row.end { justify-content: flex-end; flex-wrap: wrap; max-width: 260px; }
 select.scope { width: auto; background: none; border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; font-size: 13px; color: var(--muted); max-width: 180px; }
-.sugg { padding: 16px 4px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; }
+/* one idea on the Discover page, and one word list there: the same row, text on the left and buttons on the right */
+.sugg, .wordlist { padding: 16px 4px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; }
 .sugg .zh { font-size: 26px; line-height: 1.9; }
-.sugg .why { font-size: 14px; color: var(--muted); }
+.sugg .reason { font-size: 14px; color: var(--muted); border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; margin: 14px 0; }
 
 /* breakdown tree: nested lists drawn top-down with connector lines */
 .forest { display: flex; flex-wrap: wrap; gap: 20px 14px; justify-content: center; align-items: flex-start; }
@@ -283,7 +284,6 @@ input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API ke
 .reuse .row { gap: 10px; align-items: baseline; }
 
 /* Discover: ready-made word lists */
-.wordlist { padding: 16px 4px; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; }
 .wordlist p { margin: 6px 0; }
 .wordlist details p { margin: 4px 0 8px; max-width: 62ch; }
 .listbar { display: flex; height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 10px 0 6px; max-width: 420px; }

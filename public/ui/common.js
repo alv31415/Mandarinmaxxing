@@ -156,6 +156,22 @@ export async function withBusy(button, label, work) {
   }
 }
 
+/** withBusy for a request to the AI: the button says "Asking Claude…" (or whichever AI is set up) meanwhile. */
+export const askAi = (button, work) => withBusy(button, `Asking ${session.aiName}…`, work);
+
+// ---------- small pieces several pages draw the same way ----------
+/** A tick box with its label after it. `label` is text or elements. */
+export const checkBox = (checked, onchange, ...label) => h('label', { class: 'check' }, h('input', { type: 'checkbox', checked, onchange }), label);
+
+/** A chip that is a button and can be on or off (a tag in a picker, a depth of the breakdown). */
+export const pickChip = (on, label, attrs) => h('button', { ...attrs, class: 'chip pick' + (on ? ' on' : '') }, label);
+
+/** A link that opens in a new tab, so the app stays where it is. `attrs`: anything more, such as a class. */
+export const outsideLink = (href, label, attrs = {}) => h('a', { ...attrs, href, target: '_blank', rel: 'noopener' }, label);
+
+/** HSK level as it is written: 1 to 6, and "7–9" for the advanced band, which the data keeps as level 7. */
+export const hskLevel = (level) => (level === 7 ? '7–9' : level);
+
 /** Escape pressed anywhere inside `el` runs `cancel`, and goes no further (it would otherwise close the whole side panel). */
 export function escapeTo(el, cancel) {
   el.addEventListener('keydown', (e) => {

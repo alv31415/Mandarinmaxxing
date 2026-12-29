@@ -1,5 +1,6 @@
 // The tag picker used when adding and editing a card.
 import { h, fill } from './dom.js';
+import { pickChip } from './common.js';
 import { isSubmitEnter } from '../shared/keys.js';
 
 /**
@@ -40,7 +41,7 @@ export function tagEditor(selected = [], all = []) {
   };
   function draw() {
     const chips = names.map((name) =>
-      h('button', { type: 'button', class: 'chip pick' + (chosen.has(name) ? ' on' : ''), onclick: () => toggle(name) }, name));
+      pickChip(chosen.has(name), name, { type: 'button', onclick: () => toggle(name) }));
     fill(box, chips, input);
   }
   draw();

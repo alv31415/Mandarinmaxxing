@@ -3,8 +3,9 @@
 // here appears in both.
 import { h } from './dom.js';
 import { api } from './api.js';
-import { session, toast, formValues, saveOnEnter, escapeTo, deckChanged, withBusy } from './common.js';
+import { session, toast, formValues, saveOnEnter, escapeTo, deckChanged, askAi } from './common.js';
 import { tagEditor } from './tags.js';
+import { oneAtATime } from '../shared/one-at-a-time.js';
 import { HAN } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
 
@@ -66,7 +67,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
   async function draft() {
     const hanzi = fields.hanzi.value.trim();
     if (!hanzi) return;
-    await withBusy(draftButton, `Asking ${session.aiName}…`, async () => {
+    await askAi(draftButton, async () => {
       const r = await api('POST', '/draft', { hanzi });
       if (fields.hanzi.value.trim() !== hanzi) return; // the Chinese was changed meanwhile: this draft is for other text
       fields.pinyin.value = r.pinyin;
@@ -79,24 +80,19 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     }).catch((e) => toast(e.message));
   }
 
-  let saving = false; // so that pressing Enter twice cannot send the card twice
+  const saving = oneAtATime(); // so that pressing Enter twice cannot send the card twice
   async function save() {
-    if (saving || saveButton.disabled) return;
-    saving = true;
-    let note;
-    try {
+    if (saveButton.disabled) return;
+    // `note` stays empty if the save failed, or if this press was the second one and did nothing
+    const note = await saving.run(async () => {
       const values = formValues(fields);
       // Saved before the lookup answered (a fast Enter): the automatic values are the previous
       // text's, so they are left out. The server fills an empty box from the dictionary itself, and
       // marks a translation it had to guess.
       if (awaitingLookup) for (const box of ['pinyin', 'english']) if (!edited[box]) values[box] = '';
-      note = await api('POST', '/notes', { ...values, tags: tags.get() });
-    } catch (e) {
-      toast(e.message);
-      return;
-    } finally {
-      saving = false;
-    }
+      try { return await api('POST', '/notes', { ...values, tags: tags.get() }); } catch (e) { toast(e.message); return null; }
+    });
+    if (!note) return;
     toast(`Added ${note.hanzi}`);
     session.deckSize += 1;
     deckChanged(); // tell whichever page is on screen (Review recounts its "new" cards)

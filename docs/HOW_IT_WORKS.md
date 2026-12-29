@@ -91,6 +91,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/shared/pinyin.js` | Pinyin handling, checking a typed answer, and the "same card" key |
 | `public/shared/review-logic.js` | What a key press means on the Review page, and other decisions with no drawing in them |
 | `public/shared/latest-only.js` | The "latest wins" guard for anything that waits on the server |
+| `public/shared/one-at-a-time.js` | The double-press guard: while a save is on its way, a second press does nothing |
 | `public/shared/keys.js` | Which Enter presses mean "save" (not the one that confirms characters on a Chinese keyboard) |
 | `public/shared/text-split.js` | Cutting a pasted text into lines |
 | `public/shared/tree-roles.js` | Putting each word's role in the sentence into the tree |
@@ -323,7 +324,7 @@ A long phrase makes a tree too big to take in, so the page does not have to draw
 
 A drawn tree remembers its depth and the nodes you changed by hand in a small object (`newTreeState()`). Nodes are remembered by position ("second child of the first word"), not by object, so the memory survives the tree being fetched again, for instance after you add a card from the side panel. Review keeps one such object per card on screen; the card's page and the Add page keep one too.
 
-**Why the tree is computed and not stored.** `deckIndex()` scans all notes once and builds lookup tables (character → notes, component → characters). Adding or deleting a card needs no bookkeeping: the next request simply sees the new deck.
+**Why the tree is computed and not stored.** `deckIndex()` scans all notes once and builds lookup tables (character → notes, component → characters). Adding or deleting a card needs no bookkeeping: the next request simply sees the new deck. The index is kept between requests and rebuilt only when the database has changed: SQLite counts every row this program writes (`total_changes()`) and notices writes by other programs (`PRAGMA data_version`), so comparing those two numbers with the ones noted when the index was built tells whether it is still right.
 
 ## 6. Statistics (`lib/stats.js`)
 

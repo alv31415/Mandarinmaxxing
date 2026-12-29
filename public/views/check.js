@@ -10,6 +10,7 @@ import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
 import { session, toast, zh, kbd, plural } from '../ui/common.js';
 import { speak } from '../ui/speak.js';
+import { oneAtATime } from '../shared/one-at-a-time.js';
 
 export async function checkView(ctx) {
   const id = ctx.arg;
@@ -48,10 +49,13 @@ export async function checkView(ctx) {
 
   // While a verdict or an undo is being saved, further presses are ignored. Without this, two fast
   // presses would both act on the same word: it would be counted twice and the next word skipped.
-  let busy = false;
-  async function judge(verdict) {
-    if (busy || !shown || !words.length) return;
-    busy = true;
+  const saving = oneAtATime();
+  /** Runs one of the actions below under that guard, and redraws when it is over. */
+  const act = (work) => saving.run(async () => {
+    try { await work(); } finally { draw(); } // also after a failure, so the page never keeps showing a word with dead buttons
+  });
+
+  const judge = (verdict) => shown && words.length && act(async () => {
     try {
       const word = words[0];
       let r;
@@ -65,16 +69,11 @@ export async function checkView(ctx) {
       words = words.slice(1);
       shown = false;
       if (!words.length) await loadMore();
-    } catch (e) { toast(e.message); } finally {
-      busy = false;
-      draw(); // also after a failure, so the page never keeps showing a word with dead buttons
-    }
-  }
+    } catch (e) { toast(e.message); }
+  });
 
   /** Takes back the verdict just given: its card is deleted, so the word is waiting again and comes first. */
-  async function undo() {
-    if (busy || !last?.noteId) return;
-    busy = true;
+  const undo = () => last?.noteId && act(async () => {
     try {
       await api('DELETE', '/notes/' + last.noteId);
       if (last.verdict) knew--; else learn--;
@@ -82,14 +81,10 @@ export async function checkView(ctx) {
       left++;
       last = null;
       shown = false;
-    } catch (e) { toast(e.message); } finally { busy = false; draw(); }
-  }
+    } catch (e) { toast(e.message); }
+  });
 
-  async function retry() {
-    if (busy) return;
-    busy = true;
-    try { await loadMore(); } finally { busy = false; draw(); }
-  }
+  const retry = () => act(loadMore);
 
   function draw() {
     const word = words[0];

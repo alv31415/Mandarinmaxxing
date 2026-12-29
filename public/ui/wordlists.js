@@ -2,7 +2,7 @@
 // progress of the ones you have. What happens behind each button is in lib/wordlists.js.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { toast, withBusy, reviewTag, plural } from './common.js';
+import { toast, withBusy, reviewTag, plural, checkBox, outsideLink } from './common.js';
 
 /** What the check is, in the same words wherever the switch appears. */
 export const CHECK_EXPLAINED = 'The check only asks about words you have probably met: words that appear inside one of your cards, '
@@ -20,7 +20,7 @@ export function wordLists() {
   let showAll = false;
 
   const checkSwitch = (checked, onchange) => h('div', {},
-    h('label', { class: 'check' }, h('input', { type: 'checkbox', checked, onchange }), 'Check what I already know first'),
+    checkBox(checked, onchange, 'Check what I already know first'),
     h('details', {}, h('summary', { class: 'muted small' }, 'What does the check do?'), h('p', { class: 'muted small' }, CHECK_EXPLAINED)));
 
   // ---------- a list you have not fetched ----------
@@ -42,7 +42,7 @@ export function wordLists() {
       h('div', {},
         h('div', { class: 'row' }, h('b', {}, list.title), h('span', { class: 'chip' }, `${list.words} words`)),
         h('p', { class: 'muted small' }, list.description, ' The words and their meanings are by ',
-          h('a', { href: list.sourceUrl, target: '_blank', rel: 'noopener' }, list.source), ` (${list.licence}); they are downloaded when you press Fetch.`),
+          outsideLink(list.sourceUrl, list.source), ` (${list.licence}); they are downloaded when you press Fetch.`),
         checkSwitch(false, (e) => { placement = e.target.checked; })),
       h('div', { class: 'row top' }, button));
   }
@@ -110,7 +110,7 @@ export function wordLists() {
         merged,
         checkText,
         f.waiting ? checkSwitch(f.placement, (e) => change({ placement: e.target.checked })) : null,
-        f.waiting ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.paused, onchange: (e) => change({ paused: e.target.checked }) }),
+        f.waiting ? checkBox(f.paused, (e) => change({ paused: e.target.checked }),
           h('span', { title: 'No new words arrive from this list. The cards you already have carry on as usual.' }, 'Pause this list')) : null),
       h('div', { class: 'row top end' },
         f.placement && f.toCheck ? h('a', { class: 'btn primary', href: '#/check/' + list.id }, `Start the check (${f.toCheck})`) : null,
@@ -129,7 +129,7 @@ export function wordLists() {
       h('p', { class: 'muted small' },
         'Ready-made lists of useful words. Fetching one downloads its words; they then become cards a few each day, most common first, '
         + 'with a daily limit of their own so they do not crowd out your cards. Words you already have as cards just get the list’s tag. '
-        + 'Words and meanings: ', h('a', { href: 'https://pandarin.me', target: '_blank', rel: 'noopener' }, 'Pandarin'), ', CC BY 4.0. '
+        + 'Words and meanings: ', outsideLink('https://pandarin.me', 'Pandarin'), ', CC BY 4.0. '
         + 'Where two of your lists give a word different meanings, the card shows both.'),
       d.problem ? h('p', { class: 'problem small' }, d.problem) : null,
       have.map((l) => mine(l, d)),

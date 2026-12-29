@@ -1,7 +1,7 @@
 // The Stats page. All numbers come from one request, GET /api/stats (lib/stats.js); this file only draws them.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { dayLabel, directionLabel, plural } from '../ui/common.js';
+import { dayLabel, directionLabel, plural, hskLevel } from '../ui/common.js';
 import { openPanel } from '../ui/panel.js';
 
 const percent = (fraction) => Math.round(fraction * 100) + '%';
@@ -86,7 +86,7 @@ export async function statsView(ctx) {
     ? h('table', {}, headerRow('Card', 'Direction', 'Attempts', 'Forgot', 'Avg. time', 'Stability'), s.cards.map(difficultyRow))
     : h('p', { class: 'muted' }, 'Appears after your first reviews.');
 
-  const hskRow = (r) => h('tr', {}, h('td', {}, r.level === 7 ? '7–9' : r.level), h('td', {}, r.known), h('td', {}, r.total));
+  const hskRow = (r) => h('tr', {}, h('td', {}, hskLevel(r.level)), h('td', {}, r.known), h('td', {}, r.total));
 
   const activityTip = (r) => {
     const recalled = r.reviews ? `, ${percent(r.correct / r.reviews)} recalled` : '';

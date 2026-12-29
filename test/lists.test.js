@@ -238,7 +238,7 @@ test('the check: a known word comes back in about three weeks, an unknown one is
     const cards = (id) => getNote(id, db).cards;
     assert.deepEqual(cards(knew.noteId).map((c) => [c.state, Math.round((c.due - now) / DAY)]), [[2, 21], [2, 24], [2, 27]]);
     assert.ok(cards(not.noteId).every((c) => c.state === 0));
-    assert.equal(counts(now, db).new, before + 3);      // only the unknown word's three cards are new
+    assert.equal(counts(now, db).new, before + 1);      // only the unknown word is new: one new card of it today
     assert.throws(() => judgeWord('hsk-1', '的', true, now, db), (e) => e.status === 409);
     assert.throws(() => judgeWord('hsk-1', '没有', true, now, db), (e) => e.status === 404);
     // three weeks on the known word is asked like any review; "again" sends it to relearning
@@ -250,6 +250,35 @@ test('the check: a known word comes back in about three weeks, an unknown one is
     deleteNote(not.noteId, db);
     assert.equal(checkWords('hsk-1', { limit: 1 }, db).words[0].hanzi, '我们');
   }, { placement: true, own: ['的确', '我们好', '吃苹果'] });
+});
+
+test('a word you said you knew does not use up the limit of new cards when it comes back', async () => {
+  await withList({ listNewPerDay: 2 }, () => {
+    const now = quietDay();
+    const knew = ['的', '我们', '苹果'].map((w) => judgeWord('hsk-1', w, true, now, db, { rest: true }).noteId);
+    const later = now + 21 * DAY + 1000;
+    for (const id of knew) answer(getNote(id, db).cards[0].id, 3, { now: later });  // three ordinary reviews
+    assert.equal(state().started7, 0);                  // and they are not "words started" either
+    assert.equal(feedLists(later, db), 2);              // the day's two new words still arrive
+    assert.deepEqual([counts(later, db).new, counts(later, db).limitReached], [2, false]);
+  });
+});
+
+test('a review of a word that still has new cards does not make the list send a word in its place', async () => {
+  await withList({ listNewPerDay: 2 }, () => {
+    const now = quietDay();
+    feedLists(now, db);
+    for (let c = nextCard(now, db); c; c = nextCard(now, db)) answer(c.id, 4, { now });   // the first card of 的 and 我们
+    const next = now + DAY;
+    assert.equal(feedLists(next, db), 0);               // both words still have new cards: nothing more is needed
+    // 的's first card comes due and is answered; its new cards are now held for the day
+    const de = db.prepare("SELECT c.id FROM cards c JOIN notes n ON n.id = c.note_id WHERE n.hanzi = '的' AND c.state = 2").get().id;
+    db.prepare('UPDATE cards SET due = ? WHERE id = ?').run(next, de);
+    answer(de, 3, { now: next });
+    assert.equal(counts(next, db).new, 1);              // only 我们 can show a new card today
+    assert.equal(feedLists(next, db), 0);               // and no third word is sent to fill the gap
+    assert.deepEqual(listNotes(), ['的', '我们']);
+  });
 });
 
 test('progress: cards, solid words and a finish date', async () => {

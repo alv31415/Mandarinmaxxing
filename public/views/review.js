@@ -41,6 +41,7 @@ export async function reviewView(ctx) {
   let started = 0;       // when this card was shown, to record how long the answer took
   const saving = oneAtATime(); // an answer or an undo is being saved: a second press must not act a second time
   const beginTree = latestOnly(); // a breakdown that arrives after the card has changed is dropped
+  const beginLoad = latestOnly(); // the same for the next card, when another was asked for meanwhile
   let treeState = null;  // how far this card's breakdown is opened; kept while the card stays on screen
   // "How this sentence works" for this card. The box is made once per card, not on every redraw,
   // because making it asks the server (and, the first time, the AI). `roles` is what each word
@@ -76,7 +77,11 @@ export async function reviewView(ctx) {
 
   /** `resume` true: this is the page being opened, so pick up the card you left if it is still the next one. */
   async function load({ resume = false } = {}) {
+    // Switching tag twice in a row starts two of these. Only the newer one may draw: if the older
+    // answer came back last, it would show a card of the tag you had just switched away from.
+    const stillLatest = beginLoad();
     const r = await api('GET', '/review/next' + (scope ? '?tag=' + scope : ''));
+    if (!stillLatest()) return;
     // Any breakdown requested before this point was for the card we are leaving, including one
     // asked for while the line above was waiting. Cancelling here, after the wait, covers every
     // way of changing card: grading, undo and switching tag.

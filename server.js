@@ -145,7 +145,7 @@ const routes = [
   ['DELETE', '/api/tags/:id', done(({ params }) => deleteTag(id(params.id)))],
 
   ['GET', '/api/texts', () => listTexts()],
-  ['POST', '/api/texts/preview', ({ body }) => previewText({ title: body.title, text: body.text, ai: body.ai === true })],
+  ['POST', '/api/texts/preview', ({ body }) => previewText({ title: body.title, text: body.text, ai: body.ai === true, typed: body.typed })],
   ['POST', '/api/texts', ({ body }) => createText(body)],
   ['GET', '/api/texts/:id', ({ params }) => {
     const text = getText(id(params.id));

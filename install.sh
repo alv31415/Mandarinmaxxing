@@ -18,7 +18,14 @@ set -euo pipefail
 
 REPO="${MANDARIN_REPO:-https://github.com/alv31415/Mandarinmaxxing}"
 say() { printf '\n▸ %s\n' "$*"; }
-die() { printf '\n✖ %s\n' "$*" >&2; exit 1; }
+EXPLAINED="" # set once a failure has been explained in words
+die() { EXPLAINED=1; printf '\n✖ %s\n' "$*" >&2; exit 1; }
+# "set -e" above makes the script stop at the first command that fails, rather than carry on with
+# half the work done. Most failures have their own message (die). This is the net under the rest:
+# whenever the script ends in failure without one, it says so in words, so that the last thing on
+# screen is never a bare error from some program.
+trap 'status=$?; [ "$status" -eq 0 ] || [ -n "$EXPLAINED" ] || printf "\n✖ The installation stopped before it was finished (the lines above say at which step). Your cards and settings were not touched. Run it again; if it stops at the same place, please report what is printed above.\n" >&2' EXIT
+trap 'EXPLAINED=1; printf "\nStopped. Nothing of yours was touched; run it again whenever you like.\n" >&2; exit 130' INT
 need() { command -v "$1" >/dev/null 2>&1 || die "The program \"$1\" is missing. It comes with macOS and Linux."; }
 
 case "$(uname -s)" in
@@ -66,6 +73,9 @@ if [ -n "$HERE" ] && is_app "$HERE"; then
   APP="$HERE"
 else
   APP="${MANDARIN_DIR:-$HOME/Mandarinmaxxing}"
+  # In quotes, the shell does not turn ~ into your home folder: MANDARIN_DIR="~/apps" would make a folder called "~".
+  case "$APP" in "~") APP="$HOME" ;; "~/"*) APP="$HOME/${APP#"~/"}" ;; esac
+  [ ! -e "$APP" ] || [ -d "$APP" ] || die "$APP is a file, not a folder. Choose another with MANDARIN_DIR=/some/other/folder"
   if is_app "$APP" && [ -d "$APP/.git" ]; then
     say "The app in $APP was downloaded with git. To update it:  cd \"$APP\" && git pull"
   elif is_app "$APP"; then
@@ -76,11 +86,14 @@ else
   else
     [ -z "$(ls -A "$APP" 2>/dev/null)" ] || die "The folder $APP already exists and holds something else. Choose another with MANDARIN_DIR=/some/other/folder"
     say "Downloading the app to $APP"
-    mkdir -p "$APP"
+    mkdir -p "$APP" || die "The folder $APP could not be made. Choose another with MANDARIN_DIR=/some/other/folder"
     fetch_files
   fi
 fi
 cd "$APP"
+# From here on the folder is named in full (/Users/you/apps/mm, not apps/mm). A name relative to
+# where the script was started stops being right the moment the line above moves into the folder.
+APP="$(pwd)"
 
 # ---------- 2. Node.js ----------
 node_ok() { "$1" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' >/dev/null 2>&1; }
@@ -91,7 +104,8 @@ install_node() {
   say "Downloading Node.js 24 (about 50 MB) into the app's folder"
   local base="https://nodejs.org/dist/latest-v24.x" sums file want got tmp
   sums="$(curl -fsSL "$base/SHASUMS256.txt")" || die "Could not reach nodejs.org. Is there an internet connection?"
-  file="$(printf '%s\n' "$sums" | awk '{print $2}' | grep -E "^node-v24\.[0-9]+\.[0-9]+-$OS-$ARCH\.tar\.gz$" | head -1)"
+  # "|| true": grep finding nothing counts as a failure, which would stop the script before the message on the next line
+  file="$(printf '%s\n' "$sums" | awk '{print $2}' | grep -E "^node-v24\.[0-9]+\.[0-9]+-$OS-$ARCH\.tar\.gz$" | head -1 || true)"
   [ -n "$file" ] || die "There is no Node.js 24 for this computer ($OS-$ARCH). Install it from https://nodejs.org"
   want="$(printf '%s\n' "$sums" | awk -v f="$file" '$2 == f {print $1}')"
   tmp="$(mktemp -d)"
@@ -99,8 +113,11 @@ install_node() {
   # the download must match the checksum nodejs.org publishes for it
   if command -v shasum >/dev/null 2>&1; then got="$(shasum -a 256 "$tmp/node.tar.gz" | awk '{print $1}')"; else got="$(sha256sum "$tmp/node.tar.gz" | awk '{print $1}')"; fi
   [ "$got" = "$want" ] || die "The Node.js download does not match the original. Try again."
-  rm -rf "$APP/.node" && mkdir -p "$APP/.node"
-  tar -xzf "$tmp/node.tar.gz" -C "$APP/.node" --strip-components=1
+  # Unpacked beside its final place and moved there in one step: an unpacking that fails half-way
+  # must not leave a broken Node.js that the next run would take for a working one.
+  rm -rf "$APP/.node.part" && mkdir -p "$APP/.node.part"
+  tar -xzf "$tmp/node.tar.gz" -C "$APP/.node.part" --strip-components=1 || { rm -rf "$APP/.node.part" "$tmp"; die "Node.js could not be unpacked. Is the disk full? Run this again."; }
+  rm -rf "$APP/.node" && mv "$APP/.node.part" "$APP/.node"
   rm -rf "$tmp"
 }
 
@@ -108,15 +125,10 @@ install_node
 if [ -x "$APP/.node/bin/node" ]; then PATH="$APP/.node/bin:$PATH"; fi
 
 # ---------- 3. the app's libraries ----------
-# Installed when missing, and again when an update asks for other versions: the list of libraries
-# (package.json and package-lock.json) is fingerprinted with cksum, and the fingerprint of the last
-# successful install is kept in node_modules/.installed-for.
-WANTED="$(cat "$APP/package.json" "$APP/package-lock.json" 2>/dev/null | cksum)"
-if [ ! -d "$APP/node_modules/ai" ] || [ "$(cat "$APP/node_modules/.installed-for" 2>/dev/null)" != "$WANTED" ]; then
-  say "Installing the app's libraries"
-  if npm install --no-audit --no-fund; then printf '%s\n' "$WANTED" > "$APP/node_modules/.installed-for"
-  else echo "  (could not finish; the app still opens, only the AI features will be missing)"; fi
-fi
+# Installed when missing, and again when an update asks for other versions. The rule lives in
+# scripts/libraries.js, which the app's launcher uses too, so the two can never disagree.
+say "Checking the app's libraries"
+node scripts/libraries.js || echo "  (could not finish; the app still opens, only the AI features may be missing)"
 
 # ---------- 4. the dictionary ----------
 # setup.js --if-missing does nothing when the dictionary is already built.

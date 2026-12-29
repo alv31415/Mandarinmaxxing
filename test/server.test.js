@@ -3,6 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withServer } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 test('malformed requests are answered as client errors, not crashes', () => withServer(async ({ base }) => {
   const json = { 'content-type': 'application/json' };
@@ -70,6 +73,31 @@ test('the launcher knows how to open a browser on each system and which Node is 
   assert.deepEqual(openCommand('http://x', 'linux'), ['xdg-open', ['http://x']]);
   assert.equal(openCommand('http://x', 'win32')[0], 'cmd');
   assert.deepEqual(['24.0.0', '26.4.0', '22.19.0', '18.1.0'].map(nodeOk), [true, true, false, false]);
+});
+
+test('libraries are installed when one is missing or when an update changed the list, and not otherwise', async () => {
+  const { librariesProblem, ensureLibraries } = await import('../scripts/libraries.js');
+  const root = mkdtempSync(path.join(tmpdir(), 'mm-libs-'));
+  try {
+    const list = (version) => writeFileSync(path.join(root, 'package.json'), JSON.stringify({ dependencies: { ai: version } }));
+    const calls = [], quiet = () => {};
+    const install = (ok) => (dir) => { calls.push(dir); if (ok) mkdirSync(path.join(dir, 'node_modules', 'ai'), { recursive: true }); return ok; };
+    list('1.0.0');
+    assert.equal(librariesProblem(root), 'missing');
+    assert.deepEqual(ensureLibraries(root, { install: install(false), log: quiet }), { problem: 'missing', ok: false }); // offline
+    assert.equal(librariesProblem(root), 'missing', 'a failed install is tried again next time');
+    assert.deepEqual(ensureLibraries(root, { install: install(true), log: quiet }), { problem: 'missing', ok: true });
+    assert.deepEqual(ensureLibraries(root, { install: install(true), log: quiet }), { problem: null, ok: true });
+    assert.equal(calls.length, 2, 'nothing is installed when the libraries are right');
+    list('2.0.0'); // an update asks for another version: the folder is there, but it is the old one
+    assert.equal(librariesProblem(root), 'outdated');
+    assert.deepEqual(ensureLibraries(root, { install: install(false), log: quiet }), { problem: 'outdated', ok: false });
+    assert.equal(librariesProblem(root), 'outdated');
+    assert.deepEqual(ensureLibraries(root, { install: install(true), log: quiet }), { problem: 'outdated', ok: true });
+    assert.equal(librariesProblem(root), null);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('the backup is a complete database file, offered as a download', () => withServer(async ({ base }) => {

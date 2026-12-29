@@ -29,13 +29,38 @@ export async function textsView(ctx) {
   };
   const splitSentences = () => { body.value = oneSentencePerLine(body.value); onEdit(); };
 
+  /**
+   * The translations you typed in the preview on screen, one per line ('' where the box still holds
+   * what the app put there). They are sent with the next preview, so that pressing "Preview" or
+   * "Translate with AI" again never throws your wording away (see previewText in lib/texts.js).
+   */
+  const typedSoFar = () => (lines || []).map((line) => {
+    if (line.noteId) return '';
+    const now = line.input.value.trim();
+    const untouched = now === line.english;
+    return !untouched || line.yours === line.english ? now : ''; // a box you left alone still counts if what is in it is yours
+  });
+
   async function preview(ai) {
     const stillLatest = beginPreview();
-    const r = await api('POST', '/texts/preview', { title: title.value, text: body.value, ai });
+    const r = await api('POST', '/texts/preview', { title: title.value, text: body.value, ai, typed: typedSoFar() });
     if (!stillLatest()) return;
-    if (r.aiError) toast(r.aiError + ' Showing the dictionary’s version.');
+    if (r.aiError) toast(r.aiError + (r.lines.some((l) => l.yours) ? ' Your translations are kept; the rest is the dictionary’s version.' : ' Showing the dictionary’s version.'));
     lines = r.lines.map((line) => ({ ...line, input: h('input', { type: 'text', value: line.english, placeholder: 'English' }) }));
+    const kept = lines.filter((l) => l.verdict === 'kept').length, changed = lines.filter((l) => l.verdict === 'changed').length;
+    if (kept || changed) toast(`${session.aiName} kept ${kept} of your ${plural(kept + changed, 'translation')} and changed ${changed}${changed ? ': see the notes under those lines' : ''}.`);
     drawPreview(r.missing);
+  }
+
+  /** Under a line you translated yourself, after the AI saw it: what the AI did with your wording, and a way back to it. */
+  function verdictNote(line) {
+    if (line.verdict === 'kept') return h('div', { class: 'muted small verdict' }, `✓ ${session.aiName} read your translation and left it as it is.`);
+    if (line.verdict !== 'changed') return null;
+    const note = h('div', { class: 'muted small verdict' },
+      h('b', {}, `${session.aiName} changed your translation`), line.why ? `: ${line.why}` : '.',
+      h('br'), `You wrote: “${line.yours}” `,
+      h('button', { type: 'button', class: 'btn quiet small', onclick: () => { line.input.value = line.yours; fill(note, 'Back to your own wording.'); } }, 'Use mine'));
+    return note;
   }
 
   function drawPreview(missing) {
@@ -44,7 +69,7 @@ export async function textsView(ctx) {
       h('span', { class: 'n' }, i + 1),
       h('div', {},
         zh(line.hanzi, line.pinyin),
-        line.noteId ? h('div', { class: 'muted small' }, line.english, ' ', h('span', { class: 'chip' }, 'already a card')) : line.input));
+        line.noteId ? h('div', { class: 'muted small' }, line.english, ' ', h('span', { class: 'chip' }, 'already a card')) : [line.input, verdictNote(line)]));
     fill(previewBox,
       h('h2', {}, 'Preview'),
       guessed ? h('p', { class: 'muted small' },
@@ -53,6 +78,8 @@ export async function textsView(ctx) {
       lines.map(row),
       missing.length ? h('p', { class: 'muted small mt16' },
         `${plural(missing.length, 'word')} in this text ${missing.length === 1 ? 'is' : 'are'} not in your cards yet. You can add them from the text’s page after saving.`) : null,
+      session.ai ? h('p', { class: 'muted small mt16' },
+        `Translations you typed are sent to ${session.aiName} with the text. It keeps the ones that are right, corrects the ones that are not, and every line it changed says so, with your wording one click away.`) : null,
       h('div', { class: 'row mt16' },
         h('button', { class: 'btn primary', onclick: save }, 'Save text and make cards'),
         session.ai ? h('button', { class: 'btn', onclick: (e) => askAi(e.target, () => preview(true)) }, `Translate with ${session.aiName}`) : null));

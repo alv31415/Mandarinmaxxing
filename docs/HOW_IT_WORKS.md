@@ -106,6 +106,7 @@ These live under `public/` because a browser can only load files from that folde
 | `scripts/setup.js` | Building the reference database from downloads |
 | `install.sh` | The installer: downloads the app, Node.js, the library and the dictionary, all into the app's folder |
 | `start.command`, `scripts/launch.js` | The double-click launcher: prepares what is missing, starts the app, opens the browser |
+| `scripts/libraries.js` | Whether the installed libraries are the ones this version asks for (a fingerprint of `package.json` and `package-lock.json`), used by the launcher and the installer |
 | `scripts/import-deck.js` | Importing a flashcard export |
 | `public/shared/feedback.js` | Where the feedback buttons on the Help page lead: the repository's address, and the text a new issue starts with |
 | `.github/ISSUE_TEMPLATE/` | The two questionnaires GitHub offers when someone opens an issue there |
@@ -402,6 +403,8 @@ The provider (`provider`) and the model for each one (`models`) are settings in 
 **Your own instructions for suggestions.** The request for suggestions has two parts (`suggestRequest()` in `lib/prompts.js`). The first, `SUGGEST_INSTRUCTIONS`, says what a good suggestion is; the Discover page lets you rewrite it (setting `suggestPrompt`, where an empty value means "the standard text", so later improvements to it still reach you) and add a line about your interests (setting `interests`). The second part is always added by the app, because the code depends on it: never repeat a card, the fields of the answer, the pinyin format.
 
 **Without an API key.** `suggestPromptText()` writes the same request as one text, with the shape of the answer spelled out, for pasting into any chatbot. `parseSuggestions()` reads the answer pasted back: it finds the first JSON in the text, whatever the chatbot wrote around it, and keeps the ideas that have at least characters and a meaning. From there they go through the same checks as an answer that came over the API (`store()` in `lib/suggest.js`).
+
+**Translating a text around your own wording.** In the preview of a new text you can type translations yourself. They are sent with every further preview (`typed` in `previewText`, `lib/texts.js`), so pressing "Preview" or "Translate with AI" again never discards them. The AI is shown them as `mine` beside each line and told to return a correct one exactly as written, and to replace only a wrong one, with a short reason. The server compares what comes back with what you typed and marks each such line `kept` or `changed`; the page says which under the line, shows the reason and your original, and "Use mine" puts your wording back. A text with nothing typed is sent exactly as before, so its saved answer is still found.
 
 **Your opinions (`lib/opinions.js`).** Four things the AI writes are a matter of taste: suggestions, example sentences, the "why it is built this way" sentence and the sentence explanation. Under each, the page shows two thumbs (`public/ui/opinion.js`). A thumb and its reason are stored in the `opinions` table. Pinyin, translations and the word split are left out on purpose: they are right or wrong, and a wrong one is fixed by editing the card.
 

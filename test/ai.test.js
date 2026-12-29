@@ -122,6 +122,12 @@ test('a saved answer: only a usable one is kept, and it is found again after a c
       assert.equal((await translateLines('诗', ['一', '二', '三'])).ok, true);
       assert.equal((await translateLines('诗', ['一', '二', '三'])).cached, true);
       assert.equal(sent.length, 1);
+      // translations the learner typed go with the request: a different question, so the saved answer is not used for it
+      await translateLines('诗', ['一', '二', '三'], ['', 'two', '']);
+      assert.equal(sent.length, 2);
+      assert.match(JSON.stringify(sent[1]), /mine.{1,10}two/);
+      assert.match(JSON.stringify(sent[1]), /exactly as they wrote it/);
+      assert.doesNotMatch(JSON.stringify(sent[0]), /as they wrote it/);
       assert.equal(db.prepare('SELECT model FROM ai_cache').get().model, 'claude-opus-5-5');   // who wrote it is recorded beside it
     });
     // a sentence explanation is filed under the sentence: editing the card or changing model keeps it

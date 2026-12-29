@@ -77,7 +77,7 @@ curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/insta
 
 **To update later:**
 
-- If you installed with the command, run the same command again (with the same `MANDARIN_DIR`, if you used one). It replaces the app's files with the newest ones, and reinstalls the libraries if the new version needs other ones. The download is checked before anything is replaced, so a connection that drops half-way changes nothing.
+- If you installed with the command, run the same command again (with the same `MANDARIN_DIR`, if you used one). It replaces the app's files with the newest ones, and reinstalls the libraries if the new version needs other ones. The download is checked before anything is replaced, so a connection that drops half-way changes nothing. `MANDARIN_DIR` can be a full path, a path relative to where you run the command, or start with `~`.
 - If you downloaded the ZIP, download and unzip it again, then move your `data` folder (and `.env`, a hidden file, if you set an API key) from the old folder into the new one before opening it.
 
 ### What the install script and the launcher do
@@ -101,7 +101,7 @@ There are two ways to start the app.
 
 - A Terminal window opens and the app appears in your browser at <http://localhost:4747>. Leave the window open while you use the app; close it to switch the app off.
 - The first time, macOS warns that the file comes from the internet: right-click it → **Open** → **Open**.
-- If something is missing (Node.js, the libraries, the dictionary), it downloads it first. After a ZIP download that is everything, so the first start takes a few minutes.
+- If something is missing (Node.js, the libraries, the dictionary), it downloads it first. After a ZIP download that is everything, so the first start takes a few minutes. It also reinstalls the libraries when an update (a `git pull`, a new ZIP) needs other versions than the ones installed.
 
 **Or run `npm start`** in a terminal, in the app's folder, then open <http://localhost:4747> yourself. Stop the app with `Ctrl+C`.
 

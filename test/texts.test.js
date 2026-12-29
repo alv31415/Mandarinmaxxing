@@ -40,6 +40,29 @@ test('saving a text makes a card per line in order, tags them, and links them wi
   const refused = await previewText({ text: poem, ai: true }, { ask: async () => ({ ok: false, reason: 'No API credits left this month.' }) });
   assert.deepEqual([refused.aiError, refused.lines.length], ['No API credits left this month.', 4]);
 
+  // translations you typed are kept by a second preview, and by a preview whose AI request fails
+  const typed = ['  The moon  shines by my bed ', 'It is frost', 'ignored: this line is a card of yours', ''];
+  const again = await previewText({ title: '静夜思', text: poem, typed });
+  assert.deepEqual(again.lines.map((l) => l.english), ['The moon shines by my bed', 'It is frost', 'my own wording', offline.lines[3].english]);
+  assert.deepEqual(again.lines.map((l) => [l.yours, l.guessed, l.verdict]), [['The moon shines by my bed', false, undefined], ['It is frost', false, undefined], [undefined, false, undefined], [undefined, true, undefined]]);
+  const failed = await previewText({ text: poem, ai: true, typed }, { ask: async () => ({ ok: false, reason: 'offline' }) });
+  assert.deepEqual([failed.aiError, failed.lines[0].english, failed.lines[1].english], ['offline', 'The moon shines by my bed', 'It is frost']);
+  // the AI is shown them (not the one of a line that is already a card): it keeps the first and corrects the second, saying why
+  let shown;
+  const judged = await previewText({ title: '静夜思', text: poem, ai: true, typed }, { ask: async (title, lines, mine) => {
+    shown = mine;
+    return { ok: true, data: { lines: [
+      { pinyin: '', english: 'The moon shines by my bed', changed: '' },
+      { pinyin: '', english: 'I take it for frost on the ground', changed: ' 疑 means to suspect,  not to be ' },
+      { pinyin: '', english: 'x', changed: '' }, { pinyin: '', english: 'I bow my head and think of home', changed: '' }] } };
+  } });
+  assert.deepEqual(shown, ['The moon shines by my bed', 'It is frost', '', '']);
+  assert.deepEqual(judged.lines.map((l) => [l.english, l.verdict, l.why, l.yours]), [
+    ['The moon shines by my bed', 'kept', undefined, 'The moon shines by my bed'],
+    ['I take it for frost on the ground', 'changed', '疑 means to suspect, not to be', 'It is frost'],
+    ['my own wording', undefined, undefined, undefined],
+    ['I bow my head and think of home', undefined, undefined, undefined]]);
+
   const { id, created } = createText({ title: '静夜思', lines: viaClaude.lines });
   assert.equal(created, 3); // the third line was already a card
   const text = getText(id);

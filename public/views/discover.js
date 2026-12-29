@@ -50,7 +50,7 @@ export async function discoverView(ctx) {
     }
     fill(chatbot, h('div', { class: 'steps' },
       h('p', {}, h('b', {}, copied ? '1. The prompt is copied. ' : '1. Copy the prompt below. '), 'Paste it into any chatbot (ChatGPT, Claude, Gemini…) and send it.'),
-      h('details', { open: !copied }, h('summary', { class: 'muted small' }, 'See the prompt (it includes your cards)'),
+      h('details', { open: !copied }, h('summary', { class: 'muted small' }, 'See the prompt (it includes up to 150 of your cards)'),
         h('textarea', { rows: 8, readonly: true, value: text, onfocus: (e) => e.target.select() })),
       h('p', {}, h('b', {}, '2. Copy its answer '), 'and paste it here.'),
       answer,

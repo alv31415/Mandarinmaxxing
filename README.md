@@ -77,7 +77,7 @@ curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/insta
 
 **To update later:**
 
-- If you installed with the command, run the same command again (with the same `MANDARIN_DIR`, if you used one). It replaces the app's files with the newest ones.
+- If you installed with the command, run the same command again (with the same `MANDARIN_DIR`, if you used one). It replaces the app's files with the newest ones, and reinstalls the libraries if the new version needs other ones. The download is checked before anything is replaced, so a connection that drops half-way changes nothing.
 - If you downloaded the ZIP, download and unzip it again, then move your `data` folder (and `.env`, a hidden file, if you set an API key) from the old folder into the new one before opening it.
 
 ### What the install script and the launcher do
@@ -116,7 +116,7 @@ You start with an empty deck. The welcome screen offers 16 example cards to try 
 
 An AI can draft cards, suggest related words, explain why a character is built the way it is, explain how a sentence works, translate a whole text line by line, and write example sentences for a card. Without one the app still works fully and uses the dictionary instead. There are two ways to use it:
 
-- **Any chatbot, no API key.** On the **Discover** page, press **Copy prompt**, paste it into ChatGPT, Claude, Gemini or any other chatbot, and paste its answer back. This covers word suggestions only. The prompt includes your cards.
+- **Any chatbot, no API key.** On the **Discover** page, press **Copy prompt**, paste it into ChatGPT, Claude, Gemini or any other chatbot, and paste its answer back. This covers word suggestions only. The prompt includes up to 150 of your cards.
 - **An API key**, which does everything in one click. You pay the provider for what you use; a ChatGPT or Claude subscription does not normally cover it. In **Settings → AI**, choose Claude, OpenAI or Gemini, paste your key and press **Save key**. It works at once, with no restart. You can save a key for each and switch between them, and change the model.
 
 | AI | Where to create a key |
@@ -196,7 +196,7 @@ The sandbox uses your real API keys, and so your real credits, unless you add `-
 
 - **No pinyin, breakdowns or suggestions appear.** The dictionary was not built, usually because the first run was offline. Close the app and open it again with the launcher while online, or run `npm run setup`.
 - **macOS will not open the launcher ("cannot be opened because it is from an unidentified developer").** Right-click the file → **Open** → **Open**. This is needed once.
-- **`node: command not found` after using the installer.** The installer put Node.js inside the app's folder (`.node/`), not on your system. Open the app with the launcher, or run `bash install.sh` again.
+- **`node: command not found` after using the installer.** The installer put Node.js inside the app's folder (`.node/`), not on your system. Open the app with the launcher (`./start.command`), which uses that copy. To use `node` and `npm` yourself in a terminal, add it to the terminal's path first, from inside the app's folder: `export PATH="$PWD/.node/bin:$PATH"`.
 - **`npm start` fails with an error mentioning `node:sqlite`.** Your Node.js is too old. Install version 24 or newer.
 - **"Address already in use".** Another copy is running. Close it, or start on another port: `PORT=4800 npm start`.
 - **AI features do nothing.** Open Settings and check under "AI" that the provider you chose has a key saved; paste it there if not. The message that appears when a request fails says why (no credits, a daily limit, an unknown model).

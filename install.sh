@@ -11,7 +11,7 @@
 #   1. Downloads the app, if this file is run on its own (run again later, it updates the app's files).
 #   2. Node.js 24: if you do not have it, downloads the official one from nodejs.org into the
 #      app's .node/ folder.
-#   3. The app's libraries (npm install).
+#   3. The app's libraries (npm install), again whenever an update needs other versions.
 #   4. The dictionary: downloads three open datasets (about 16 MB) and builds data/reference.db.
 # Everything stays inside the app's folder: to uninstall, delete the folder.
 set -euo pipefail
@@ -38,7 +38,27 @@ need curl; need tar
 # download a plain copy of the files. (A plain copy cannot "git pull"; to get later versions, run
 # the same curl command again. For a copy that updates with git, clone it instead: see the README.)
 TARBALL="${MANDARIN_TARBALL:-$REPO/archive/refs/heads/main.tar.gz}"
-fetch_files() { curl -fsSL "$TARBALL" | tar -xz -C "$APP" --strip-components=1 || die "Could not download the app. Is there an internet connection?"; }
+# The download is unpacked into a temporary folder first, and only a complete, readable copy is
+# moved into the app's folder. A connection that drops half-way therefore changes nothing.
+# Each top-level item of the download (lib/, public/, server.js, …) then replaces the one of the
+# same name, whole: a file that a newer version no longer has does not linger inside those folders.
+# Items the download does not contain are left alone: your cards (data/), your API keys (.env),
+# Node.js (.node/), the libraries (node_modules/), and anything you put there yourself.
+fetch_files() {
+  local tmp item
+  tmp="$(mktemp -d)"
+  curl -fsSL "$TARBALL" -o "$tmp/app.tar.gz" || { rm -rf "$tmp"; die "Could not download the app. Is there an internet connection?"; }
+  mkdir "$tmp/app"
+  tar -xzf "$tmp/app.tar.gz" -C "$tmp/app" --strip-components=1 && is_app "$tmp/app" \
+    || { rm -rf "$tmp"; die "The download is incomplete. Nothing was changed; run this again."; }
+  # package.json goes last: it is what marks the folder as the app, and with it the update as done
+  for item in $(ls -A "$tmp/app" | grep -vx 'package.json') package.json; do
+    case "$item" in data|.env|.node|node_modules) continue ;; esac # yours, whatever a download may contain
+    rm -rf "${APP:?}/$item"
+    mv "$tmp/app/$item" "$APP/$item"
+  done
+  rm -rf "$tmp"
+}
 is_app() { [ -f "$1/package.json" ] && grep -q '"name": "mandarinmaxxing"' "$1/package.json"; }
 HERE=""
 if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "${BASH_SOURCE[0]}" ]; then HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; fi
@@ -88,9 +108,14 @@ install_node
 if [ -x "$APP/.node/bin/node" ]; then PATH="$APP/.node/bin:$PATH"; fi
 
 # ---------- 3. the app's libraries ----------
-if [ ! -d "$APP/node_modules/ai" ] || [ ! -d "$APP/node_modules/@ai-sdk/anthropic" ] || [ ! -d "$APP/node_modules/@ai-sdk/openai" ] || [ ! -d "$APP/node_modules/@ai-sdk/google" ]; then
+# Installed when missing, and again when an update asks for other versions: the list of libraries
+# (package.json and package-lock.json) is fingerprinted with cksum, and the fingerprint of the last
+# successful install is kept in node_modules/.installed-for.
+WANTED="$(cat "$APP/package.json" "$APP/package-lock.json" 2>/dev/null | cksum)"
+if [ ! -d "$APP/node_modules/ai" ] || [ "$(cat "$APP/node_modules/.installed-for" 2>/dev/null)" != "$WANTED" ]; then
   say "Installing the app's libraries"
-  npm install --no-audit --no-fund || echo "  (could not finish; the app still opens, only the AI features will be missing)"
+  if npm install --no-audit --no-fund; then printf '%s\n' "$WANTED" > "$APP/node_modules/.installed-for"
+  else echo "  (could not finish; the app still opens, only the AI features will be missing)"; fi
 fi
 
 # ---------- 4. the dictionary ----------

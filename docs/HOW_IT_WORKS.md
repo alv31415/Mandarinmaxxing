@@ -108,7 +108,7 @@ These live under `public/` because a browser can only load files from that folde
 | `scripts/import-deck.js` | Importing a flashcard export |
 | `public/shared/feedback.js` | Where the feedback buttons on the Help page lead: the repository's address, and the text a new issue starts with |
 | `.github/ISSUE_TEMPLATE/` | The two questionnaires GitHub offers when someone opens an issue there |
-| `scripts/polish.js` | One-off pinyin correction with the AI. Says how many cards it would send and asks first; only touches pinyin that is still the dictionary's guess |
+| `scripts/polish.js` | Pinyin correction with the AI. Says how many cards it would send and asks first; only touches pinyin that is still the dictionary's guess; saves a copy of the deck before changing it; sends each card once, however often it is run |
 | `scripts/record-demo.js` | Films the tour shown in the README (`docs/demo.mp4` and `docs/demo.gif`) by clicking through the app on a throwaway example deck. Needs ffmpeg and Chrome; run it again after changing how the app looks |
 | `scripts/sandbox.js` | Running a safe test copy of the app |
 | `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |
@@ -339,9 +339,19 @@ The difference between the "Radicals" and "All components" tabs: a character has
 
 Both kinds of suggestion follow one principle: a good next word is useful and close to what you already know, ideally with exactly one new character.
 
-**Offline.** For every word in the HSK list, count how many of its characters are in your deck. Keep words with at most one unknown character, rank by how common the word is, and limit how many hang off the same known character so the list stays varied. Words already inside one of your phrases are skipped.
+**Offline.** For every word in the HSK list, count how many of its characters are in your deck. Keep words with at most one unknown character, rank by how common the word is, and limit how many hang off the same known character so the list stays varied. Words already inside one of your phrases are skipped, and so are the words of a list you fetched: those arrive as cards by themselves.
 
-**The AI.** The server sends your deck (characters and meanings only) and asks for opposites, missing members of sets, same-topic words, register variants, and words that reuse a character you know, each tied to a specific card with a one-line reason. The reply is then checked by code: duplicates are dropped, pinyin that is empty or has the wrong syllable count is replaced from the dictionary (`pinyinFits()`), and new characters are counted the same way as offline.
+**The AI.** The server sends cards from your deck (characters and meanings only) and asks for opposites, missing members of sets, same-topic words, register variants, and words that reuse a character you know, each tied to a specific card with a one-line reason. The reply is then checked by code: duplicates are dropped, pinyin that is empty or has the wrong syllable count is replaced from the dictionary (`pinyinFits()`), and new characters are counted the same way as offline.
+
+**Which cards are sent (`deckSelection()`).** Not the whole deck: at a few thousand cards that would be tens of thousands of tokens on every click, and more than many chatbots accept. The AI needs the deck for two things, to see what you collect and at what level and to have cards to hang ideas on, and at most 150 cards do both. They are chosen in this order until that budget is full:
+
+1. when you asked about one card: that card and the cards sharing a character with it;
+2. your own cards added in the last month, newest first (at most 50);
+3. your own cards you have studied, then your own cards not yet studied, then list cards you have studied.
+
+"Your own" means every card that did not come from a word list. A list card says nothing about your taste, and one you have not studied is not something you know, so those are never sent: the AI is told the name of the list instead ("has HSK 1, do not suggest its words"). When a group in step 3 does not fit, its cards are taken two ways in turn. One is the least explored card: one that shares characters with few other cards and that few earlier suggestions were hung on, which pulls ideas towards corners of the deck nothing has grown from yet. The other is drawn at random, so the selection also resembles the whole deck and two requests in a row differ. For a tag, the tag's cards are sent (the newest 150) plus at least 30 others to show your level.
+
+Not suggesting what you already have does not depend on what the AI was shown: `store()` drops any idea that is a card, was suggested before, or is waiting in one of your lists. The list of earlier ideas the AI is asked not to repeat holds the ones still waiting on Discover and the ones you dismissed, the newest 200.
 
 **Why both.** The dictionary knows which characters words share but not that 早安 is the counterpart of 晚安. The AI knows that, but needs a network and credits. The offline list is always there.
 

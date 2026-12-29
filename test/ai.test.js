@@ -244,3 +244,55 @@ test("the AI's ideas skip what you have, and pinyin that does not fit is replace
   assert.deepEqual(await aiSuggestions({ ask: async () => ({ ok: false, reason: 'offline' }) }), { ok: false, reason: 'offline' });
   openDb().exec('DELETE FROM suggestions');
 }));
+
+test('a large deck is not sent whole: your own and least explored cards go first, list cards by the name of their list', async () => {
+  const { deckSelection } = await import('../lib/suggest.js');
+  const { createNote, deleteNote } = await import('../lib/notes.js');
+  const db = openDb();
+  const old = Date.now() - 90 * 86400000;
+  const make = (hanzi, source = 'manual') => {
+    const id = createNote({ hanzi, english: 'x', source });
+    db.prepare('UPDATE notes SET created_at = ? WHERE id = ?').run(old, id); // not "added lately"
+    return id;
+  };
+  const study = (id) => db.prepare('UPDATE cards SET state = 2 WHERE note_id = ?').run(id);
+  // three cards around 学, two of them studied; one card alone in its corner; two list cards, one studied
+  const ids = { 学生: make('学生'), 学校: make('学校'), 大学: make('大学'), 猫: make('猫'), 你好: make('你好', 'list'), 谢谢: make('谢谢', 'list') };
+  for (const word of ['学生', '学校', '猫', '谢谢']) study(ids[word]);
+  const sent = (options) => deckSelection(options, db).cards.map((c) => c.hanzi);
+  try {
+    assert.deepEqual(sent({ budget: 1 }), ['猫'], 'the studied card that touches no other card');
+    // the second card is drawn at random among the studied ones: a different draw, a different card
+    const second = (random) => sent({ budget: 2, random }).filter((h) => h !== '猫');
+    assert.notDeepEqual(second(() => 0), second(() => 0.99));
+    assert.ok(['学生', '学校'].includes(second(() => 0)[0]) && ['学生', '学校'].includes(second(() => 0.99)[0]));
+    assert.deepEqual(sent({ budget: 3 }).sort(), ['学校', '学生', '猫'].sort(), 'then your other studied cards');
+    assert.deepEqual(sent({ budget: 4 }).sort(), ['大学', '学校', '学生', '猫'].sort(), 'then your own cards not studied yet');
+    assert.deepEqual(sent({ budget: 50 }).sort(), ['大学', '学校', '学生', '猫', '谢谢'].sort(), 'a list card only once studied; 你好 never');
+    assert.equal(deckSelection({ budget: 1 }, db).total, 6);
+    assert.deepEqual(sent({ budget: 2, focusNoteId: ids.大学 }).sort(), ['大学', '学校'].sort(), 'a focus card first, with a card sharing a character');
+    // a suggestion already hung on 猫 makes it explored: another corner goes first next time
+    db.prepare("INSERT INTO suggestions(hanzi, related_to, source, created_at) VALUES('狗', '猫', 'ai', 0)").run();
+    assert.notDeepEqual(sent({ budget: 1 }), ['猫']);
+    db.exec('DELETE FROM suggestions');
+    // a card added today goes before everything else
+    db.prepare('UPDATE notes SET created_at = ? WHERE id = ?').run(Date.now(), ids.大学);
+    assert.deepEqual(sent({ budget: 1 }), ['大学']);
+
+    // a fetched list: named in the request, and its waiting words are neither suggested nor stored
+    db.prepare("INSERT INTO word_lists(id, title, tag, added_at) VALUES('t-1', 'Test list 1', 'T1', 0)").run();
+    db.prepare("INSERT INTO list_words(list_id, position, key, hanzi) VALUES('t-1', 0, '狗', '狗')").run();
+    let request;
+    const idea = (hanzi) => ({ hanzi, pinyin: 'x', english: 'x', relation: 'set', related_to: '猫', reason: 'r' });
+    const ask = async (r) => { request = r; return { ok: true, data: { suggestions: [idea('狗'), idea('鸟')] } }; };
+    assert.deepEqual(await aiSuggestions({ ask }), { ok: true, added: 1 }, '狗 is waiting in the list');
+    assert.deepEqual(request.lists, ['Test list 1']);
+    assert.ok(!request.deck.some((c) => c.hanzi === '你好'), 'an unstudied list card is not sent');
+    const { system } = suggestRequest(request);
+    assert.ok(system.includes('Test list 1') && system.includes('You are shown 5 of the learner\'s 6 cards'));
+    assert.ok(!suggestRequest({ deck: [{ hanzi: '猫', english: 'cat' }], exclude: [] }).system.includes('You are shown'), 'a whole deck is not called a selection');
+  } finally {
+    db.exec("DELETE FROM suggestions; DELETE FROM word_lists WHERE id = 't-1'");
+    Object.values(ids).forEach((id) => deleteNote(id));
+  }
+});

@@ -161,7 +161,12 @@ const routes = [
 
   ['GET', '/api/breakdown', ({ query }) => describe(query.get('text'))],
   ['GET', '/api/char/:ch', ({ params }) => charDetail(params.ch)],
-  ['GET', '/api/why', ({ query, fromPage }) => (onlyFromThePage(fromPage), why(query.get('text')))],
+  // ?ai=saved gives the AI's sentence only if one is saved, else the dictionary's: it never sends a request
+  ['GET', '/api/why', ({ query, fromPage }) => {
+    const saved = query.get('ai') === 'saved';
+    if (!saved) onlyFromThePage(fromPage);
+    return why(query.get('text'), { saved });
+  }],
   // ?ai=saved gives the AI's explanation only if there is a saved one, else the built-in notes: what the
   // page asks first. ?ai=1 asks the AI (the page's button). ?ai=0 is the built-in notes only.
   ['GET', '/api/grammar', ({ query, fromPage }) => {

@@ -154,3 +154,21 @@ test('a sentence is explained by the AI only when asked; a saved explanation is 
     });
   } finally { openDb().exec('DELETE FROM ai_cache'); openDb().exec('DELETE FROM splits'); }
 });
+
+test('why: "saved only" never asks, and says so; a saved answer is given either way', async () => {
+  const { why } = await import('../lib/lookup.js');
+  const { setSettings, getSettings } = await import('../lib/db.js');
+  const asked = [];
+  const ask = (answer) => async (facts, options) => { asked.push(options.savedOnly); return answer; };
+  // nothing saved: the dictionary's line, marked as "not asked" (the panel then offers its button)
+  const offline = await why('好', { saved: true, ask: ask({ ok: false, unasked: true, reason: '' }) });
+  assert.deepEqual([offline.source, offline.unasked, 'aiError' in offline], ['dictionary', true, false]);
+  assert.ok(offline.why.length > 0);
+  // something saved: it is returned as the AI's
+  const saved = await why('好', { saved: true, ask: ask({ ok: true, cached: true, data: { why: 'woman + child' } }) });
+  assert.deepEqual([saved.source, saved.why], ['ai', 'woman + child']);
+  assert.deepEqual(asked, [true, true]);
+  // the setting that makes the panel ask by itself is off to start with, and only true or false
+  assert.equal(getSettings().autoWhy, false);
+  assert.throws(() => setSettings({ autoWhy: 'yes' }), { status: 400 });
+});

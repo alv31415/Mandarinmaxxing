@@ -3,7 +3,7 @@
 // here, so that the page behind (a review in progress, say) is left as it is.
 import { $, h, add } from './dom.js';
 import { api, apiOrNull } from './api.js';
-import { session, zh, toast, plural } from './common.js';
+import { session, zh, toast, plural, withBusy } from './common.js';
 import { cardEditor, memoryTable } from './card-editor.js';
 import { cardForm } from './card-form.js';
 import { speakButton } from './speak.js';
@@ -13,8 +13,11 @@ import { HAN, cardKey } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
 
 /**
- * "Why it is built this way": shows the dictionary's short answer at once, then swaps in
- * the AI's fuller sentence when it arrives (cached on the server, so each item is asked once).
+ * "Why it is built this way": shows the dictionary's short answer at once, and the AI's fuller
+ * sentence in its place when there is one. A sentence the AI wrote before is saved on the server and
+ * shown straight away, at no cost. For anything not asked about yet, the setting "autoWhy" decides:
+ *   on   the AI is asked as soon as the panel opens (one small paid request per new character or word)
+ *   off  a button asks, so that nothing is spent just by looking around
  * Under the AI's sentence you can say whether it helped, and have it written again.
  */
 function whyBox(text, offline) {
@@ -36,10 +39,22 @@ function whyBox(text, offline) {
     })]));
   };
   if (session.ai) {
+    const path = '/why?text=' + encodeURIComponent(text);
     const giveUp = () => { if (!offline) box.hidden = true; }; // nothing to show at all
-    api('GET', '/why?text=' + encodeURIComponent(text))
-      .then((r) => { if (r.why) show(r); else giveUp(); })
-      .catch(giveUp);
+    if (session.settings.autoWhy) {
+      api('GET', path).then((r) => { if (r.why) show(r); else giveUp(); }).catch(giveUp);
+    } else {
+      const askButton = h('button', { class: 'btn quiet small', title: 'One small request to the AI; the answer is then kept', onclick: (e) => withBusy(e.target, `Asking ${session.aiName}…`, async () => {
+        const r = await api('GET', path);
+        if (r.source === 'ai') show(r); else toast(r.aiError || 'The AI could not explain this one.');
+      }).catch((err) => toast(err.message)) }, `Ask ${session.aiName} why`);
+      api('GET', path + '&ai=saved').then((r) => {
+        if (r.source === 'ai') { show(r); return; }   // explained before: shown at once
+        if (r.why) body.textContent = r.why; else body.textContent = '';
+        box.hidden = false;
+        opinion.replaceChildren(askButton);
+      }).catch(giveUp);
+    }
   }
   return box;
 }

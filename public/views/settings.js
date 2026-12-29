@@ -145,6 +145,9 @@ export async function settingsView(ctx) {
     h('p', { class: 'muted small' }, 'The voice is the one built into this computer. ', speakButton('你好，我们开始学习吧', { label: 'Try it' })),
     h('h2', {}, 'AI (optional)'),
     aiBox,
+    checkbox('autoWhy', 'Ask the AI “why is it built this way” as soon as I open a character or word'),
+    h('p', { class: 'muted small' }, 'Off: the side panel shows the dictionary’s short answer and a button to ask the AI. On: it asks by itself, which is one small paid request for each character or word you open for the first time. '
+      + 'Either way an answer is asked for once and then kept, so opening the same thing again costs nothing.'),
     h('h2', {}, 'What you told the AI'),
     opinionsBox,
 

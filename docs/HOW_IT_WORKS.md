@@ -296,7 +296,7 @@ Each node carries:
 The side panel shows a reminder sentence for any character or word. It has two sources:
 
 - `offlineWhy()` builds a short sentence from the reference data alone: the recorded origin hint, or "X gives the meaning; Y gives the sound". It appears instantly and works offline.
-- `explainWhy()` in `lib/prompts.js` sends the same facts (`whyFacts()`) to the AI and gets a fuller sentence, which replaces the short one a moment later. The answer is cached, so each character is asked about once.
+- `explainWhy()` in `lib/prompts.js` sends the same facts (`whyFacts()`) to the AI and gets a fuller sentence, which takes the short one's place. The answer is cached, so each character is asked about once, and a cached answer is shown at once. For a character not asked about yet, the setting `autoWhy` decides: off (the default), the panel shows a button "Ask … why"; on, it asks as soon as the panel opens. The panel first requests `/api/why?ai=saved`, which never sends anything to the AI.
 
 The AI is given the recorded etymology and told to keep history and memory tricks apart: when a part is only there for its sound, or the real origin is obscure, it has to say so. Without that instruction a model will happily invent a plausible story for every character.
 

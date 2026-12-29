@@ -122,6 +122,7 @@ test('addresses that can spend AI credits answer only the app\'s own pages; ever
     const status = async (path, headers) => (await fetch(base + path, { headers })).status;
     assert.equal(await status(why), 403);                                   // a link in a mail, or an address typed by hand
     assert.equal(await status(why, page), 200);
+    assert.equal(await status(why + '&ai=saved'), 200);                     // saved answers only: nothing can be spent
     assert.equal(await status(grammar), 403);                               // would ask the AI
     assert.equal(await status(grammar, page), 200);
     assert.equal(await status(grammar + '&ai=saved'), 200);                 // these two never send a request, so anyone local may look

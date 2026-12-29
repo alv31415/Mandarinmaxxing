@@ -158,7 +158,7 @@ Running it again is safe: cards you already have are skipped. Other export forma
 | **Texts** | Learn a passage by heart. Paste a poem, song or dialogue, put one line per row, and save: each line becomes a card, and "what comes next" cards show you the lines before and ask for the following one. |
 | **Discover** | Ready-made word lists to fetch (HSK 1 to 9), and suggestions based on your cards: semantic ones from an AI (with an API key, or through any chatbot), and offline ones built from characters you know. |
 | **Stats** | Review activity, radicals and components across your deck, hardest cards. |
-| **Settings** | New cards per day (separately for your own cards, word lists and texts), directions, listening cards on or off, speaking the answer out loud, target recall, tone colours, how deep a breakdown opens. |
+| **Settings** | New cards per day (separately for your own cards, word lists and texts), directions, listening cards on or off, speaking the answer out loud, target recall, tone colours, how deep a breakdown opens, and whether the AI is asked "why is it built this way" as soon as you open a character (off to start with: a button asks). |
 
 ### Word lists
 

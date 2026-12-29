@@ -4,13 +4,13 @@
 // than patching individual elements: the page always matches the variables.
 import { h, fill } from '../ui/dom.js';
 import { api, apiOrNull } from '../ui/api.js';
-import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember, plural } from '../ui/common.js';
+import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember, reviewScope, plural } from '../ui/common.js';
 import { treeView } from '../ui/tree.js';
 import { openCardPanel } from '../ui/panel.js';
 import { speak, speakButton } from '../ui/speak.js';
 import { exampleList } from '../ui/examples.js';
 import { grammarBox } from '../ui/grammar.js';
-import { applyRoles } from '../shared/tree-roles.js';
+import { applyRoles, treeWithRoles } from '../shared/tree-roles.js';
 import { checkTyped, compareTyped } from '../shared/pinyin.js';
 import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction, sameCardAsLeft, faceOf } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';
@@ -27,7 +27,7 @@ let left = null;
 export async function reviewView(ctx) {
   const { page } = ctx;
   let mode = recall('mode') === 'type' ? 'type' : 'flip'; // flip and self-grade, or type the answer
-  let scope = Number(recall('scope')) || 0;               // 0 = all cards, otherwise a tag id
+  let scope = reviewScope.get();                          // 0 = all cards, otherwise a tag id
   let tags = [];
   let card = null, counts = null, nextDue = null;
   let elsewhere = 0;      // while reviewing one tag: cards that could be studied now outside it
@@ -38,7 +38,7 @@ export async function reviewView(ctx) {
   let draft = '';        // what is in the answer box, not yet checked
   let tree = null;       // the breakdown, once "Break down" was pressed
   let started = 0;       // when this card was shown, to record how long the answer took
-  let busy = false;      // true while an answer is being saved, so a second press cannot grade the same card again
+  let busy = false;      // true while an answer or an undo is being saved, so a second press cannot act a second time
   const beginTree = latestOnly(); // a breakdown that arrives after the card has changed is dropped
   let treeState = null;  // how far this card's breakdown is opened; kept while the card stays on screen
   // "How this sentence works" for this card. The box is made once per card, not on every redraw,
@@ -64,7 +64,10 @@ export async function reviewView(ctx) {
     // way of changing card: grading, undo and switching tag.
     beginTree();
     tags = r.tags;
-    scope = r.tag || 0; // the server answers with tag = null if that tag no longer exists
+    // The server answers with tag = null if that tag no longer exists. The remembered choice is then
+    // dropped at once: left in place, it would later point at whichever new tag is given the same id.
+    if (scope && !r.tag) reviewScope.set(0);
+    scope = r.tag || 0;
     card = r.card;
     counts = r.counts;
     nextDue = r.nextDue;
@@ -113,10 +116,16 @@ export async function reviewView(ctx) {
   }
 
   async function undo() {
-    const r = await api('POST', '/review/undo');
-    if (!r.cardId) { toast('Nothing to undo'); return; }
-    toast('Undid the last answer');
-    await load();
+    if (busy) return; // without this, a double press would take back two answers
+    busy = true;
+    try {
+      const r = await api('POST', '/review/undo');
+      if (!r.cardId) { toast('Nothing to undo'); return; }
+      toast('Undid the last answer');
+      await load();
+    } finally {
+      busy = false;
+    }
   }
 
   function checkAnswer(typed) {
@@ -139,37 +148,46 @@ export async function reviewView(ctx) {
     if (!stillLatest()) return;
     tree = loaded;
     applyRoles(tree, roles);
-    const shown = card;
-    grammar ||= grammarBox(card.hanzi, {
+    grammar ||= explain();
+    render();
+  }
+
+  /** The "How this sentence works" box for the card on screen. Its word roles go into the tree when they arrive. */
+  function explain() {
+    const shown = card, text = card.hanzi;
+    const outdated = () => card !== shown || card.hanzi !== text; // the card changed, or its Chinese was edited
+    return grammarBox(text, {
       onWords: async (words) => {
-        if (card !== shown) return; // the answer came back after the card changed
+        if (outdated()) return;
         roles = words;
         if (!tree) return;
-        // The AI may have cut the sentence differently from the tree on screen; the server has
-        // saved that cut, so the tree is asked for again and then fits the roles.
-        if (!applyRoles(tree, roles)) {
-          const fresh = (await api('GET', '/notes/' + shown.note_id)).tree;
-          if (card !== shown || !tree || !applyRoles(fresh, roles)) return;
-          tree = fresh;
-        }
+        const fitted = await treeWithRoles(tree, roles, async () => (await api('GET', '/notes/' + shown.note_id)).tree);
+        if (outdated() || !tree || !fitted) return;
+        tree = fitted;
         render();
       },
     });
-    render();
   }
 
   function chooseScope(e) {
     scope = Number(e.target.value);
-    remember('scope', scope);
+    reviewScope.set(scope);
     load();
   }
 
+  let starting = false; // a double click must not ask twice: the second answer would be "0 added"
   async function addStarter() {
-    const r = await api('POST', '/starter');
-    session.deckSize = r.added;
-    toast(`Added ${r.added} example cards`);
-    ctx.hint('review');
-    await load();
+    if (starting) return;
+    starting = true;
+    try {
+      const r = await api('POST', '/starter');
+      session.deckSize += r.added;
+      toast(`Added ${r.added} example cards`);
+      ctx.hint('review');
+      await load();
+    } finally {
+      starting = false;
+    }
   }
 
   /**
@@ -191,9 +209,14 @@ export async function reviewView(ctx) {
     listProblem = numbers.listProblem;
     elsewhere = numbers.elsewhere;
     tags = numbers.tags;
+    if (scope && !numbers.tag) reviewScope.set(0); // the tag was deleted in the panel: see load()
     scope = numbers.tag || 0;
     const { hanzi, pinyin, english, notes, needs_check } = data.note;
+    const retexted = hanzi !== card.hanzi;
     Object.assign(card, { hanzi, pinyin, english, notes, needs_check });
+    // The Chinese itself was edited: the explanation and the word roles on screen describe the old
+    // sentence, so they are dropped and the explanation is asked for again, for the new one.
+    if (retexted) { roles = null; grammar = tree ? explain() : null; }
     if (tree) { tree = data.tree; applyRoles(tree, roles); } // a part you just added is now drawn as "already in your cards"
     render();
   }

@@ -134,7 +134,9 @@ export async function discoverView(ctx) {
     fill(box,
       d.connected.length ? d.connected.map(suggestion) : h('p', { class: 'muted' },
         'An AI can suggest opposites, missing members of sets, and related slang based on your cards. ',
-        session.ai ? null : ['Press “Copy prompt” to use any chatbot, or add an API key in ', h('a', { href: '#/settings' }, 'Settings'), ' to do it in one click.']),
+        session.ai ? null
+          : session.aiOff ? 'The AI is switched off for this run. “Copy prompt” still works with any chatbot.' // a key may well be saved: do not ask for one
+            : ['Press “Copy prompt” to use any chatbot, or add an API key in ', h('a', { href: '#/settings' }, 'Settings'), ' to do it in one click.']),
       h('h2', {}, 'Based on your cards: one step from your characters'),
       h('p', { class: 'muted small' },
         'Common words made of characters you already know plus at most one new one. Works offline.'),

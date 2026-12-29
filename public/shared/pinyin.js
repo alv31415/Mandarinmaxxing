@@ -113,7 +113,9 @@ export function compareTyped(typed, { hanzi, pinyin }) {
   const out = [];
   for (let i = 0; i < pieces.length; i++) {
     const got = parsePinyin(pieces[i]), card = parsePinyin(want[i]);
-    if (!got.tones) return whole; // two tone marks in one piece: it is more than one syllable
+    // two tone marks in one piece: it is more than one syllable. Also true of a card whose pinyin was
+    // written without spaces ("nǐhǎo"): its syllables cannot be told apart either.
+    if (!got.tones || !card.tones) return whole;
     let mark = 'ok';
     if (got.letters !== card.letters) mark = 'wrong';
     else if (got.tones[0] !== card.tones[0]) mark = 'tone';

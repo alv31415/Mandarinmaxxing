@@ -141,3 +141,25 @@ test('coming back to the Review page: the place on the card is restored only for
   assert.equal(sameCardAsLeft(null, card), false, 'nothing was remembered');
   assert.equal(sameCardAsLeft(kept, null), false, 'nothing is due');
 });
+
+test('Escape on a Chinese keyboard\'s candidates is the keyboard\'s, not the app\'s', async () => {
+  const { composing } = await import('../public/shared/keys.js');
+  assert.equal(composing({ key: 'Escape', isComposing: true, keyCode: 27 }), true, 'Chrome and Firefox say so');
+  assert.equal(composing({ key: 'Escape', isComposing: false, keyCode: 229 }), true, 'Safari only gives the code 229');
+  assert.equal(composing({ key: 'Escape', isComposing: false, keyCode: 27 }), false, 'an ordinary Escape');
+});
+
+test('word roles go into the tree on screen, or into a freshly fetched one when they do not fit', async () => {
+  const { treeWithRoles } = await import('../public/shared/tree-roles.js');
+  const tree = (...words) => ({ type: 'phrase', children: words.map((text) => ({ text, gloss: 'dictionary' })) });
+  const roles = [{ text: '我', role: 'who' }, { text: '很好', role: 'how I am' }];
+  let asked = 0;
+  const fits = tree('我', '很好');
+  assert.equal(await treeWithRoles(fits, roles, async () => { asked++; }), fits);
+  assert.equal(asked, 0, 'a tree that fits is not fetched again');
+  assert.equal(fits.children[1].gloss, 'how I am');
+  const recut = tree('我', '很好');
+  assert.equal(await treeWithRoles(tree('我', '很', '好'), roles, async () => recut), recut, 'the server\'s tree, cut the AI\'s way');
+  assert.equal(await treeWithRoles(tree('我', '很', '好'), roles, async () => tree('我', '很', '好')), null, 'still no fit: nothing changes');
+  assert.equal(await treeWithRoles(tree('我', '很', '好'), roles, async () => undefined), null, 'the card is gone');
+});

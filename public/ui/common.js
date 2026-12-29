@@ -1,7 +1,7 @@
 // Small pieces used by several pages: what we know about the session, messages, Chinese text, labels.
 import { $, h } from './dom.js';
 import { HAN, toneOf } from '../shared/pinyin.js';
-import { isSubmitEnter } from '../shared/keys.js';
+import { isSubmitEnter, composing } from '../shared/keys.js';
 
 /** Facts refreshed from GET /api/state on every navigation (see route() in app.js). */
 export const session = {
@@ -50,6 +50,21 @@ export function remember(key, value) {
   try {
     if (value == null) localStorage.removeItem(key); else localStorage.setItem(key, String(value));
   } catch { /* storage unavailable: the choice just will not be remembered */ }
+}
+
+/**
+ * The tag the Review page is narrowed to (0: all cards). It is remembered between visits, and it is
+ * how another page says "review this tag": reviewTag(id) notes the tag and opens Review.
+ * A tag is remembered by its id. The database gives the id of a deleted tag to a later one, so
+ * Review forgets the choice as soon as the server says the tag is gone (views/review.js, load).
+ */
+export const reviewScope = {
+  get: () => Number(recall('scope')) || 0,
+  set: (tagId) => remember('scope', tagId || null),
+};
+export function reviewTag(tagId) {
+  reviewScope.set(tagId);
+  location.hash = '#/review';
 }
 
 // ---------- Chinese text ----------
@@ -144,7 +159,7 @@ export async function withBusy(button, label, work) {
 /** Escape pressed anywhere inside `el` runs `cancel`, and goes no further (it would otherwise close the whole side panel). */
 export function escapeTo(el, cancel) {
   el.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || composing(e)) return; // Escape on a Chinese keyboard's candidates cancels those, not the form
     e.stopPropagation();
     cancel();
   });

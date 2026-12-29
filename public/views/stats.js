@@ -21,10 +21,10 @@ function dayBars(rows, value, tooltip) {
 }
 
 /** Horizontal bars for "how many of your characters contain this part". Clicking one opens the side panel. */
-function partBars(rows) {
+function partBars(rows, type) {
   const max = Math.max(1, ...rows.map((r) => r.count));
   return rows.map((r) => h('div', {
-    class: 'hbar', 'data-tip': r.chars.join(' '), onclick: () => openPanel({ text: r.ch, type: 'component' }),
+    class: 'hbar', 'data-tip': r.chars.join(' '), onclick: () => openPanel({ text: r.ch, type }),
   },
     h('span', { class: 'zh' }, r.ch),
     h('span', { class: 'muted' }, (r.meaning || '').split(/[;,]/)[0]),
@@ -33,18 +33,23 @@ function partBars(rows) {
 }
 
 const PART_TABS = [
-  { key: 'radicals', label: 'Radicals', about: 'How many of your characters are filed under each radical.' },
-  { key: 'components', label: 'All components', about: 'How many of your characters contain each building block, at any depth.' },
-  { key: 'characters', label: 'Characters', about: 'How many of your cards each character appears in.' },
+  // `type` is what the side panel calls an item of this tab when you click it
+  { key: 'radicals', type: 'radical', label: 'Radicals', about: 'How many of your characters are filed under each radical.' },
+  { key: 'components', type: 'component', label: 'All components', about: 'How many of your characters contain each building block, at any depth.' },
+  { key: 'characters', type: 'char', label: 'Characters', about: 'How many of your cards each character appears in.' },
 ];
 
 export async function statsView(ctx) {
   ctx.page.className = 'wide';
   const s = await api('GET', '/stats');
   const t = s.totals;
+  // A card added, edited or deleted in the side panel changes the numbers: draw the page again.
+  // (The router keeps the scroll position; the chosen tab is kept through ctx.keep below.)
+  ctx.onDeckChanged(ctx.reload);
 
   // ---------- "what your characters are made of": three tabs sharing one area ----------
-  let tab = 'radicals';
+  let tab = PART_TABS.some((p) => p.key === ctx.kept?.tab) ? ctx.kept.tab : 'radicals';
+  ctx.keep(() => ({ tab }));
   const tabs = h('div', { class: 'tabs' });
   const partBox = h('div');
   function drawParts() {
@@ -54,7 +59,8 @@ export async function statsView(ctx) {
     const rows = tab === 'characters'
       ? s.characters.map((c) => ({ ch: c.ch, meaning: '', count: c.count, chars: c.notes }))
       : s[tab];
-    fill(partBox, h('p', { class: 'muted small' }, PART_TABS.find((p) => p.key === tab).about), partBars(rows));
+    const { about, type } = PART_TABS.find((p) => p.key === tab);
+    fill(partBox, h('p', { class: 'muted small' }, about), partBars(rows, type));
   }
   drawParts();
 
@@ -65,7 +71,7 @@ export async function statsView(ctx) {
   const byTag = !s.tags.length ? null : [
     h('h2', {}, 'By tag'),
     h('p', { class: 'muted small' },
-      'A card with several tags is counted under each of them. Each phrase is three cards: Chinese → English, English → Chinese, and listening.'),
+      'A card with several tags is counted under each of them. The columns after “Phrases” count cards: a phrase has one for each way of asking that you study (Settings), and a line of a text has one more, “what comes next”.'),
     h('table', {}, headerRow('Tag', 'Phrases', 'New', 'Learning', 'Long-term', 'Due now', 'Recalled'), s.tags.map(tagRow)),
   ];
 

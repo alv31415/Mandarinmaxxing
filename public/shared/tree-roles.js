@@ -15,3 +15,15 @@ export function applyRoles(tree, words) {
   });
   return true;
 }
+
+/**
+ * The tree with the roles written into it, or null if they cannot be made to fit.
+ * The AI may have cut the sentence into words differently from the tree on screen. The server has
+ * saved the AI's cut, so asking for the tree again (fetchTree, which may resolve with nothing)
+ * gives one the roles fit. Both pages that show a breakdown with roles use this.
+ */
+export async function treeWithRoles(tree, words, fetchTree) {
+  if (applyRoles(tree, words)) return tree;
+  const fresh = await fetchTree();
+  return fresh && applyRoles(fresh, words) ? fresh : null;
+}

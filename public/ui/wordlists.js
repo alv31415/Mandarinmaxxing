@@ -2,7 +2,7 @@
 // progress of the ones you have. What happens behind each button is in lib/wordlists.js.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { toast, withBusy, remember, plural } from './common.js';
+import { toast, withBusy, reviewTag, plural } from './common.js';
 
 /** What the check is, in the same words wherever the switch appears. */
 export const CHECK_EXPLAINED = 'The check only asks about words you have probably met: words that appear inside one of your cards, '
@@ -61,7 +61,7 @@ export function wordLists() {
       } catch (e) { toast(e.message); }
       await draw();
     } }, 'More now');
-    const review = () => { remember('scope', f.tagId); location.hash = '#/review'; }; // the Review page opens on the tag remembered here
+    const review = () => reviewTag(f.tagId);
     const remove = async () => {
       if (!confirm(`Remove ${list.title}? Waiting words dropped: ${f.waiting}. Cards kept, with their tag: ${f.cards}.`)) return;
       await api('DELETE', '/lists/' + list.id);

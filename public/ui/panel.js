@@ -40,9 +40,10 @@ function whyBox(text, offline) {
   };
   if (session.ai) {
     const path = '/why?text=' + encodeURIComponent(text);
-    const giveUp = () => { if (!offline) box.hidden = true; }; // nothing to show at all
+    // nothing to show at all; called with the error when a request failed, which goes to the console
+    const giveUp = (e) => { if (e) console.error(e); if (!offline) box.hidden = true; };
     if (session.settings.autoWhy) {
-      api('GET', path).then((r) => { if (r.why) show(r); else giveUp(); }).catch(giveUp);
+      api('GET', path).then((r) => { if (r.why) show(r); else giveUp(); }, giveUp);
     } else {
       const askButton = h('button', { class: 'btn quiet small', title: 'One small request to the AI; the answer is then kept', onclick: (e) => withBusy(e.target, `Asking ${session.aiName}…`, async () => {
         const r = await api('GET', path);
@@ -53,7 +54,7 @@ function whyBox(text, offline) {
         if (r.why) body.textContent = r.why; else body.textContent = '';
         box.hidden = false;
         opinion.replaceChildren(askButton);
-      }).catch(giveUp);
+      }, giveUp);
     }
   }
   return box;

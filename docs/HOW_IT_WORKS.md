@@ -469,7 +469,7 @@ Two useful properties fall out of step 2. The old page stays visible until the n
 | `ctx.params` | Anything after `?` in the address, e.g. `ctx.params.get('tag')` |
 | `ctx.isCurrent()` | `false` once you have navigated away; a view checks it after waiting for the server |
 | `ctx.onKey(fn)` | Sets this page's keyboard shortcuts |
-| `ctx.keep(fn)` | "Remember this for next time": `fn` returns what the page wants back (the Cards page: `{ query, tag }`). The router calls it when the page is left |
+| `ctx.keep(fn)` | "Remember this for next time": `fn` returns what the page wants back (the Cards page: `{ query, tag }`; Stats: `{ tab }`). The router calls it when the page is left, and before redrawing it |
 | `ctx.kept` | What `ctx.keep` saved the last time this page was left, or `null` |
 | `ctx.onDeckChanged(fn)` | Runs `fn` when a card is added, edited or deleted in the side panel, so the page can update itself |
 | `ctx.hint(name)` | Shows or hides the first-visit hint strip |

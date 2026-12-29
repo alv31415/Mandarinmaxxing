@@ -9,7 +9,7 @@ import { cardEditor, memoryTable } from '../ui/card-editor.js';
 import { speakButton } from '../ui/speak.js';
 import { examplesBox } from '../ui/examples.js';
 import { grammarBox } from '../ui/grammar.js';
-import { applyRoles } from '../shared/tree-roles.js';
+import { applyRoles, treeWithRoles } from '../shared/tree-roles.js';
 
 export async function noteView(ctx) {
   const id = ctx.arg;
@@ -50,13 +50,9 @@ export async function noteView(ctx) {
   const grammar = grammarBox(note.hanzi, {
     onWords: async (words) => {
       roles = words;
-      // The AI may have cut the sentence into words differently from the tree on screen. The server
-      // has saved that cut, so asking for the tree again gives one the roles fit.
-      if (!applyRoles(tree, roles)) {
-        const fresh = await apiOrNull('/notes/' + id);
-        if (!fresh || !applyRoles(fresh.tree, roles)) return;
-        tree = fresh.tree;
-      }
+      const fitted = await treeWithRoles(tree, roles, async () => (await apiOrNull('/notes/' + id))?.tree);
+      if (!fitted) return;
+      tree = fitted;
       if (ctx.isCurrent()) fill(treeBox, treeView(tree, treeState));
     },
   });

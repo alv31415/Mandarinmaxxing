@@ -16,7 +16,10 @@ export async function cardsView(ctx) {
   let tags = [];
   const beginList = latestOnly(); // results for an earlier search must not replace a later one
 
-  const refresh = () => Promise.all([drawTags(), drawList()]);
+  // The tags first, then the list: if the remembered tag has been deleted meanwhile, drawTags() falls
+  // back to "All", and the list must be asked for after that. Asked for at the same time, it would
+  // still be the dead tag's list: an empty page under "All".
+  const refresh = async () => { await drawTags(); await drawList(); };
 
   function selectTag(id) {
     tag = id;

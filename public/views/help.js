@@ -22,7 +22,7 @@ export function helpView(ctx) {
 
     h('h2', {}, 'Keyboard shortcuts on the Review page'),
     h('table', {},
-      row(kbd('space'), 'Flip the card. Pressed again, it grades the card Good.'),
+      row(kbd('space'), 'Flip the card. Pressed again, it grades the card Good; after a typed answer, the grade the check suggests (the highlighted one).'),
       row([kbd('1'), kbd('2'), kbd('3'), kbd('4')], 'Grade: Again (forgot), Hard, Good, Easy.'),
       row(kbd('u'), 'Undo the last grade.'),
       row(kbd('b'), 'Show or hide the breakdown of the characters (once the answer is showing).'),

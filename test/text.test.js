@@ -78,6 +78,14 @@ test('typed answers: spacing or numbering does not change the verdict', async ()
   assert.deepEqual(shared.compareTyped('你', card), [{ text: '你', mark: null }]);
 });
 
+test('a typed answer is marked without failing when the card\'s pinyin has no spaces', async () => {
+  const { checkTyped, compareTyped } = await import('../public/shared/pinyin.js');
+  const card = { hanzi: '你好', pinyin: 'nǐhǎo' }; // one run with two tone marks: its syllables cannot be told apart
+  assert.equal(checkTyped('nihao', card), 'near');
+  assert.deepEqual(compareTyped('nihao', card), [{ text: 'nihao', mark: null }], 'shown whole, not marked part by part');
+  assert.deepEqual(compareTyped('nǐhǎo', card), [{ text: 'nǐhǎo', mark: null }]);
+});
+
 test('pinyin fits when it has one syllable per character, and empty pinyin never fits', async () => {
   const { pinyinFits } = await import('../lib/dictionary.js');
   assert.equal(pinyinFits('nǐ hǎo', '你好'), true);

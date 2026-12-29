@@ -37,6 +37,9 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
   fields.english.oninput = () => { edited.english = true; };
 
   const beginLookup = latestOnly(); // if you keep typing, only the newest lookup may update the form
+  // True from the moment the Chinese changes until its lookup has answered. During that time the
+  // pinyin and English on screen still belong to the text before (你's, while the box says 你好).
+  let awaitingLookup = false;
 
   async function lookUp() {
     const typed = fields.hanzi.value.trim();
@@ -45,10 +48,12 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
       onBreakdown(null);
       status.textContent = '';
       saveButton.disabled = false;
+      awaitingLookup = false;
       return;
     }
-    const r = await api('GET', '/breakdown?text=' + encodeURIComponent(typed)).catch(() => null);
+    const r = await api('GET', '/breakdown?text=' + encodeURIComponent(typed)).catch((e) => { console.error(e); return null; });
     if (!r || !stillLatest()) return;
+    awaitingLookup = false;
     if (!edited.pinyin) fields.pinyin.value = r.pinyin;
     if (!edited.english) fields.english.value = r.english;
     if (r.noteId) status.textContent = 'You already have this card.';
@@ -80,7 +85,12 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     saving = true;
     let note;
     try {
-      note = await api('POST', '/notes', { ...formValues(fields), tags: tags.get() });
+      const values = formValues(fields);
+      // Saved before the lookup answered (a fast Enter): the automatic values are the previous
+      // text's, so they are left out. The server fills an empty box from the dictionary itself, and
+      // marks a translation it had to guess.
+      if (awaitingLookup) for (const box of ['pinyin', 'english']) if (!edited[box]) values[box] = '';
+      note = await api('POST', '/notes', { ...values, tags: tags.get() });
     } catch (e) {
       toast(e.message);
       return;
@@ -94,6 +104,8 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     // Clear the text for the next card, but keep the chosen tags: adding a run of "colours" cards
     // then needs the tag picked only once.
     beginLookup(); // a lookup still on its way was for the card just saved; it must not refill the boxes
+    clearTimeout(timer);
+    awaitingLookup = false;
     for (const el of Object.values(fields)) el.value = '';
     edited = { pinyin: false, english: false };
     onBreakdown(null);
@@ -105,6 +117,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
   let timer;
   fields.hanzi.oninput = () => {
     edited = { pinyin: false, english: false }; // new text: the automatic values apply again
+    awaitingLookup = true;
     clearTimeout(timer);
     timer = setTimeout(lookUp, 200);
   };

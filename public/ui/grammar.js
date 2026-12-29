@@ -124,7 +124,7 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
     if (notes.source === 'none') return;
     draw(notes);
     if (notes.words.length) onWords(notes.words);
-  })().catch(() => { box.hidden = true; });
+  })().catch((e) => { console.error(e); box.hidden = true; });
 
   return box;
 }

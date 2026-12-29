@@ -5,7 +5,7 @@
 import { h, fill } from './dom.js';
 import { api } from './api.js';
 import { session, toast } from './common.js';
-import { isSubmitEnter } from '../shared/keys.js';
+import { isSubmitEnter, composing } from '../shared/keys.js';
 
 /**
  * The row of controls under something the AI wrote.
@@ -60,7 +60,7 @@ export function opinionBar({ kind, text, context = '', question = 'Did this help
       onkeydown: (e) => {
         e.stopPropagation();
         if (isSubmitEnter(e) && !e.repeat) { e.preventDefault(); save(choosing, reason.value); } // not the Enter that confirms Chinese input
-        if (e.key === 'Escape') { choosing = 0; draw(); }
+        if (e.key === 'Escape' && !composing(e)) { choosing = 0; draw(); }
       },
       onkeyup: (e) => e.stopPropagation(), onkeypress: (e) => e.stopPropagation(),
     });
@@ -85,7 +85,8 @@ export function opinionBar({ kind, text, context = '', question = 'Did this help
   draw();
   // what you already said of this very text, if anything
   api('GET', `/opinions?kind=${kind}&text=${encodeURIComponent(text)}`)
-    .then((r) => { if (r.mine && !choosing && !mine) { mine = r.mine; draw(); } }).catch(() => {});
+    .then((r) => { if (r.mine && !choosing && !mine) { mine = r.mine; draw(); } })
+    .catch((e) => console.error(e)); // the thumbs still work without it; the console says what went wrong
   return box;
 }
 

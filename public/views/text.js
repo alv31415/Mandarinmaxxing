@@ -1,7 +1,7 @@
 // One text's page: its lines in order, the words in it you have no card for, and deleting it.
 import { h, fill } from '../ui/dom.js';
 import { api, apiOrNull } from '../ui/api.js';
-import { toast, zh, plural, remember } from '../ui/common.js';
+import { toast, zh, plural, reviewTag } from '../ui/common.js';
 import { openPanel, openCardPanel } from '../ui/panel.js';
 import { speak, speakButton, canSpeak } from '../ui/speak.js';
 
@@ -14,11 +14,7 @@ export async function textView(ctx) {
   // A card edited, added or deleted in the side panel can change a line or the missing words.
   ctx.onDeckChanged(ctx.reload);
 
-  // Review narrows to one tag through the same remembered choice as its own menu (views/review.js).
-  const reviewThis = () => {
-    remember('scope', text.tagId);
-    location.hash = '#/review';
-  };
+  const reviewThis = () => reviewTag(text.tagId);
 
   const linked = text.lines.filter((l) => l.next_state === 2).length;
   const line = (l, i) => h('div', { class: 'line' },
@@ -37,7 +33,7 @@ export async function textView(ctx) {
   async function remove(cards) {
     await api('DELETE', '/texts/' + text.id + (cards ? '?cards=1' : ''));
     toast(`Deleted “${text.title}”`);
-    location.hash = '#/texts';
+    if (ctx.isCurrent()) location.hash = '#/texts'; // not if you went to another page while it was being deleted
   }
 
   fill(ctx.page,

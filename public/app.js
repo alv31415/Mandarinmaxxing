@@ -12,6 +12,7 @@ import { hasHint, showHint } from './ui/hints.js';
 import { closePanel } from './ui/panel.js';
 import { hush } from './ui/speak.js';
 import { latestOnly } from './shared/latest-only.js';
+import { composing } from './shared/keys.js';
 import { reviewView } from './views/review.js';
 import { cardsView } from './views/cards.js';
 import { noteView } from './views/note.js';
@@ -33,10 +34,18 @@ const VIEWS = {
 
 // The keyboard shortcuts of the page on screen (only Review has any). A view sets it with ctx.onKey().
 let keyHandler = null;
+// Did you last move around with the Tab key (true) or the mouse (false)? A button you tabbed to is
+// one you mean to press with Enter or space, so those two keys are then left to the button. A button
+// you clicked with the mouse keeps the focus too, but there space still means "flip the card".
+let tabbed = false;
+document.addEventListener('mousedown', () => { tabbed = false; }, true);
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') tabbed = true;
+  if (composing(e)) return; // a key that belongs to the Chinese keyboard: Escape there cancels the candidates, not the panel
   if (e.key === 'Escape') closePanel();
   if (e.target.closest?.('#panel')) return; // keys pressed inside the side panel are not for the page behind it
   if (!keyHandler || e.metaKey || e.ctrlKey || e.altKey) return; // leave browser shortcuts such as Cmd+R alone
+  if (tabbed && (e.key === 'Enter' || e.key === ' ') && e.target.closest?.('button, a[href], summary')) return;
   keyHandler(e);
 });
 
@@ -65,11 +74,13 @@ const thisLoad = Date.now();     // tells this run's history steps from those of
 let steps = 0;                   // how many history steps have been numbered
 const scrollOfStep = new Map();  // step number -> how far down it was when left
 const keptOfPage = new Map();    // 'cards', 'text/3' -> { state, scroll }
-let shown = null;                // the page on screen: { step, page, keep }
+let shown = null;                // the page being shown: { step, page, keep, onScreen }
 
 /** Notes the scroll position and the kept state of the page that is about to be replaced. */
 function noteLeaving() {
-  if (!shown) return;
+  // onScreen is false while a page is still loading. Clicking a second link during that time leaves
+  // a page that never appeared: the scroll position on screen belongs to the page before it.
+  if (!shown?.onScreen) return;
   scrollOfStep.set(shown.step, scrollY);
   if (shown.keep) keptOfPage.set(shown.page, { state: shown.keep(), scroll: scrollY });
 }
@@ -100,7 +111,7 @@ async function route(redraw = false) {
   const isCurrent = beginNavigation();
   const [pathPart, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const [name = '', arg] = pathPart.split('/');
-  const viewName = name in VIEWS ? name : 'review';
+  const viewName = Object.hasOwn(VIEWS, name) ? name : 'review'; // hasOwn: `in` would also accept #/constructor, which every object has
 
   noteLeaving();
   // Which step of the history is this? One with our number on it has been shown before: you came
@@ -110,11 +121,14 @@ async function route(redraw = false) {
   if (!redraw && !numbered) history.replaceState({ load: thisLoad, step }, '');
   const cameBack = !redraw && numbered;
   const saved = keptOfPage.get(pathPart); // what this page kept last time, if it keeps anything
-  shown = { step, page: pathPart, keep: null };
+  // A redraw is the same page, still on screen: until its new drawing is ready, what it keeps is the old drawing's.
+  shown = redraw ? { ...shown } : { step, page: pathPart, keep: null, onScreen: false };
   keyHandler = null;
   deckChangedHandler = null;
-  if (!redraw) closePanel();
-  hush(); // stop a sentence still being read out on the page being left
+  if (!redraw) {
+    closePanel();
+    hush(); // stop a sentence still being read out on the page being left (a redraw leaves nothing: "Play it all" goes on)
+  }
   // a card's page belongs to the Cards tab, one text's page to the Texts tab, a list's check to Discover
   const navName = { note: 'cards', text: 'texts', check: 'discover' }[viewName] || viewName;
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#/' + navName));
@@ -156,6 +170,7 @@ async function route(redraw = false) {
   const scrolled = scrollY;
   $('#app').replaceWith(page);
   onScreen = true;
+  shown.onScreen = true;
   showHint(hint);
   if (redraw) { scrollTo(0, scrolled); return; }
   page.querySelector('[autofocus]')?.focus(); // a view marks the box to type in; it can only take focus once on screen

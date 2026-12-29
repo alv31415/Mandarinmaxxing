@@ -25,6 +25,19 @@ export async function checkView(ctx) {
   let shown = false;      // is the answer on screen?
   let last = null;        // the verdict just given, for undo: { word, noteId }
   let knew = 0, learn = 0;
+  let stuck = false;      // the next handful of words could not be loaded (the server stopped, say)
+
+  /** Loads the next handful. The count is read again too, since the daily feed may have turned some words into cards meanwhile. */
+  async function loadMore() {
+    try {
+      const next = await api('GET', url);
+      words = next.words; left = next.left; restLeft = next.restLeft;
+      stuck = false;
+    } catch (e) {
+      stuck = true; // not "no words left": the page says so instead of claiming the check is finished
+      toast(e.message);
+    }
+  }
 
   function reveal() {
     if (shown || !words.length) return;
@@ -51,11 +64,7 @@ export async function checkView(ctx) {
       left = r.left;
       words = words.slice(1);
       shown = false;
-      if (!words.length) {
-        // the next handful; the count is read again too, since the daily feed may have turned some words into cards meanwhile
-        const next = await api('GET', url);
-        words = next.words; left = next.left; restLeft = next.restLeft;
-      }
+      if (!words.length) await loadMore();
     } catch (e) { toast(e.message); } finally {
       busy = false;
       draw(); // also after a failure, so the page never keeps showing a word with dead buttons
@@ -76,8 +85,21 @@ export async function checkView(ctx) {
     } catch (e) { toast(e.message); } finally { busy = false; draw(); }
   }
 
+  async function retry() {
+    if (busy) return;
+    busy = true;
+    try { await loadMore(); } finally { busy = false; draw(); }
+  }
+
   function draw() {
     const word = words[0];
+    if (!word && stuck) {
+      fill(ctx.page, h('h1', {}, `Check: ${batch.title}`),
+        h('p', {}, 'The next words could not be loaded. Your verdicts so far are saved.'),
+        h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: retry }, 'Try again'),
+          h('a', { class: 'btn', href: '#/discover' }, 'Back to Discover')));
+      return;
+    }
     const tally = h('p', { class: 'muted small center' }, `${plural(left, 'word')} left ${rest ? 'of the ones taken to be new' : 'to check'} in ${batch.title} · this time: ${knew} known, ${learn} to learn`);
     if (!word) {
       const judged = knew + learn;

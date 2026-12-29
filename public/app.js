@@ -65,7 +65,9 @@ const beginNavigation = latestOnly();
  *   - if you navigate again before a slow page is ready, the slow one is simply never shown and
  *     cannot draw over the newer page or take over its keyboard shortcuts ("latest wins").
  */
-async function route() {
+async function route(redraw = false) {
+  // `redraw`: the same page is drawn again because its data changed (a card edited in the side
+  // panel). You have not gone anywhere, so the panel stays open and the page stays where you scrolled.
   const isCurrent = beginNavigation();
   const [pathPart, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const [name = '', arg] = pathPart.split('/');
@@ -73,7 +75,7 @@ async function route() {
 
   keyHandler = null;
   deckChangedHandler = null;
-  closePanel();
+  if (!redraw) closePanel();
   hush(); // stop a sentence still being read out on the page being left
   // a card's page belongs to the Cards tab, one text's page to the Texts tab, a list's check to Discover
   const navName = { note: 'cards', text: 'texts', check: 'discover' }[viewName] || viewName;
@@ -93,7 +95,7 @@ async function route() {
     onKey: (handler) => { if (isCurrent()) keyHandler = handler; },
     onDeckChanged: (handler) => { if (isCurrent()) deckChangedHandler = handler; },
     hint: (hintName) => { hint = hintName; if (onScreen && isCurrent()) showHint(hint); },
-    reload: route,
+    reload: () => route(true),
   };
 
   try {
@@ -111,9 +113,11 @@ async function route() {
   }
   if (!isCurrent()) return;
 
+  const scrolled = scrollY;
   $('#app').replaceWith(page);
   onScreen = true;
   showHint(hint);
+  if (redraw) { scrollTo(0, scrolled); return; }
   page.querySelector('[autofocus]')?.focus(); // a view marks the box to type in; it can only take focus once on screen
   scrollTo(0, 0);
 }
@@ -125,5 +129,5 @@ function showSandboxBadge() {
   }, 'sandbox'));
 }
 
-addEventListener('hashchange', route);
+addEventListener('hashchange', () => route());
 route();

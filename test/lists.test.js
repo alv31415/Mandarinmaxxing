@@ -297,6 +297,11 @@ test('progress: cards, solid words and a finish date', async () => {
   });
 });
 
+test('fetching the same list twice at once (a double click) stores it once', async () => {
+  const both = await Promise.all([fetchList('hsk-1', { download }, db), fetchList('hsk-1', { download }, db)]);
+  try { assert.deepEqual(both.map((l) => l.total), [8, 8]); } finally { removeList('hsk-1', db); }
+});
+
 test('the tag of a fetched list can be renamed but not deleted', async () => {
   const { listTags, renameTag, deleteTag } = await import('../lib/tags.js');
   await withList({ listNewPerDay: 2 }, () => {

@@ -13,6 +13,8 @@ export const $ = (selector) => document.querySelector(selector);
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   for (const [name, value] of Object.entries(attrs || {})) {
+    // spellcheck is the one attribute where false must be written out: leaving it off means "on"
+    if (name === 'spellcheck') { el.setAttribute('spellcheck', String(Boolean(value))); continue; }
     if (value === false || value == null) continue;
     if (name.startsWith('on')) el.addEventListener(name.slice(2), value);
     else if (name === 'class') el.className = value;

@@ -63,6 +63,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     if (!hanzi) return;
     await withBusy(draftButton, `Asking ${session.aiName}…`, async () => {
       const r = await api('POST', '/draft', { hanzi });
+      if (fields.hanzi.value.trim() !== hanzi) return; // the Chinese was changed meanwhile: this draft is for other text
       fields.pinyin.value = r.pinyin;
       fields.english.value = r.english + (r.literal ? ` (lit. ${r.literal})` : '');
       if (r.note && !fields.notes.value) fields.notes.value = r.note;

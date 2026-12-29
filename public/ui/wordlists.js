@@ -32,6 +32,7 @@ export function wordLists() {
       try {
         fetchedList = await withBusy(button, 'Downloading…', () => api('POST', `/lists/${list.id}/fetch`, { placement }));
       } catch (e) { toast(e.message); return; }
+      if (!box.isConnected) return; // you went to another page while it downloaded: the list is fetched, and you stay where you are
       // straight to the check, if your cards suggest there is anything to ask about
       if (placement && fetchedList.toCheck) { toast(`${list.title} fetched: ${plural(fetchedList.toCheck, 'word')} to check`); location.hash = '#/check/' + list.id; return; }
       toast(placement ? `${list.title} fetched. None of its words look familiar from your cards, so there is nothing to check.` : `${list.title} fetched`);

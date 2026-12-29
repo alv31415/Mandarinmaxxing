@@ -33,37 +33,47 @@ export async function checkView(ctx) {
     draw();
   }
 
+  // While a verdict or an undo is being saved, further presses are ignored. Without this, two fast
+  // presses would both act on the same word: it would be counted twice and the next word skipped.
+  let busy = false;
   async function judge(verdict) {
-    if (!shown || !words.length) return;
-    const word = words[0];
-    let r;
-    try { r = await api('POST', `/lists/${id}/check`, { hanzi: word.hanzi, knew: verdict, rest }); } catch (e) {
-      if (e.status !== 409) { toast(e.message); return; } // 409: it became a card meanwhile, so just move on
-      r = { noteId: null, left: left - 1 };
+    if (busy || !shown || !words.length) return;
+    busy = true;
+    try {
+      const word = words[0];
+      let r;
+      try { r = await api('POST', `/lists/${id}/check`, { hanzi: word.hanzi, knew: verdict, rest }); } catch (e) {
+        if (e.status !== 409) { toast(e.message); return; } // 409: it became a card meanwhile, so just move on
+        r = { noteId: null, left: left - 1 };
+      }
+      if (verdict) knew++; else learn++;
+      last = { word, noteId: r.noteId, verdict };
+      left = r.left;
+      words = words.slice(1);
+      shown = false;
+      if (!words.length) {
+        // the next handful; the count is read again too, since the daily feed may have turned some words into cards meanwhile
+        const next = await api('GET', url);
+        words = next.words; left = next.left; restLeft = next.restLeft;
+      }
+    } catch (e) { toast(e.message); } finally {
+      busy = false;
+      draw(); // also after a failure, so the page never keeps showing a word with dead buttons
     }
-    if (verdict) knew++; else learn++;
-    last = { word, noteId: r.noteId, verdict };
-    left = r.left;
-    words = words.slice(1);
-    if (!words.length) {
-      // the next handful; the count is read again too, since the daily feed may have turned some words into cards meanwhile
-      const next = await api('GET', url);
-      words = next.words; left = next.left; restLeft = next.restLeft;
-    }
-    shown = false;
-    draw();
   }
 
   /** Takes back the verdict just given: its card is deleted, so the word is waiting again and comes first. */
   async function undo() {
-    if (!last?.noteId) return;
-    await api('DELETE', '/notes/' + last.noteId);
-    if (last.verdict) knew--; else learn--;
-    words = [last.word, ...words];
-    left++;
-    last = null;
-    shown = false;
-    draw();
+    if (busy || !last?.noteId) return;
+    busy = true;
+    try {
+      await api('DELETE', '/notes/' + last.noteId);
+      if (last.verdict) knew--; else learn--;
+      words = [last.word, ...words];
+      left++;
+      last = null;
+      shown = false;
+    } catch (e) { toast(e.message); } finally { busy = false; draw(); }
   }
 
   function draw() {
@@ -78,6 +88,7 @@ export async function checkView(ctx) {
         judged ? h('p', { class: 'muted' }, `This time: ${plural(knew, 'word')} you knew will come back once in about three weeks. ${plural(learn, 'word')} to learn will arrive as new cards at your daily pace.`) : null,
         !rest && restLeft ? h('p', { class: 'muted' }, `The other ${restLeft === 1 ? 'word has' : restLeft + ' words have'} a character you have never had in a card, so ${restLeft === 1 ? 'it is' : 'they are'} taken to be new and will arrive at your daily pace. `
           + 'If you think you know some of them anyway, you can go through them too.') : null,
+        last?.noteId ? h('p', {}, h('button', { class: 'btn quiet', onclick: undo }, `Undo ${last.word.hanzi}`, kbd('u'))) : null,
         h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '#/review' }, 'Review'),
           !rest && restLeft ? h('a', { class: 'btn', href: `#/check/${id}?rest=1` }, `Check the rest too (${restLeft})`) : null,
           h('a', { class: 'btn', href: '#/discover' }, 'Back to Discover')));
@@ -106,6 +117,7 @@ export async function checkView(ctx) {
 
   // Nothing is typed on this page: you judge yourself, as when flipping a card in Review.
   ctx.onKey((e) => {
+    if (e.repeat) return; // a held key acts once
     if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); reveal(); }
     else if (e.key === '1') judge(false);
     else if (e.key === '2') judge(true);

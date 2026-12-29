@@ -84,7 +84,7 @@ export async function reviewView(ctx) {
       return; // no sound: you have already heard or seen this card
     }
     render();
-    if (card?.direction === 'listen') speak(card.hanzi); // the sound is the question
+    if (card?.direction === 'listen' && ctx.isCurrent()) speak(card.hanzi); // the sound is the question (not if you have left the page)
   }
 
   function flip() {
@@ -228,7 +228,7 @@ export async function reviewView(ctx) {
 
   /** Nothing to study right now. */
   function renderDone() {
-    ctx.onKey((e) => { if (e.key === 'u' && !e.repeat) undo(); });
+    ctx.onKey((e) => { if (e.key === 'u' && !e.repeat && e.target.tagName !== 'SELECT') undo(); });
     const scopeName = tags.find((t) => t.id === scope)?.name;
     let headline = 'Nothing is due.';
     if (scope) headline = `Nothing is due in “${scopeName}”.`;
@@ -328,7 +328,7 @@ export async function reviewView(ctx) {
     input?.focus();
 
     ctx.onKey((e) => {
-      const inTextBox = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA';
+      const inTextBox = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName); // a menu takes letters and arrows too
       if ((e.key === ' ' || e.key === 'Enter') && !inTextBox) e.preventDefault(); // stop space from scrolling the page
       const action = reviewKeyAction({ key: e.key, repeat: e.repeat, typing: inTextBox }, { flipped, suggested });
       if (!action) return;

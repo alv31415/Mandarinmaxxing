@@ -68,10 +68,9 @@ export async function textsView(ctx) {
         lines: lines.map((l) => ({ hanzi: l.hanzi, pinyin: l.pinyin, english: l.noteId ? l.english : l.input.value })),
       });
       toast(`Saved: ${plural(r.created, 'new card')}`);
-      location.hash = '#/text/' + r.id;
+      location.hash = '#/text/' + r.id; // `saving` stays on: the text is saved, and a second press must not save it again
     } catch (e) {
       toast(e.message); // e.g. "Give the text a title."
-    } finally {
       saving = false;
     }
   }

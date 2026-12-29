@@ -2,12 +2,9 @@
 // Run all tests with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import './helpers.js'; // first: it points the app at a throwaway data folder
+import { withServer } from './helpers.js'; // first: it points the app at a throwaway data folder
 
-test('malformed requests are answered as client errors, not crashes', async () => {
-  const { start } = await import('../server.js');
-  const server = await start(0);
-  const base = `http://127.0.0.1:${server.address().port}`;
+test('malformed requests are answered as client errors, not crashes', () => withServer(async ({ base }) => {
   const json = { 'content-type': 'application/json' };
   const errors = [], realError = console.error;
   console.error = (...a) => errors.push(a);                                // a 500 would be logged here
@@ -28,14 +25,11 @@ test('malformed requests are answered as client errors, not crashes', async () =
     assert.equal(await status('/..%2f..%2fpackage.json'), 403);            // cannot escape public/
     assert.equal(await status('/shared/pinyin.js'), 200);
     assert.deepEqual(errors, []);
-  } finally { console.error = realError; server.close(); }
-});
+  } finally { console.error = realError; }
+}));
 
-test("the API only answers this computer's own pages, and ids must be whole numbers", async () => {
+test("the API only answers this computer's own pages, and ids must be whole numbers", () => withServer(async ({ port }) => {
   const http = await import('node:http');
-  const { start } = await import('../server.js');
-  const server = await start(0);
-  const port = server.address().port;
   // fetch() will not let a program choose the Host header, so these requests are made by hand
   const get = (path, headers = {}, method = 'GET', body = null) => new Promise((resolve, reject) => {
     const req = http.request({ host: '127.0.0.1', port, path, method, headers }, (res) => { res.resume(); resolve(res.statusCode); });
@@ -43,41 +37,32 @@ test("the API only answers this computer's own pages, and ids must be whole numb
     req.end(body);
   });
   const json = { 'content-type': 'application/json' };
-  try {
-    assert.equal(await get('/api/state'), 200);
-    assert.equal(await get('/api/state', { host: `localhost:${port}` }), 200);
-    assert.equal(await get('/api/state', { host: 'evil.example' }), 403);                       // DNS rebinding
-    assert.equal(await get('/api/state', { host: 'evil.example', origin: 'http://evil.example' }), 403);
-    assert.equal(await get('/api/state', { 'sec-fetch-site': 'cross-site' }), 403);             // another website
-    assert.equal(await get('/api/state', { 'sec-fetch-site': 'same-site' }), 403);
-    assert.equal(await get('/api/state', { 'sec-fetch-site': 'same-origin' }), 200);
-    assert.equal(await get('/api/state', { 'sec-fetch-site': 'none' }), 200);                   // typed into the address bar
-    assert.equal(await get('/', { host: 'evil.example' }), 200);                                // the page itself holds no data
-    for (const id of ['true', '0x1', '%201', '1.5', '-1']) assert.equal(await get(`/api/notes/${id}`), 400, id);
-    for (const cardId of [true, [2], '0x1', null, 1.5]) {
-      assert.equal(await get('/api/review/answer', json, 'POST', JSON.stringify({ cardId, rating: 3 })), 400, JSON.stringify(cardId));
-    }
-    assert.equal(await get('/api/suggestions/dismiss', json, 'POST', '{}'), 400);
-    assert.equal(await get('/api/notes', json, 'POST', '{"hanzi":"类型二","english":5}'), 400);
-    assert.equal(await get('/api/settings', json, 'PUT', '{"__proto__":1,"toString":2}'), 200); // ignored, not stored
-  } finally { server.close(); }
-});
-
-test('/api/review/counts gives the same numbers as /api/review/next, without the card', async () => {
-  const { start } = await import('../server.js');
-  const server = await start(0);
-  const base = `http://127.0.0.1:${server.address().port}`;
-  try {
-    const get = async (path) => (await fetch(base + path)).json();
-    const { card, ...rest } = await get('/api/review/next');
-    const numbers = await get('/api/review/counts');
-    assert.equal('card' in numbers, false);
-    assert.deepEqual(numbers, rest);
-    assert.equal((await get('/api/review/counts?tag=999999')).tag, null, 'an unknown tag falls back to all cards');
-  } finally {
-    server.close();
+  assert.equal(await get('/api/state'), 200);
+  assert.equal(await get('/api/state', { host: `localhost:${port}` }), 200);
+  assert.equal(await get('/api/state', { host: 'evil.example' }), 403);                       // DNS rebinding
+  assert.equal(await get('/api/state', { host: 'evil.example', origin: 'http://evil.example' }), 403);
+  assert.equal(await get('/api/state', { 'sec-fetch-site': 'cross-site' }), 403);             // another website
+  assert.equal(await get('/api/state', { 'sec-fetch-site': 'same-site' }), 403);
+  assert.equal(await get('/api/state', { 'sec-fetch-site': 'same-origin' }), 200);
+  assert.equal(await get('/api/state', { 'sec-fetch-site': 'none' }), 200);                   // typed into the address bar
+  assert.equal(await get('/', { host: 'evil.example' }), 200);                                // the page itself holds no data
+  for (const id of ['true', '0x1', '%201', '1.5', '-1']) assert.equal(await get(`/api/notes/${id}`), 400, id);
+  for (const cardId of [true, [2], '0x1', null, 1.5]) {
+    assert.equal(await get('/api/review/answer', json, 'POST', JSON.stringify({ cardId, rating: 3 })), 400, JSON.stringify(cardId));
   }
-});
+  assert.equal(await get('/api/suggestions/dismiss', json, 'POST', '{}'), 400);
+  assert.equal(await get('/api/notes', json, 'POST', '{"hanzi":"类型二","english":5}'), 400);
+  assert.equal(await get('/api/settings', json, 'PUT', '{"__proto__":1,"toString":2}'), 200); // ignored, not stored
+}));
+
+test('/api/review/counts gives the same numbers as /api/review/next, without the card', () => withServer(async ({ base }) => {
+  const get = async (path) => (await fetch(base + path)).json();
+  const { card, ...rest } = await get('/api/review/next');
+  const numbers = await get('/api/review/counts');
+  assert.equal('card' in numbers, false);
+  assert.deepEqual(numbers, rest);
+  assert.equal((await get('/api/review/counts?tag=999999')).tag, null, 'an unknown tag falls back to all cards');
+}));
 
 test('the launcher knows how to open a browser on each system and which Node is new enough', async () => {
   const { openCommand, nodeOk } = await import('../scripts/launch.js'); // importing it must not start the app
@@ -87,17 +72,15 @@ test('the launcher knows how to open a browser on each system and which Node is 
   assert.deepEqual(['24.0.0', '26.4.0', '22.19.0', '18.1.0'].map(nodeOk), [true, true, false, false]);
 });
 
-test('the backup is a complete database file, offered as a download', async () => {
+test('the backup is a complete database file, offered as a download', () => withServer(async ({ base }) => {
   const { DatabaseSync } = await import('node:sqlite');
   const { mkdtempSync, writeFileSync, readdirSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const path = await import('node:path');
   const { createNote, deleteNote } = await import('../lib/notes.js');
-  const { start } = await import('../server.js');
-  const server = await start(0);
   const noteId = createNote({ hanzi: '备份', english: 'backup' }); // just written: still only in the side file (WAL)
   try {
-    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/backup`);
+    const res = await fetch(`${base}/api/backup`);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-disposition'), /^attachment; filename="mandarinmaxxing-backup-\d{4}-\d\d-\d\d\.db"$/);
     const dir = mkdtempSync(path.join(tmpdir(), 'mandarin-backup-'));
@@ -109,49 +92,42 @@ test('the backup is a complete database file, offered as a download', async () =
     rmSync(dir, { recursive: true });
     // nothing is left behind in the data folder
     assert.deepEqual(readdirSync(process.env.MANDARIN_DATA_DIR).filter((f) => f.endsWith('.tmp')), []);
-  } finally { deleteNote(noteId); server.close(); }
-});
+  } finally { deleteNote(noteId); }
+}));
 
-test('addresses that can spend AI credits answer only the app\'s own pages; every answer says its type is not to be guessed', async () => {
-  const { start } = await import('../server.js');
-  const server = await start(0);
-  const base = `http://127.0.0.1:${server.address().port}`;
+test('addresses that can spend AI credits answer only the app\'s own pages; every answer says its type is not to be guessed', () => withServer(async ({ base, port }) => {
   const page = { 'x-mandarinmaxxing': 'page' };                             // what public/ui/api.js adds to every request
   const why = '/api/why?text=' + encodeURIComponent('好'), grammar = '/api/grammar?text=' + encodeURIComponent('我很好');
-  try {
-    const status = async (path, headers) => (await fetch(base + path, { headers })).status;
-    assert.equal(await status(why), 403);                                   // a link in a mail, or an address typed by hand
-    assert.equal(await status(why, page), 200);
-    assert.equal(await status(why + '&ai=saved'), 200);                     // saved answers only: nothing can be spent
-    assert.equal(await status(grammar), 403);                               // would ask the AI
-    assert.equal(await status(grammar, page), 200);
-    assert.equal(await status(grammar + '&ai=saved'), 200);                 // these two never send a request, so anyone local may look
-    assert.equal(await status(grammar + '&ai=0'), 200);
-    assert.equal(await status('/api/stats'), 200);                          // reading your data by hand still works
-    for (const path of ['/api/stats', '/', '/api/nope', '/api/backup']) {
-      assert.equal((await fetch(base + path)).headers.get('x-content-type-options'), 'nosniff', path);
-    }
-    // a port that is taken is reported as such, not as a crash
-    await assert.rejects(start(server.address().port), { code: 'EADDRINUSE' });
-  } finally { server.close(); }
-});
+  const status = async (path, headers) => (await fetch(base + path, { headers })).status;
+  assert.equal(await status(why), 403);                                   // a link in a mail, or an address typed by hand
+  assert.equal(await status(why, page), 200);
+  assert.equal(await status(why + '&ai=saved'), 200);                     // saved answers only: nothing can be spent
+  assert.equal(await status(grammar), 403);                               // would ask the AI
+  assert.equal(await status(grammar, page), 200);
+  assert.equal(await status(grammar + '&ai=saved'), 200);                 // these two never send a request, so anyone local may look
+  assert.equal(await status(grammar + '&ai=0'), 200);
+  assert.equal(await status('/api/stats'), 200);                          // reading your data by hand still works
+  for (const path of ['/api/stats', '/', '/api/nope', '/api/backup']) {
+    assert.equal((await fetch(base + path)).headers.get('x-content-type-options'), 'nosniff', path);
+  }
+  // a port that is taken is reported as such, not as a crash
+  const { start } = await import('../server.js');
+  await assert.rejects(start(port), { code: 'EADDRINUSE' });
+}));
 
-test('a word the lists cannot turn into a card does not take the pages down', async () => {
+test('a word the lists cannot turn into a card does not take the pages down', () => withServer(async ({ base }) => {
   const { openDb, setSettings } = await import('../lib/db.js');
   const { fetchList, removeList } = await import('../lib/wordlists.js');
-  const { start } = await import('../server.js');
   const db = openDb();
   setSettings({ listNewPerDay: 5 });
   // a look-alike kept from an old version: its characters are 的, but it is filed under another key,
   // so the list thinks 的 is still waiting and the database then refuses a second card with those characters
   db.prepare("INSERT INTO notes(hanzi, card_key, created_at) VALUES('的', '的#99', 0)").run();
   await fetchList('hsk-1', { download: async () => 'No.,Word,Pinyin,Meaning\n1,的,de,of\n' }, db);
-  const server = await start(0);
   const errors = [], realError = console.error;
   console.error = (...a) => errors.push(a);
   try {
-    const base = `http://127.0.0.1:${server.address().port}`;
-    for (const path of ['/api/state', '/api/review/next', '/api/review/counts', '/api/lists']) assert.equal((await fetch(base + path)).status, 200, path);
+      for (const path of ['/api/state', '/api/review/next', '/api/review/counts', '/api/lists']) assert.equal((await fetch(base + path)).status, 200, path);
     assert.match(String(errors[0]?.[0]), /word lists could not add/);       // printed for debugging …
     // … and said on the pages, since nobody watches the terminal
     const lists = await (await fetch(base + '/api/lists')).json(), next = await (await fetch(base + '/api/review/next')).json();
@@ -161,25 +137,50 @@ test('a word the lists cannot turn into a card does not take the pages down', as
     db.prepare("DELETE FROM notes WHERE card_key = '的#99'").run();
     assert.equal((await (await fetch(base + '/api/lists')).json()).problem, null);
   } finally {
-    console.error = realError; server.close();
+    console.error = realError;
     removeList('hsk-1', db); db.prepare("DELETE FROM notes WHERE card_key = '的#99'").run();
   }
-});
+}));
 
-test('reviewing one tag: the numbers say how many cards wait outside it', async () => {
+test('reviewing one tag: the numbers say how many cards wait outside it', () => withServer(async ({ base }) => {
   const { createNote, deleteNote } = await import('../lib/notes.js');
   const { listTags } = await import('../lib/tags.js');
-  const { start } = await import('../server.js');
   const inTag = createNote({ hanzi: '标签里', english: 'inside the tag', tags: ['scope-test'] });
   const outside = [createNote({ hanzi: '标签外', english: 'outside' }), createNote({ hanzi: '也在外', english: 'outside too' })];
-  const server = await start(0);
   try {
-    const get = async (path) => (await fetch(`http://127.0.0.1:${server.address().port}${path}`)).json();
+    const get = async (path) => (await fetch(`${base}${path}`)).json();
     const tag = listTags().find((t) => t.name === 'scope-test').id;
     const all = await get('/api/review/counts'), scoped = await get('/api/review/counts?tag=' + tag);
     assert.equal(all.elsewhere, 0);                                         // not reviewing a tag: nothing is "outside"
     assert.equal(scoped.counts.new, 1);
     assert.equal(scoped.elsewhere, all.counts.new - 1);                     // every other new card that could be shown now
     assert.ok(scoped.elsewhere >= 2);
-  } finally { server.close(); [inTag, ...outside].forEach((id) => deleteNote(id)); }
-});
+  } finally { [inTag, ...outside].forEach((id) => deleteNote(id)); }
+}));
+
+test('answering over HTTP: a bad grade, an unknown card and a card already answered are refused, each in its own way', () => withServer(async ({ base }) => {
+  const { createNote } = await import('../lib/notes.js');
+  const { openDb } = await import('../lib/db.js');
+  const noteId = createNote({ hanzi: '回答', english: 'to answer' });
+  const card = () => ({ ...openDb().prepare("SELECT id, reps, state FROM cards WHERE note_id = ? AND direction = 'zh2en'").get(noteId) });
+  const post = async (path, body) => {
+    const res = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: res.status, ...(await res.json()) };
+  };
+  const { id } = card();
+  assert.deepEqual(await post('/api/review/answer', { cardId: id, rating: 5, reps: 0 }), { status: 400, error: 'rating must be 1-4' });
+  assert.equal((await post('/api/review/answer', { cardId: id, reps: 0 })).status, 400, 'no grade at all');
+  assert.deepEqual(await post('/api/review/answer', { cardId: 999999, rating: 3 }), { status: 404, error: 'No such card.' });
+  assert.equal(card().reps, 0, 'none of the refused answers changed the card');
+
+  assert.deepEqual(await post('/api/review/answer', { cardId: id, rating: 3, reps: 0, mode: 'type', durationMs: 1200 }), { status: 200, ok: true });
+  assert.equal(card().reps, 1);
+  // the same press arriving twice (a double click, a second tab): the page saw the card at reps 0
+  assert.deepEqual(await post('/api/review/answer', { cardId: id, rating: 3, reps: 0 }), { status: 409, error: 'That card was already answered.' });
+  assert.equal(card().reps, 1, 'counted once');
+  assert.equal(openDb().prepare('SELECT mode, duration_ms FROM reviews').get().mode, 'type');
+
+  assert.deepEqual(await post('/api/review/undo'), { status: 200, cardId: id });
+  assert.deepEqual(card(), { id, reps: 0, state: 0 }, 'undo puts the card back');
+  assert.deepEqual(await post('/api/review/undo'), { status: 200, cardId: null }, 'nothing left to undo');
+}));

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync } from 'node:fs';
-import './helpers.js'; // first: it points the app at a throwaway data folder
+import { withKeys, withFakeAi, fakeKey, REPLY } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { addOpinion, listOpinions, removeOpinion, opinionOn, opinionSection, opinionsFor, opinionsTold } from '../lib/opinions.js';
 import { undoRewrite } from '../lib/ai.js';
 import { why } from '../lib/lookup.js';
@@ -50,31 +50,16 @@ test('what the AI is told: liked and disliked apart, newest first, at most 8 of 
   } finally { clear(); }
 });
 
-/** Lets the AI code run against `answer(request)` instead of the internet, with a made-up key. */
-async function withFakeAi(answer, work) {
-  const real = globalThis.fetch, before = process.env.ANTHROPIC_API_KEY, sent = [];
-  globalThis.fetch = async (url, init) => {
-    sent.push(init.body);
-    const text = JSON.stringify(answer(init.body, sent.length));
-    const json = { id: 'm', type: 'message', role: 'assistant', model: 'm', content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
-    return new Response(JSON.stringify(json), { status: 200, headers: { 'content-type': 'application/json' } });
-  };
-  process.env.ANTHROPIC_API_KEY = 'test-key-' + 'x'.repeat(30);
-  process.env.MANDARIN_NO_AI = '0';
-  try { await work(sent); } finally {
-    globalThis.fetch = real;
-    process.env.MANDARIN_NO_AI = '1';
-    if (before === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = before;
-    rmSync(process.env.MANDARIN_ENV_FILE, { force: true });
-  }
-}
+/** The pretend AI answering as Claude: `answer(text, n)` gets the n-th request as a string and returns the data to send back. */
+const withClaude = (answer, work) => withKeys({ ANTHROPIC_API_KEY: fakeKey() },
+  () => withFakeAi((request, n) => ({ json: REPLY.anthropic(JSON.stringify(answer(request.text, n))) }), work));
 
 test('a new opinion never makes the app ask again; "Write it again" asks once and replaces the saved answer', async () => {
   try {
-    await withFakeAi((body, n) => ({ why: `answer number ${n}` }), async (sent) => {
+    await withClaude((body, n) => ({ why: `answer number ${n}` }), async (sent) => {
       assert.deepEqual(await why('好'), { why: 'answer number 1', source: 'ai' });
       assert.equal(sent.length, 1);
-      assert.ok(!sent[0].includes('THE LEARNER'), 'no opinions yet, so nothing is added');
+      assert.ok(!sent[0].text.includes('THE LEARNER'), 'no opinions yet, so nothing is added');
 
       addOpinion({ kind: 'why', verdict: -1, reason: 'I want a picture to remember', text: 'answer number 1', context: '好' });
       assert.equal((await why('好')).why, 'answer number 1');
@@ -82,15 +67,15 @@ test('a new opinion never makes the app ask again; "Write it again" asks once an
 
       // something not asked about before: the opinions go along
       assert.equal((await why('妈')).why, 'answer number 2');
-      assert.match(sent[1], /WHAT THE LEARNER THOUGHT OF EARLIER EXPLANATIONS/);
-      assert.match(sent[1], /I want a picture to remember/);
-      assert.ok(!sent[1].includes('WRITTEN AGAIN'));
+      assert.match(sent[1].text, /WHAT THE LEARNER THOUGHT OF EARLIER EXPLANATIONS/);
+      assert.match(sent[1].text, /I want a picture to remember/);
+      assert.ok(!sent[1].text.includes('WRITTEN AGAIN'));
 
       // written again: one request, told what there is and why it did not help
       const rewritten = await why('好', { rewrite: 'answer number 1' });
       assert.equal(rewritten.why, 'answer number 3');
       assert.equal(sent.length, 3);
-      assert.match(sent[2], /WRITTEN AGAIN\\nWhat they have now: \\"answer number 1\\"\\nIt did NOT help them\. Their reason: I want a picture to remember/);
+      assert.match(sent[2].text, /WRITTEN AGAIN\\nWhat they have now: \\"answer number 1\\"\\nIt did NOT help them\. Their reason: I want a picture to remember/);
       // and the new answer is the saved one from now on, whatever is said of it
       addOpinion({ kind: 'why', verdict: 1, reason: 'better', text: 'answer number 3', context: '好' });
       assert.equal((await why('好')).why, 'answer number 3');
@@ -140,7 +125,7 @@ test('opinions reach the sentence explanation, the examples and the suggestions 
 test('a sentence is explained by the AI only when asked; a saved explanation is shown without asking', async () => {
   const answer = { overview: 'Two halves.', steps: [{ chunk: '你吃了', pinyin: 'nǐ chī le', text: 'You ate.', without: '' }], reuse: [], words: [] };
   try {
-    await withFakeAi(() => answer, async (sent) => {
+    await withClaude(() => answer, async (sent) => {
       // what the page asks when it opens: nothing is sent, and the built-in notes come back
       const first = await sentenceNotes('你吃了吗', { ai: 'saved' });
       assert.deepEqual([first.source, first.aiError, sent.length], ['dictionary', undefined, 0]);

@@ -1,8 +1,8 @@
-// A walk through the basic life of one card. These two tests share a deck: the second relies on the card the first creates.
+// A walk through the basic life of one card.
 // Run all tests with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import './helpers.js'; // first: it points the app at a throwaway data folder
+import { withNotes } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { breakdown } from '../lib/breakdown.js';
 import { createNote, getNote } from '../lib/notes.js';
 import { nextCard, answer, undo, counts } from '../lib/scheduler.js';
@@ -30,7 +30,7 @@ test('creating a card, answering it and undoing', () => {
   assert.equal(getNote(id).cards.find((c) => c.id === card.id).state, 0);
 });
 
-test('breakdown marks, offline suggestions and stats follow the deck', () => {
+test('breakdown marks, offline suggestions and stats follow the deck', () => withNotes([['小学', 'primary school']], () => {
   const tree = breakdown('大学');
   const [da, xue] = tree.children;
   assert.equal(da.seen, 0, '大 is new');
@@ -45,4 +45,4 @@ test('breakdown marks, offline suggestions and stats follow the deck', () => {
   assert.equal(st.totals.notes, 1);
   assert.equal(st.totals.characters, 2);
   assert.ok(st.radicals.some((r) => r.ch === '子' && r.chars.includes('学')));
-});
+}));

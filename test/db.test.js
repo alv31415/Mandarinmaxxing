@@ -74,3 +74,38 @@ test('the duplicate-card lookup uses the index, so it does not slow down as the 
   assert.match(plan, /USING (COVERING )?INDEX/);
   assert.doesNotMatch(plan, /SCAN/);
 });
+
+test('an upgrade step that fails leaves no half-done step behind, and the upgrade carries on from there next time', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { migrate, MIGRATIONS } = await import('../lib/db.js');
+  // An old database on which steps 1 to 3 can run and step 4 cannot: step 4 first changes the
+  // suggestions and then reads the settings table, which this file does not have.
+  const old = new DatabaseSync(':memory:');
+  old.exec(`
+    CREATE TABLE notes (id INTEGER PRIMARY KEY, hanzi TEXT NOT NULL UNIQUE, pinyin TEXT NOT NULL DEFAULT '',
+                        english TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+    CREATE TABLE suggestions (id INTEGER PRIMARY KEY, hanzi TEXT NOT NULL UNIQUE, source TEXT NOT NULL, created_at INTEGER NOT NULL);
+    CREATE TABLE cards (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL, direction TEXT NOT NULL, state INTEGER NOT NULL DEFAULT 0,
+                        due INTEGER NOT NULL DEFAULT 0, UNIQUE(note_id, direction));
+    INSERT INTO notes(hanzi, created_at) VALUES('你好', 0);
+    INSERT INTO cards(note_id, direction) VALUES(1, 'zh2en'), (1, 'en2zh');
+    INSERT INTO suggestions(hanzi, source, created_at) VALUES('旧', 'claude', 0);`);
+  const version = () => old.prepare('PRAGMA user_version').get().user_version;
+  const listening = () => old.prepare("SELECT COUNT(*) n FROM cards WHERE direction = 'listen'").get().n;
+  const source = () => old.prepare('SELECT source FROM suggestions').get().source;
+
+  assert.throws(() => migrate(old), /no such table: settings/);
+  assert.equal(version(), 3, 'the three steps that worked are recorded as done');
+  assert.equal(listening(), 1, 'and what they did is kept (step 3: a listening card)');
+  assert.equal(source(), 'claude', 'the first half of the failed step was taken back with it');
+  assert.equal(old.isTransaction, false, 'nothing is left open');
+
+  assert.throws(() => migrate(old), /no such table: settings/, 'trying again fails the same way, without redoing steps 1 to 3');
+  assert.equal(listening(), 1);
+
+  old.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)'); // the cause is fixed
+  assert.equal(migrate(old), MIGRATIONS.length);
+  assert.equal(version(), MIGRATIONS.length);
+  assert.equal(source(), 'ai', 'step 4 ran in full this time');
+  assert.equal(listening(), 1, 'step 3 did not run a second time');
+});

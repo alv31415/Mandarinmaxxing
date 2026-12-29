@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DAY, MIN, withNotes, quietDay } from './helpers.js'; // first: it points the app at a throwaway data folder
-import { nextCard, answer, counts } from '../lib/scheduler.js';
+import { nextCard, answer, undo, counts } from '../lib/scheduler.js';
 import { stats } from '../lib/stats.js';
 
 test('one showing of a card can be answered only once', async () => {
@@ -87,3 +87,33 @@ test('the streak counts every consecutive study day, however many', async () => 
     assert.equal(stats(now + 2 * DAY).totals.streak, 0);              // a missed day ends it
   });
 });
+
+test('undo takes back the latest answer, one at a time, and only answers given in the last day', () => withNotes([['撤销', 'undo'], ['回去', 'go back']], ({ ids, db, cardOf }) => {
+  const reviews = () => db.prepare('SELECT COUNT(*) n FROM reviews').get().n;
+  const first = cardOf(ids[0], 'zh2en'), second = cardOf(ids[1], 'zh2en');
+  assert.equal(undo(), null, 'nothing has been answered');
+
+  answer(first.id, 3);
+  answer(second.id, 1);
+  answer(first.id, 4); // the same card a second time
+  assert.equal(cardOf(ids[0], 'zh2en').reps, 2);
+  assert.equal(undo(), first.id, 'the latest answer first');
+  assert.equal(cardOf(ids[0], 'zh2en').reps, 1, 'back to how the card was after its first answer, not to new');
+  assert.equal(undo(), second.id);
+  assert.deepEqual({ ...cardOf(ids[1], 'zh2en') }, { ...second }, 'exactly as it was before being answered');
+  assert.equal(undo(), first.id);
+  assert.deepEqual({ ...cardOf(ids[0], 'zh2en') }, { ...first });
+  assert.equal(undo(), null, 'every answer taken back');
+  assert.equal(reviews(), 0);
+
+  // an answer older than a day stays: undo is for a slip of the finger, not for rewriting history
+  answer(first.id, 3, { now: Date.now() - DAY - MIN });
+  assert.equal(undo(), null);
+  assert.equal(reviews(), 1);
+  assert.equal(cardOf(ids[0], 'zh2en').reps, 1);
+  // … and it also blocks the way to anything before it, since only the latest answer is looked at
+  answer(second.id, 3);
+  assert.equal(undo(), second.id);
+  assert.equal(undo(), null);
+  assert.equal(reviews(), 1);
+}));

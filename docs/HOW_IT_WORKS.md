@@ -112,7 +112,7 @@ These live under `public/` because a browser can only load files from that folde
 | `scripts/record-demo.js` | Films the tour shown in the README (`docs/demo.mp4` and `docs/demo.gif`) by clicking through the app on a throwaway example deck. Needs ffmpeg and Chrome; run it again after changing how the app looks |
 | `scripts/sandbox.js` | Running a safe test copy of the app |
 | `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |
-| `test/helpers.js` | The set-up every test file shares: a throwaway data folder, and the AI switched off |
+| `test/helpers.js` | The set-up every test file shares: a throwaway data folder with a copy of the dictionary, the AI switched off, and the deck emptied after every test. Also the shared tools: `withNotes`, `withServer`, and a pretend AI (`withKeys`, `withFakeAi`) |
 
 A note on JavaScript modules: `import { x } from './file.js'` pulls a function out of another file, and `export function x` makes it available. That is the only mechanism connecting the files.
 
@@ -545,6 +545,12 @@ All styling is in `public/style.css`: the page code only names classes. The one 
 Adding a column to a table that already exists takes two edits in `lib/db.js`: add it to `USER_SCHEMA` (for new databases) and append a step to `MIGRATIONS` (for existing ones). Section 3 explains why. The app then upgrades your `user.db` by itself the next time it starts.
 
 When you fix a bug, add a test that fails without the fix. Put it in the file for that area (`test/scheduler.test.js`, `test/notes.test.js`, …), name it after the behaviour it protects, and copy the shape of a neighbouring test. Any new file named `test/<something>.test.js` is picked up by `npm test` automatically; start it with `import './helpers.js'`.
+
+Three things about the tests are worth knowing:
+
+- **They use the real dictionary.** `test/helpers.js` copies `data/reference.db` into the throwaway folder, so `npm run setup` must have run once (the tests say so if it has not). A test that names a pinyin or a meaning therefore depends on what the downloaded datasets say; if one of them changes an entry, that test needs the new value.
+- **Every test starts from an empty deck.** After each test, `helpers.js` empties all of your data's tables. A test never relies on what an earlier one left, and one that fails half-way cannot make the next ones fail.
+- **Nothing reaches a real AI.** `helpers.js` switches the AI off; tests of the AI code use `withKeys` (made-up keys) and `withFakeAi`, which replaces `fetch`, the function every request to a provider goes through. `withServer` starts the real server on a free port for tests of the HTTP layer.
 
 ### Trying changes safely: the sandbox
 

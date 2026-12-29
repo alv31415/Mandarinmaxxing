@@ -190,7 +190,7 @@ A breakdown of a long phrase can get large. The buttons above it choose how deep
 
 The sandbox uses your real API keys, and so your real credits, unless you add `--no-ai`.
 
-`npm test` runs the automated tests. They use a temporary deck and never contact an AI.
+`npm test` runs the automated tests. They use a temporary deck and never contact an AI. They do need the dictionary (`data/reference.db`), so run the app or `npm run setup` once first.
 
 ## Troubleshooting
 
@@ -223,7 +223,7 @@ This project is meant as a base, not only as a finished app. Fork it, change it,
 
 - [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) explains the whole code base for someone new to it, and ends with where to change what.
 - There is no framework and no build step: plain JavaScript files, one database file, and a handful of packages that only the optional AI features use.
-- It has been done twice already. [Spanishmaxxing](https://github.com/alv31415/Spanishmaxxing) started as a copy of this repository, and MIRmaxxing, an app for revising for the Spanish medical exam, is built on the same design.
+- It has been done already. [Spanishmaxxing](https://github.com/alv31415/Spanishmaxxing) started as a copy of this repository.
 - `npm run sandbox` gives you a copy of the app with its own deck to try changes on, and `npm test` tells you whether you broke something.
 - In your fork, point the feedback buttons at your own repository: change `REPO` in [public/shared/feedback.js](public/shared/feedback.js).
 

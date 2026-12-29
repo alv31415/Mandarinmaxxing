@@ -4,50 +4,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { withNotes } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { withNotes, withServer, withKeys, withFakeAi, fakeKey, REPLY } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { createHash } from 'node:crypto';
 import { aiState, askJson } from '../lib/ai.js';
 import { draftCard, translateLines, explainSentence, parseSuggestions, SUGGEST_INSTRUCTIONS, suggestRequest } from '../lib/prompts.js';
 import { aiSuggestions, pasteSuggestions, storedSuggestions, suggestionPrompt } from '../lib/suggest.js';
 import { getSettings, openDb, setSettings } from '../lib/db.js';
 
-const ENV = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY'];
-const fakeKey = (end) => 'test-key-' + 'x'.repeat(30) + end;
-
-/** Runs `work` with only the given keys set, then puts the real environment and the settings back. */
-async function withKeys(keys, work) {
-  const before = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
-  const { provider, models, interests, suggestPrompt } = getSettings();
-  const put = (values) => ENV.forEach((k) => { if (values[k] === undefined) delete process.env[k]; else process.env[k] = values[k]; });
-  put(keys);
-  try { return await work(); } finally {
-    put(before);
-    process.env.MANDARIN_NO_AI = '1';
-    delete process.env.MANDARIN_SANDBOX;
-    rmSync(process.env.MANDARIN_ENV_FILE, { force: true });
-    setSettings({ provider, models, interests, suggestPrompt });
-  }
-}
-
-/** Lets the AI code run against `answer(url, request)` instead of the internet. Resolves with what was sent. */
-async function withFakeAi(answer, work) {
-  const real = globalThis.fetch, sent = [];
-  globalThis.fetch = async (url, init) => {
-    const request = { url: String(url), headers: Object.fromEntries(new Headers(init.headers)), body: JSON.parse(init.body) };
-    sent.push(request);
-    const { status = 200, json } = answer(request);
-    return new Response(JSON.stringify(json), { status, headers: { 'content-type': 'application/json' } });
-  };
-  process.env.MANDARIN_NO_AI = '0';
-  try { await work(sent); } finally { globalThis.fetch = real; process.env.MANDARIN_NO_AI = '1'; }
-}
-
-// How each provider wraps an answer.
-const REPLY = {
-  anthropic: (text) => ({ id: 'm', type: 'message', role: 'assistant', model: 'm', content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } }),
-  openai: (text) => ({ id: 'r', object: 'response', created_at: 1, status: 'completed', model: 'm', output: [{ id: 'o', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] }], usage: { input_tokens: 1, output_tokens: 1 } }),
-  google: (text) => ({ candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP', index: 0 }], usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1, totalTokenCount: 2 } }),
-};
 const CARD = { pinyin: 'māo', english: 'cat', literal: '', note: '' };
 
 test('MANDARIN_NO_AI switches the AI off even when a key is present', () => withKeys({ ANTHROPIC_API_KEY: fakeKey('1') }, async () => {
@@ -61,43 +24,38 @@ test('MANDARIN_NO_AI switches the AI off even when a key is present', () => with
   assert.equal(aiState().ai, true, 'without the switch, a key means the AI is available');
 }));
 
-test('several API keys are kept in .env, used at once, and never sent back', () => withKeys({}, async () => {
-  const { start } = await import('../server.js');
+test('several API keys are kept in .env, used at once, and never sent back', () => withKeys({}, () => withServer(async ({ base }) => {
   const envFile = process.env.MANDARIN_ENV_FILE;
-  const server = await start(0);
-  const base = `http://127.0.0.1:${server.address().port}`;
   const put = async (body) => {
     const res = await fetch(base + '/api/key', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
     return { status: res.status, text: await res.text() };
   };
   const hint = (reply, provider) => JSON.parse(reply.text).providers.find((p) => p.id === provider).keyHint;
-  try {
-    writeFileSync(envFile, 'PORT=5000\nANTHROPIC_API_KEY=your-key-here\n', { mode: 0o644 });
-    const claude = fakeKey('wxyz'), gemini = 'AQ.' + fakeKey('9876');
-    const saved = await put({ provider: 'anthropic', key: `  ${claude}\n` });  // pasted with stray spaces
-    assert.equal(saved.status, 200);
-    assert.equal(hint(saved, 'anthropic'), '…wxyz');
-    const second = await put({ provider: 'google', key: gemini });
-    assert.deepEqual([hint(second, 'anthropic'), hint(second, 'google'), hint(second, 'openai')], ['…wxyz', '…9876', null]);
-    assert.equal(readFileSync(envFile, 'utf8'), `PORT=5000\nANTHROPIC_API_KEY=${claude}\nGEMINI_API_KEY=${gemini}\n`, 'other lines are kept');
-    assert.equal(statSync(envFile).mode & 0o777, 0o600, 'readable only by its owner');
-    assert.equal(process.env.GEMINI_API_KEY, gemini);
-    for (const text of [saved.text, second.text, await (await fetch(base + '/api/state')).text()]) assert.ok(!text.includes(claude) && !text.includes(gemini));
+  writeFileSync(envFile, 'PORT=5000\nANTHROPIC_API_KEY=your-key-here\n', { mode: 0o644 });
+  const claude = fakeKey('wxyz'), gemini = 'AQ.' + fakeKey('9876');
+  const saved = await put({ provider: 'anthropic', key: `  ${claude}\n` });  // pasted with stray spaces
+  assert.equal(saved.status, 200);
+  assert.equal(hint(saved, 'anthropic'), '…wxyz');
+  const second = await put({ provider: 'google', key: gemini });
+  assert.deepEqual([hint(second, 'anthropic'), hint(second, 'google'), hint(second, 'openai')], ['…wxyz', '…9876', null]);
+  assert.equal(readFileSync(envFile, 'utf8'), `PORT=5000\nANTHROPIC_API_KEY=${claude}\nGEMINI_API_KEY=${gemini}\n`, 'other lines are kept');
+  assert.equal(statSync(envFile).mode & 0o777, 0o600, 'readable only by its owner');
+  assert.equal(process.env.GEMINI_API_KEY, gemini);
+  for (const text of [saved.text, second.text, await (await fetch(base + '/api/state')).text()]) assert.ok(!text.includes(claude) && !text.includes(gemini));
 
-    assert.equal((await put({ provider: 'anthropic', key: 'not a key' })).status, 400);
-    assert.equal((await put({ provider: 'anthropic', key: 'x'.repeat(30) + '\nEVIL=1' })).status, 400, 'cannot add other lines to .env');
-    assert.equal((await put({ provider: 'anthropic' })).status, 400, 'a request without a key does not remove it');
-    assert.equal((await put({ provider: 'constructor', key: claude })).status, 400);
-    process.env.MANDARIN_SANDBOX = '1';
-    assert.equal((await put({ provider: 'anthropic', key: '' })).status, 403, 'the sandbox leaves the real keys alone');
-    delete process.env.MANDARIN_SANDBOX;
-    assert.equal(process.env.ANTHROPIC_API_KEY, claude, 'a refused key changes nothing');
+  assert.equal((await put({ provider: 'anthropic', key: 'not a key' })).status, 400);
+  assert.equal((await put({ provider: 'anthropic', key: 'x'.repeat(30) + '\nEVIL=1' })).status, 400, 'cannot add other lines to .env');
+  assert.equal((await put({ provider: 'anthropic' })).status, 400, 'a request without a key does not remove it');
+  assert.equal((await put({ provider: 'constructor', key: claude })).status, 400);
+  process.env.MANDARIN_SANDBOX = '1';
+  assert.equal((await put({ provider: 'anthropic', key: '' })).status, 403, 'the sandbox leaves the real keys alone');
+  delete process.env.MANDARIN_SANDBOX;
+  assert.equal(process.env.ANTHROPIC_API_KEY, claude, 'a refused key changes nothing');
 
-    assert.equal(hint(await put({ provider: 'anthropic', key: '' }), 'anthropic'), null, 'empty removes it');
-    assert.equal(readFileSync(envFile, 'utf8'), `PORT=5000\nGEMINI_API_KEY=${gemini}\n`, 'and only it');
-    assert.equal(process.env.ANTHROPIC_API_KEY, undefined);
-  } finally { await new Promise((r) => server.close(r)); }
-}));
+  assert.equal(hint(await put({ provider: 'anthropic', key: '' }), 'anthropic'), null, 'empty removes it');
+  assert.equal(readFileSync(envFile, 'utf8'), `PORT=5000\nGEMINI_API_KEY=${gemini}\n`, 'and only it');
+  assert.equal(process.env.ANTHROPIC_API_KEY, undefined);
+})));
 
 test('each provider gets the question its own way, with its own key and model', () => withKeys(
   { ANTHROPIC_API_KEY: fakeKey('a'), OPENAI_API_KEY: fakeKey('o'), GEMINI_API_KEY: fakeKey('g') }, async () => {

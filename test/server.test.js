@@ -244,3 +244,39 @@ test('answering over HTTP: a bad grade, an unknown card and a card already answe
   assert.deepEqual(card(), { id, reps: 0, state: 0 }, 'undo puts the card back');
   assert.deepEqual(await post('/api/review/undo'), { status: 200, cardId: null }, 'nothing left to undo');
 }));
+
+test('a changed word list over the routes: counted in the state, shown, set aside or taken in, and recorded', () => withServer(async ({ base }) => {
+  const { fetchList, removeList, checkLists } = await import('../lib/wordlists.js');
+  const db = (await import('../lib/db.js')).openDb();
+  const get = async (path) => (await fetch(base + path)).json();
+  const post = async (path, body = {}) => { const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
+  const V1 = 'No.,Word,Pinyin,Meaning\n1,橙子,chéngzi,orange\n', V2 = 'No.,Word,Pinyin,Meaning\n1,橙子,chéngzi,orange (the fruit)\n', V3 = V2 + '2,柠檬,níngméng,lemon\n';
+  const source = (text, etag) => async (entry, known) => (known === etag ? { unchanged: true } : { text, etag });
+  await fetchList('hsk-1', { download: source(V1, '"1"') }, db);
+  try {
+    assert.equal((await get('/api/state')).listUpdates, 0);
+    assert.equal((await get('/api/lists/hsk-1/update')).update, null);
+    assert.equal((await post('/api/lists/hsk-1/update')).status, 409, 'nothing is waiting');
+    await checkLists({ download: source(V2, '"2"'), force: true }, db);
+    assert.equal((await get('/api/state')).listUpdates, 1);
+    assert.deepEqual(await get('/api/lists/waiting'), { listUpdates: 1 });
+    const { update } = await get('/api/lists/hsk-1/update');
+    assert.deepEqual(update.items.map((i) => [i.hanzi, i.kind, i.card]), [['橙子', 'changed', 'none']]);
+    // set aside
+    const aside = await post('/api/lists/hsk-1/update', { ignore: true });
+    assert.deepEqual([aside.status, aside.list.update, aside.list.changesRecorded], [200, null, 1]);
+    assert.equal((await get('/api/state')).listUpdates, 0);
+    // a further change: taken in
+    await checkLists({ download: source(V3, '"3"'), force: true }, db);
+    const taken = await post('/api/lists/hsk-1/update');
+    assert.deepEqual([taken.status, taken.applied, taken.list.total], [200, 2, 2]);
+    assert.equal((await post('/api/lists/hsk-1/update')).status, 409, 'a second press finds nothing waiting');
+    const { changes } = await get('/api/lists/hsk-1/changes');
+    assert.deepEqual(changes.map((c) => [c.hanzi, c.kind, c.applied]), [['柠檬', 'added', true], ['橙子', 'changed', true], ['橙子', 'changed', false]]);
+    assert.equal((await post('/api/lists/no-such-list/update')).status, 404);
+  } finally {
+    removeList('hsk-1', db);
+    db.exec('DELETE FROM list_changes');
+    for (const n of db.prepare("SELECT id FROM notes WHERE hanzi IN ('橙子', '柠檬')").all()) (await import('../lib/notes.js')).deleteNote(n.id, db);
+  }
+}));

@@ -20,7 +20,10 @@ import { sentenceNotes } from './lib/grammar.js';
 import { addOpinion, listOpinions, removeOpinion, opinionOn, opinionsTold } from './lib/opinions.js';
 import { examplesFor, generateExamples } from './lib/examples.js';
 import { previewText, createText, listTexts, getText, deleteText } from './lib/texts.js';
-import { listLists, fetchList, updateList, removeList, moreNow, feedLists, checkWords, judgeWord } from './lib/wordlists.js';
+import {
+  listLists, fetchList, updateList, removeList, moreNow, feedLists, checkWords, judgeWord,
+  checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges,
+} from './lib/wordlists.js';
 import { nextTone, practiceTone, answerTone, toneState } from './lib/tones.js';
 import { httpError } from './lib/errors.js';
 import { fileURLToPath } from 'node:url';
@@ -78,6 +81,30 @@ function onlyFromThePage(fromPage) {
 /** Wraps a route that always asks the AI, so that it answers only the app's own pages. */
 const fromPageOnly = (handler) => (request) => { onlyFromThePage(request.fromPage); return handler(request); };
 
+/**
+ * Asks the sources of your word lists whether they have changed (lib/wordlists.js, checkLists).
+ * Started whenever a page is opened or reloaded, and not waited for by that page: it gets its
+ * answer at once. A list is asked at most once every ten minutes, and the question costs no
+ * download while its file is unchanged. A changed list is only put aside for you to look at on
+ * Discover; nothing is taken in by itself.
+ * MANDARIN_NO_LIST_CHECK=1 switches it off (the tests do: they must not depend on the internet).
+ */
+let listCheck = null; // the check that is running now, if one is: a promise, which is a value that arrives later
+function checkListsQuietly() {
+  if (process.env.MANDARIN_NO_LIST_CHECK || listCheck) return;
+  listCheck = checkLists()
+    .catch((e) => console.error('Word lists could not be checked for changes:', e))
+    .finally(() => { listCheck = null; });
+}
+/**
+ * Waits for the check that is running, but not for long: a source that is slow to answer must not
+ * hold a page up. Used by the two requests whose answer is about changed lists, so that the page
+ * which started the check also shows what it found.
+ */
+const LIST_CHECK_WAIT = 4000; // milliseconds
+const listCheckDone = () => (listCheck ? Promise.race([listCheck, new Promise((r) => setTimeout(r, LIST_CHECK_WAIT).unref())]) : null);
+const listUpdates = () => db.prepare("SELECT COUNT(*) n FROM word_lists WHERE pending != ''").get().n;
+
 const reviewNumbers = (now, tag) => {
   const inScope = counts(now, db, tag);
   // When reviewing one tag: how many cards could be studied right now outside it. The page says so
@@ -104,13 +131,14 @@ const ABOUT = {
 // fromPage: the request was made by one of the app's own pages (see onlyFromThePage above)
 const routes = [
   // asked on every page change, so it holds only what every page needs and nothing that costs a count of the deck's cards
-  ['GET', '/api/state', () => ({
+  ['GET', '/api/state', () => (checkListsQuietly(), {
     settings: getSettings(),
     ...aiState(),                // which AI is chosen, and of each key only its last four characters
     notes: db.prepare('SELECT COUNT(*) n FROM notes').get().n,
     starterCount: STARTER.length,
     sandbox: Boolean(process.env.MANDARIN_SANDBOX),
     about: ABOUT,                // which versions are running, for the feedback links on the Help page
+    listUpdates: listUpdates(),  // lists whose source has changed: Discover says which
   })],
   ['PUT', '/api/settings', ({ body }) => setSettings(body)],
   ['GET', '/api/ai', () => aiState()],
@@ -213,11 +241,19 @@ const routes = [
   // Ready-made word lists (lib/wordlists.js). Fetching one downloads its words; they become cards a few a day.
   // the whole deck as one file, saved by the browser like any download (the button is in Settings)
   ['GET', '/api/backup', () => ({ download: `mandarinmaxxing-backup-${new Date().toLocaleDateString('sv')}.db`, data: backupFile() })],
-  ['GET', '/api/lists', () => (topUp(), { ...listLists(), problem: listProblem })], // the top-up first, so a list just fetched or un-paused shows today's words
+  // the top-up first, so a list just fetched or un-paused shows today's words; and a check of the sources that is under way is waited for
+  ['GET', '/api/lists', async () => { await listCheckDone(); topUp(); return { ...listLists(), problem: listProblem }; }],
+  // how many lists have a change waiting, once the check that is under way has answered: the page asks this once when it is opened, for the dot on "Discover"
+  ['GET', '/api/lists/waiting', async () => { await listCheckDone(); return { listUpdates: listUpdates() }; }],
   ['POST', '/api/lists/:id/fetch', async ({ params, body }) => fetchList(params.id, { placement: body.placement === true })],
   ['PUT', '/api/lists/:id', ({ params, body }) => updateList(params.id, body)],
   ['DELETE', '/api/lists/:id', done(({ params }) => removeList(params.id))],
   ['POST', '/api/lists/:id/more', ({ params }) => moreNow(params.id)],
+  // When a list's source has changed: ask all sources now, see what the change would do, take it in or set it aside, and the record of all of it
+  ['POST', '/api/lists/check', async () => { await checkLists({ force: true }); return { ...listLists(), problem: listProblem }; }],
+  ['GET', '/api/lists/:id/update', ({ params }) => ({ update: listUpdate(params.id) })],
+  ['POST', '/api/lists/:id/update', ({ params, body }) => (body.ignore === true ? ignoreListUpdate(params.id) : applyListUpdate(params.id))],
+  ['GET', '/api/lists/:id/changes', ({ params }) => ({ changes: listChanges(params.id) })],
   // "Check what I already know": the next words to judge, and your verdict on one of them
   // ?rest=1 is the optional second pass, over the words the check takes to be new
   ['GET', '/api/lists/:id/check', ({ params, query }) => checkWords(params.id, { rest: query.get('rest') === '1' })],

@@ -38,7 +38,9 @@ test('an old database is upgraded step by step, once, and a new one needs no ste
     CREATE TABLE list_words (list_id TEXT NOT NULL, position INTEGER NOT NULL, key TEXT NOT NULL, hanzi TEXT NOT NULL);
     CREATE TABLE ai_cache (key TEXT PRIMARY KEY, response TEXT NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE texts (id INTEGER PRIMARY KEY, title TEXT NOT NULL, created_at INTEGER NOT NULL);
-    INSERT INTO texts(title, created_at) VALUES('静夜思', 0);`);
+    INSERT INTO texts(title, created_at) VALUES('静夜思', 0);
+    CREATE TABLE word_lists (id TEXT PRIMARY KEY, title TEXT NOT NULL, tag TEXT NOT NULL, added_at INTEGER NOT NULL);
+    INSERT INTO word_lists VALUES('hsk-1', 'HSK 1', 'HSK 1', 5);`);
   assert.equal(old.prepare('PRAGMA user_version').get().user_version, 0);
 
   assert.equal(migrate(old), MIGRATIONS.length);
@@ -58,6 +60,8 @@ test('an old database is upgraded step by step, once, and a new one needs no ste
   assert.ok(old.prepare('PRAGMA table_info(list_words)').all().some((c) => c.name === 'met'));
   assert.ok(old.prepare('PRAGMA table_info(ai_cache)').all().some((c) => c.name === 'model'));
   assert.equal(old.prepare('SELECT tag FROM texts').get().tag, '静夜思');
+  // step 8: a list fetched before lists could be checked for changes has no fingerprint yet, and nothing waiting
+  assert.deepEqual({ ...old.prepare('SELECT etag, checked_at, pending FROM word_lists').get() }, { etag: '', checked_at: 0, pending: '' });
   assert.equal(old.prepare('PRAGMA user_version').get().user_version, MIGRATIONS.length);
   assert.equal(migrate(old), MIGRATIONS.length);                                      // running again changes nothing
 

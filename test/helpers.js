@@ -26,6 +26,8 @@ process.env.MANDARIN_DATA_DIR = dir;
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 // Safety net: no test may reach an AI, even through the server and even with a key in .env.
 process.env.MANDARIN_NO_AI = '1';
+// Nor may the app go and ask the internet whether a word list has changed (server.js, checkListsQuietly).
+process.env.MANDARIN_NO_LIST_CHECK = '1';
 // A key saved by a test goes here, never into your real .env.
 process.env.MANDARIN_ENV_FILE = path.join(dir, '.env');
 

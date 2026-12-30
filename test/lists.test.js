@@ -3,11 +3,14 @@
 // Run all tests with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY, quietDay } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { DAY, MIN, quietDay } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { openDb, setSettings } from '../lib/db.js';
 import { createNote, deleteNote, getNote } from '../lib/notes.js';
 import { nextCard, answer, counts } from '../lib/scheduler.js';
-import { fetchList, removeList, updateList, feedLists, moreNow, checkWords, judgeWord, listLists, readList, parseCsv, mergeSenses } from '../lib/wordlists.js';
+import {
+  fetchList, removeList, updateList, feedLists, moreNow, checkWords, judgeWord, listLists, readList, parseCsv, mergeSenses,
+  checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges,
+} from '../lib/wordlists.js';
 
 const db = openDb();
 // What a download gives: the list's file, as text. Deliberately not in order of how common the words are,
@@ -326,4 +329,177 @@ test('removing a list keeps its cards and their tag', async () => {
   assert.ok(notes.every((n) => getNote(n.id, db).tags.includes('HSK 1')));
   notes.forEach((n) => deleteNote(n.id, db));
   await assert.rejects(fetchList('nope', { download }, db), (e) => e.status === 404);
+});
+
+// ---------- when the source changes a list ----------
+// The source as the tests play it: it holds one version of the file at a time, and answers
+// "unchanged" when asked with that version's fingerprint, exactly as the real server does.
+function source(text, etag) {
+  const s = { text, etag, asked: [], set(t, e) { s.text = t; s.etag = e; } };
+  s.download = async (entry, known = '') => { s.asked.push(known); return known === s.etag ? { unchanged: true } : { text: s.text, etag: s.etag }; };
+  return s;
+}
+const V1 = 'No.,Word,Pinyin,Meaning\n1,苹果,píngguǒ,apple\n2,香蕉,xiāngjiāo,banana\n3,西瓜,xīguā,watermelon\n4,葡萄,pútao,grape\n5,橘子,júzi,tangerine\n';
+// apple reworded, banana reworded, watermelon as before, grape dropped, tangerine as before, strawberry and pear new
+const V2 = 'No.,Word,Pinyin,Meaning\n1,苹果,píngguǒ,apple (the fruit)\n2,香蕉,xiāngjiāo,banana (the fruit)\n3,西瓜,xīguā,watermelon\n5,橘子,júzi,tangerine\n6,草莓,cǎoméi,strawberry\n7,梨,lí,pear\n';
+const HOUR = 60 * MIN;
+const tidyLists = () => {
+  for (const { id } of db.prepare('SELECT id FROM word_lists').all()) removeList(id, db);
+  for (const n of db.prepare('SELECT id FROM notes').all()) deleteNote(n.id, db);
+};
+
+test('a change at the source is found without a download while there is none, and only put aside when there is one', async () => {
+  const pandarin = source(V1, '"v1"');
+  await fetchList('hsk-1', { download: pandarin.download }, db);
+  try {
+    const now = Date.now();
+    // just fetched: not asked again within ten minutes, unless asked to
+    assert.equal(await checkLists({ download: pandarin.download, now: now + MIN }, db), 0);
+    assert.deepEqual(pandarin.asked, [''], 'only the fetch itself has gone out');
+    assert.equal(await checkLists({ download: pandarin.download, now: now + HOUR }, db), 0);
+    assert.deepEqual(pandarin.asked, ['', '"v1"'], 'asked with the fingerprint of the version held');
+    assert.equal(state().update, null);
+    assert.equal(state().checkedAt, now + HOUR);
+
+    // the source changes: the new version is put aside, and nothing else is touched
+    feedLists(now, db);
+    const cardsBefore = db.prepare('SELECT hanzi, english FROM notes ORDER BY id').all();
+    const wordsBefore = db.prepare("SELECT key, senses FROM list_words WHERE list_id = 'hsk-1' ORDER BY position").all();
+    pandarin.set(V2, '"v2"');
+    assert.equal(await checkLists({ download: pandarin.download, now: now + 2 * HOUR }, db), 1);
+    assert.deepEqual(state().update, { foundAt: now + 2 * HOUR, added: 2, removed: 1, changed: 2 });
+    assert.deepEqual(db.prepare('SELECT hanzi, english FROM notes ORDER BY id').all(), cardsBefore);
+    assert.deepEqual(db.prepare("SELECT key, senses FROM list_words WHERE list_id = 'hsk-1' ORDER BY position").all(), wordsBefore);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM list_changes').get().n, 0);
+    // asked again later: the waiting version's fingerprint is sent, so it is not downloaded twice, nor counted as found twice
+    assert.equal(await checkLists({ download: pandarin.download, now: now + 3 * HOUR }, db), 0);
+    assert.equal(pandarin.asked.at(-1), '"v2"');
+    assert.equal(state().update.foundAt, now + 2 * HOUR);
+    // the source takes its change back: nothing waits any more
+    pandarin.set(V1, '"v1-again"');
+    await checkLists({ download: pandarin.download, now: now + 4 * HOUR }, db);
+    assert.equal(state().update, null);
+    // unreachable, or answering with something that is not a list: nothing breaks, nothing is put aside
+    const offline = async () => { throw new Error('offline'); };
+    assert.equal(await checkLists({ download: offline, now: now + 5 * HOUR }, db), 0);
+    assert.equal(state().checkProblem, null, 'the background check says nothing when the source cannot be reached');
+    assert.equal(state().checkedAt, now + 4 * HOUR, 'and the list does not count as checked');
+    assert.equal(await checkLists({ download: offline, force: true }, db), 0);
+    assert.match(state().checkProblem, /could not be reached/, 'a check you asked for says so');
+    assert.equal(await checkLists({ download: async () => ({ text: '<html>moved</html>', etag: '"x"' }), force: true }, db), 0);
+    assert.equal(state().update, null);
+    assert.match(state().checkProblem, /no longer answers with a word list/);
+    await checkLists({ download: pandarin.download, force: true }, db);
+    assert.equal(state().checkProblem, null);
+  } finally { tidyLists(); }
+});
+
+test('taking a change in: the list, the cards that follow it, and a record of every word', async () => {
+  setSettings({ listNewPerDay: 9, oneNewLimit: false });
+  const pandarin = source(V1, '"v1"');
+  const own = createNote({ hanzi: '葡萄', english: 'grapes, my wording' }, db);   // a card you made yourself, on the list
+  const pear = createNote({ hanzi: '梨', english: 'pear, mine' }, db);            // one you made, which the list will gain
+  await fetchList('hsk-1', { download: pandarin.download }, db);
+  try {
+    const now = Date.now();
+    feedLists(now, db); // 苹果 香蕉 西瓜 橘子 become list cards
+    const idOf = (hanzi) => db.prepare('SELECT id FROM notes WHERE hanzi = ?').get(hanzi).id;
+    db.prepare("UPDATE notes SET english = 'a yellow fruit' WHERE hanzi = '香蕉'").run(); // you reworded this one
+    const schedule = () => db.prepare('SELECT id, state, due, stability, reps FROM cards ORDER BY id').all();
+    answer(nextCard(now, db).id, 3, { now }, db);
+    const scheduleBefore = schedule();
+
+    pandarin.set(V2, '"v2"');
+    await checkLists({ download: pandarin.download, now: now + HOUR }, db);
+    const preview = listUpdate('hsk-1', db).items;
+    const by = (items) => Object.fromEntries(items.map((i) => [i.hanzi, i]));
+    assert.deepEqual(Object.keys(by(preview)).sort(), ['苹果', '香蕉', '葡萄', '草莓', '梨'].sort(), 'only the words that differ');
+    const p = by(preview);
+    assert.deepEqual([p['苹果'].kind, p['苹果'].before, p['苹果'].after], ['changed', 'píng guǒ · apple', 'píng guǒ · apple (the fruit)']);
+    assert.deepEqual([p['苹果'].card, p['苹果'].cardBefore, p['苹果'].cardAfter, p['苹果'].noteId], ['updated', 'píng guǒ · apple', 'píng guǒ · apple (the fruit)', idOf('苹果')]);
+    assert.deepEqual([p['香蕉'].card, p['香蕉'].cardBefore, p['香蕉'].cardAfter], ['edited', 'xiāng jiāo · a yellow fruit', 'xiāng jiāo · a yellow fruit'], 'reworded by you: kept');
+    assert.deepEqual([p['葡萄'].kind, p['葡萄'].card, p['葡萄'].noteId], ['removed', 'own', own]);
+    assert.deepEqual([p['草莓'].kind, p['草莓'].card, p['草莓'].noteId], ['added', 'none', null]);
+    assert.deepEqual([p['梨'].kind, p['梨'].card, p['梨'].noteId], ['added', 'own', pear]);
+    assert.equal(db.prepare('SELECT english FROM notes WHERE hanzi = ?').get('苹果').english, 'apple', 'looking changes nothing');
+
+    const done = applyListUpdate('hsk-1', now + 2 * HOUR, db);
+    assert.equal(done.applied, 5);
+    assert.equal(done.list.update, null);
+    const english = (hanzi) => db.prepare('SELECT english FROM notes WHERE hanzi = ?').get(hanzi).english;
+    assert.deepEqual(['苹果', '香蕉', '葡萄', '梨', '西瓜'].map(english), ['apple (the fruit)', 'a yellow fruit', 'grapes, my wording', 'pear, mine', 'watermelon']);
+    assert.deepEqual(schedule(), scheduleBefore, 'no schedule moved');
+    // your copy of the list is the new one
+    assert.deepEqual(db.prepare("SELECT hanzi FROM list_words WHERE list_id = 'hsk-1'").all().map((w) => w.hanzi).sort(), ['苹果', '香蕉', '西瓜', '橘子', '草莓', '梨'].sort());
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM list_words WHERE list_id = 'hsk-1' AND met IS NULL").get().n, 0, 'the new words are classified');
+    assert.ok(getNote(pear, db).tags.includes('HSK 1'), 'your card for a word the list gained joins the list');
+    assert.ok(getNote(own, db).tags.includes('HSK 1'), 'a card for a word the list dropped keeps its tag');
+    assert.equal(state().waiting, 1, 'the new word 草莓 waits to become a card');
+    // the record: one row per changed word, saying what the list and the card said before and after
+    const record = by(listChanges('hsk-1', db));
+    assert.equal(done.list.changesRecorded, 5);
+    assert.deepEqual({ ...record['苹果'], id: 0 }, {
+      id: 0, ts: now + 2 * HOUR, applied: true, kind: 'changed', hanzi: '苹果', before: 'píng guǒ · apple', after: 'píng guǒ · apple (the fruit)',
+      card: 'updated', cardBefore: 'píng guǒ · apple', cardAfter: 'píng guǒ · apple (the fruit)', noteId: idOf('苹果'), cardSince: null,
+    });
+    // a word that was no card when the change was taken in, and became one afterwards, is linked from the record
+    assert.equal(record['草莓'].cardSince, null);
+    feedLists(now + 3 * HOUR, db);
+    assert.equal(by(listChanges('hsk-1', db))['草莓'].cardSince, idOf('草莓'));
+    assert.deepEqual([record['香蕉'].card, record['葡萄'].kind, record['葡萄'].after, record['草莓'].before], ['edited', 'removed', '', '']);
+    // a card deleted later stays in the record, without a link
+    deleteNote(idOf('苹果'), db);
+    assert.equal(by(listChanges('hsk-1', db))['苹果'].noteId, null);
+    // nothing is waiting now, and the source says "unchanged" to the new fingerprint
+    assert.throws(() => applyListUpdate('hsk-1', now, db), (e) => e.status === 409);
+    await checkLists({ download: pandarin.download, now: now + 5 * HOUR }, db);
+    assert.equal(pandarin.asked.at(-1), '"v2"');
+    assert.equal(state().update, null);
+    // the record outlives the list
+    removeList('hsk-1', db);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM list_changes WHERE list_id = 'hsk-1'").get().n, 5);
+  } finally { tidyLists(); db.exec('DELETE FROM list_changes'); }
+});
+
+test('a change can be set aside: nothing is taken in, it is on the record, and it is offered again with the next change', async () => {
+  const pandarin = source(V1, '"v1"');
+  await fetchList('hsk-1', { download: pandarin.download }, db);
+  try {
+    const now = Date.now();
+    feedLists(now, db);
+    pandarin.set(V2, '"v2"');
+    await checkLists({ download: pandarin.download, now: now + HOUR }, db);
+    const after = ignoreListUpdate('hsk-1', now + 2 * HOUR, db);
+    assert.equal(after.list.update, null);
+    assert.equal(db.prepare('SELECT english FROM notes WHERE hanzi = ?').get('苹果').english, 'apple');
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM list_words WHERE list_id = 'hsk-1'").get().n, 5, 'your copy of the list is as it was');
+    const record = listChanges('hsk-1', db);
+    assert.equal(record.length, 5);
+    assert.ok(record.every((c) => c.applied === false));
+    assert.deepEqual(record.find((c) => c.hanzi === '苹果').cardAfter, 'píng guǒ · apple', 'the record says the card was left as it was');
+    // asked again: the same version is not offered a second time …
+    await checkLists({ download: pandarin.download, now: now + 3 * HOUR }, db);
+    assert.equal(state().update, null);
+    // … but a further change is compared with your copy, so it brings back what was set aside
+    pandarin.set(V2 + '8,桃,táo,peach\n', '"v3"');
+    await checkLists({ download: pandarin.download, now: now + 4 * HOUR }, db);
+    assert.deepEqual(state().update, { foundAt: now + 4 * HOUR, added: 3, removed: 1, changed: 2 });
+  } finally { tidyLists(); db.exec('DELETE FROM list_changes'); }
+});
+
+test('a changed list updates a card that another list shares, in the merged meaning', async () => {
+  await fetchList('hsk-1', { download: source(FILE_1B, '"a"').download }, db);
+  await fetchList('hsk-3', { download: async () => FILE_3 }, db);
+  try {
+    const now = Date.now();
+    judgeWord('hsk-1', '只', false, now, db); // 只 becomes a list card with both lists' meanings
+    assert.equal(db.prepare("SELECT english FROM notes WHERE hanzi = '只'").get().english, 'measure word for animals; (zhǐ) only');
+    const changed = source(FILE_1B.replace('measure word for animals', 'measure word for animals and birds'), '"b"');
+    await checkLists({ download: async (entry, known) => (entry.id === 'hsk-1' ? changed.download(entry, known) : { unchanged: true }), now: now + HOUR }, db);
+    const [item] = listUpdate('hsk-1', db).items;
+    assert.deepEqual([item.hanzi, item.card, item.cardAfter], ['只', 'updated', 'zhī · measure word for animals and birds; (zhǐ) only']);
+    assert.equal(state('hsk-3').update, null);
+    applyListUpdate('hsk-1', now + HOUR, db);
+    assert.equal(db.prepare("SELECT english FROM notes WHERE hanzi = '只'").get().english, 'measure word for animals and birds; (zhǐ) only');
+  } finally { tidyLists(); db.exec('DELETE FROM list_changes'); }
 });

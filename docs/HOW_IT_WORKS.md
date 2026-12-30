@@ -58,7 +58,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `lib/suggest.js` | Suggestions: offline, via the AI, or pasted back from a chatbot |
 | `lib/tones.js` | The Tones page: which tone pair to ask next, with which word, and what your answer does to its schedule |
 | `lib/similar.js` | "Easy to mix up": which of your cards look or sound like another, and the words you typed in place of another |
-| `lib/wordlists.js` | Ready-made word lists (HSK 1, …): the catalogue, fetching one, turning its words into cards a few a day, "check what I already know" |
+| `lib/wordlists.js` | Ready-made word lists (HSK 1, …): the catalogue, fetching one, turning its words into cards a few a day, "check what I already know", noticing when the source changes a list and recording what that did |
 | `lib/prompts.js` | What the AI is asked, and the form its answer must have |
 | `lib/opinions.js` | Your thumbs up and down on what the AI wrote, and how they are told to it |
 | `lib/ai.js` | The providers (Claude, OpenAI, Gemini), their API keys, and sending a question |
@@ -158,7 +158,8 @@ sqlite> .quit
 | `ai_cache` | A stored AI answer | `key`, `response`, `model` |
 | `splits` | A stretch of Chinese the AI cut into words differently from the dictionary rules | `text`, `words` |
 | `opinions` | What you thought of something the AI wrote | `kind`, `verdict`, `reason`, `text`, `context` |
-| `word_lists` | A ready-made list you fetched | `id`, `tag`, `placement`, `paused`, `extra_day`, `extra_cards`, `notice` |
+| `word_lists` | A ready-made list you fetched | `id`, `tag`, `placement`, `paused`, `extra_day`, `extra_cards`, `notice`, `etag`, `checked_at`, `pending` |
+| `list_changes` | One word of a list that its source changed, added or removed, taken in or set aside | `list_id`, `ts`, `applied`, `kind`, `hanzi`, `before`, `after`, `note_id`, `card`, `card_before`, `card_after` |
 | `list_words` | One word of a fetched list | `list_id`, `position`, `key`, `hanzi`, `pinyin`, `senses`, `met` |
 | `settings` | One setting | `key`, `value` |
 | `tone_pairs` | A tone pair you have met on the Tones page | `pair`, and the same scheduling fields as a card |
@@ -390,6 +391,14 @@ The number is stored, not worked out on every request, so that the questions do 
 
 The page shows a list's progress from `listState()`: how many words are cards, how many are solid (every studied card answered and with a stability of three weeks or more), and a finish date, which is the cards still to be met divided by the daily pace.
 
+**When the source changes a list (`checkLists()`).** Pandarin corrects its lists now and then. Asking "has this file changed?" does not need the file. A web server sends a short fingerprint of a file along with it, called an ETag, and the app stores it in `word_lists.etag`. A later request carries that fingerprint in a header (`If-None-Match`), and the server answers either "304 Not Modified" with no content at all, or the new file with its new fingerprint. `server.js` starts this check whenever a page asks for the app's state, which is every time the app is opened or reloaded, without making that page wait; `word_lists.checked_at` keeps it to one question per list every ten minutes. The request holds the list's address and the fingerprint, and nothing about you.
+
+A new file is compared with your copy word by word (`diffList()`): which words were added, removed, or say something else now. If nothing differs, nothing happens. Otherwise the new version is stored whole in `word_lists.pending`, and that is all the check ever does. It does not touch `list_words` or any card. The Discover page shows the waiting change (`listUpdate()`): for every word, what the list said before and after, and what taking it in would do to your card (`cardEffect()`). That function gives one of six answers: no card; a list-made card that would take the new text; a list-made card you reworded, which is kept; a card you made yourself, which is kept; a card for a word the list drops, which is kept; and a card that already says the same. The preview and the update itself both go through it, so what you are shown is what happens.
+
+`applyListUpdate()` takes the change in, in one transaction (all of it or none of it): it replaces the list's words, keeps each surviving word's `met` number, works that number out for the new words only, rewrites the list-made cards that still said what the lists gave them, and gives the list's tag to a card you already had for an added word. It deletes no card and changes no schedule; a new word becomes a card later, at the list's daily pace. `ignoreListUpdate()` changes nothing and remembers the fingerprint, so the same version is not offered twice. If the list changes again, the comparison is still with your copy, so what you set aside is offered again together with the newer change.
+
+Both write one row per word to `list_changes`: the time, whether it was taken in (`applied`), what the list said before and after, and the card's text before and after. This is the record the page shows under each list. It is written in the same transaction as the change, so a card cannot be changed without a row saying so, and it is kept when the list is removed. The rows hold the texts themselves, not references, so the record still reads correctly after the card has been edited or deleted.
+
 ### Tones (`lib/tones.js`)
 
 The Tones page trains the ear: a two-syllable word is read aloud, and you say which tone each syllable has. The pinyin is shown without its tones, and the characters and the meaning only after you answer.
@@ -502,7 +511,7 @@ There is no framework. The page is plain JavaScript split into small files, load
 
 `route()` in `app.js` runs at start-up and whenever the address changes:
 
-1. It asks the server for `/api/state` (settings, whether the AI is set up, how many cards you have) and stores the answer in `session` (`ui/common.js`), where any view can read it.
+1. It asks the server for `/api/state` (settings, whether the AI is set up, how many cards you have, how many word lists have a change waiting) and stores the answer in `session` (`ui/common.js`), where any view can read it.
 2. It creates a new, empty `<main>` element that is not on screen yet, and hands it to the view inside a small object called `ctx`.
 3. The view loads its data and draws into that element.
 4. When the view is done, the new element replaces the old page.

@@ -106,6 +106,14 @@ const beginNavigation = latestOnly();
  *   - if you navigate again before a slow page is ready, the slow one is simply never shown and
  *     cannot draw over the newer page or take over its keyboard shortcuts ("latest wins").
  */
+/** A dot on "Discover" while the source of one of your word lists has a change waiting to be looked at. */
+let askedListNews = false;
+function listNews(count) {
+  const discover = document.querySelector('#nav a[href="#/discover"]');
+  discover.classList.toggle('news', count > 0);
+  discover.title = count > 0 ? 'A word list has changed at its source: see what would change' : '';
+}
+
 async function route(redraw = false) {
   // `redraw`: the same page is drawn again because its data changed (a card edited in the side
   // panel). You have not gone anywhere, so the panel stays open and the page stays where you scrolled.
@@ -160,6 +168,13 @@ async function route(redraw = false) {
       settings: state.settings, ai: state.ai, aiOff: state.aiOff, aiName: state.aiName, providers: state.providers, sandbox: state.sandbox, about: state.about,
       deckSize: state.notes, starterCount: state.starterCount,
     });
+    listNews(state.listUpdates);
+    // Asking for the state has just started a check of the word lists' sources (server.js, checkListsQuietly),
+    // and its answer came back before the check did. So once, when the app is opened, ask again and wait for it.
+    if (!askedListNews) {
+      askedListNews = true;
+      api('GET', '/lists/waiting').then((r) => listNews(r.listUpdates), () => {}); // not waited for; no answer, no dot
+    }
     if (state.sandbox) showSandboxBadge();
     await VIEWS[viewName](ctx);
   } catch (e) {

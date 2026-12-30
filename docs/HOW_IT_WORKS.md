@@ -105,7 +105,8 @@ These live under `public/` because a browser can only load files from that folde
 | File | Read it to understand |
 |---|---|
 | `scripts/setup.js` | Building the reference database from downloads |
-| `install.sh` | The installer: downloads the app, Node.js, the library and the dictionary, all into the app's folder |
+| `scripts/download.js` | Downloading one file for it: saved under another name until complete, and given up on when nothing arrives for a minute |
+| `install.sh` | The installer: downloads or updates the app (unpacked in `.update.part` inside the app's folder, then moved into place), Node.js, the libraries and the dictionary, all into the app's folder |
 | `start.command`, `scripts/launch.js` | The double-click launcher: prepares what is missing, starts the app, opens the browser |
 | `scripts/libraries.js` | Whether the installed libraries are the ones this version asks for (a fingerprint of `package.json` and `package-lock.json`), used by the launcher and the installer |
 | `scripts/import-deck.js` | Importing a flashcard export |

@@ -77,7 +77,7 @@ curl -fsSL https://raw.githubusercontent.com/alv31415/Mandarinmaxxing/main/insta
 
 **To update later:**
 
-- If you installed with the command, run the same command again (with the same `MANDARIN_DIR`, if you used one). It replaces the app's files with the newest ones, and reinstalls the libraries if the new version needs other ones. The download is checked before anything is replaced, so a connection that drops half-way changes nothing. `MANDARIN_DIR` can be a full path, a path relative to where you run the command, or start with `~`.
+- If you installed with the command, run the same command again (with the same `MANDARIN_DIR`, if you used one; from inside the app's folder it finds the app by itself). The command also updates a git copy, with `git pull`; if you changed the app's files yourself, git refuses and says so. It replaces the app's files with the newest ones, and reinstalls the libraries if the new version needs other ones. The download is checked before anything is replaced, so a connection that drops half-way changes nothing. `MANDARIN_DIR` can be a full path, a path relative to where you run the command, or start with `~`.
 - If you downloaded the ZIP, download and unzip it again, then move your `data` folder (and `.env`, a hidden file, if you set an API key) from the old folder into the new one before opening it.
 
 ### What the install script and the launcher do

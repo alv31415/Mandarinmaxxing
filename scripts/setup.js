@@ -5,10 +5,11 @@
 // Safe to re-run: it only rebuilds reference data. Your cards (data/user.db) are opened, to reach
 // the dictionary through the app's own code. No card is changed; but opening the deck brings its
 // tables up to date with this version of the app, exactly as starting the app does (MIGRATIONS in lib/db.js).
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
 import { openDb, tx, DATA_DIR } from '../lib/db.js';
+import { download } from './download.js';
 
 const RAW = path.join(DATA_DIR, 'raw');
 const SOURCES = {
@@ -27,29 +28,37 @@ for (const [file, url] of Object.entries(SOURCES)) {
   const dest = path.join(RAW, file);
   if (existsSync(dest)) continue;
   console.log(`downloading ${file} …`);
-  // Give up after two minutes without an answer, instead of waiting for ever on a dead connection.
-  const res = await fetch(url, { signal: AbortSignal.timeout(120000) });
-  if (!res.ok) throw new Error(`download failed (${res.status}) for ${url}`);
-  // Written under another name and renamed when complete: a download cut off half-way never
-  // leaves a file that the next run would take for a finished one.
-  writeFileSync(dest + '.part', Buffer.from(await res.arrayBuffer()));
-  renameSync(dest + '.part', dest);
+  // Gives up when nothing arrives for a minute, and never leaves a half-downloaded file behind (scripts/download.js).
+  await download(url, dest);
 }
 
-/** Reads a downloaded file. One that cannot be read is deleted, so that running this again downloads it afresh. */
+/** What to throw when a downloaded file is damaged. The file is deleted, so that running this again downloads it afresh. */
+function unreadable(file, why) {
+  rmSync(path.join(RAW, file), { force: true });
+  return new Error(`${file} could not be read (${why}). It was deleted: run this again to download it afresh.`);
+}
+/** Reads a downloaded file; one that cannot be read is treated as damaged. */
 function raw(file, read) {
-  const dest = path.join(RAW, file);
-  try { return read(readFileSync(dest)); } catch (e) {
-    rmSync(dest, { force: true });
-    throw new Error(`${file} could not be read (${e.message}). It was deleted: run this again to download it afresh.`);
-  }
+  try { return read(readFileSync(path.join(RAW, file))); } catch (e) { throw unreadable(file, e.message); }
+}
+/**
+ * A file can open perfectly well and still not be the right file: a café's log-in page saved in its
+ * place, or a download that was only the first part. Each dataset is therefore also counted: far
+ * fewer rows than it really has means it is damaged. Thrown inside the transaction below, this
+ * undoes everything stored so far, and the dictionary you had is back as it was.
+ */
+function atLeast(count, least, file, what) {
+  if (count < least) throw unreadable(file, `it holds only ${count} ${what}, far fewer than the real file`);
 }
 // Read before anything is deleted from the dictionary, so a damaged file stops the run with the old dictionary intact.
 const cedict = raw('cedict.txt.gz', (bytes) => gunzipSync(bytes).toString('utf8'));
 const hanzi = raw('makemeahanzi.txt', (bytes) => bytes.toString('utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line)));
 const hsk = raw('hsk.json', (bytes) => JSON.parse(bytes.toString('utf8')));
+if (!Array.isArray(hsk)) throw unreadable('hsk.json', 'it is not a list of words');
 
 const db = openDb();
+// tx() makes everything inside it one single change (a "transaction"): if anything fails on the way,
+// all of it is undone and the old dictionary stays.
 tx(db, () => {
   db.exec('DELETE FROM ref.dict; DELETE FROM ref.chars; DELETE FROM ref.hsk;');
 
@@ -61,6 +70,7 @@ tx(db, () => {
     if (!m) continue;
     insDict.run(m[2], m[1], m[3], m[4]); n++;
   }
+  atLeast(n, 50000, 'cedict.txt.gz', 'entries'); // the real one has over 120,000
   console.log(`dictionary entries: ${n}`);
 
   // Make Me a Hanzi: one JSON object per line.
@@ -72,6 +82,7 @@ tx(db, () => {
       e.type ?? null, e.hint ?? null, e.semantic ?? null, e.phonetic ?? null);
     n++;
   }
+  atLeast(n, 5000, 'makemeahanzi.txt', 'characters'); // the real one has over 9,000
   console.log(`characters: ${n}`);
 
   // HSK list. level: prefer the current standard ("new-N", where 7 means bands 7-9).
@@ -84,6 +95,7 @@ tx(db, () => {
       f?.transcriptions?.pinyin ?? '', (f?.meanings || []).slice(0, 3).join('; '));
     n++;
   }
+  atLeast(n, 5000, 'hsk.json', 'words'); // the real one has about 11,000
   console.log(`HSK words: ${n}`);
 });
 console.log('reference data ready → data/reference.db');

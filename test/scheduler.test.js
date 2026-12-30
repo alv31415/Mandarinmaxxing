@@ -150,3 +150,49 @@ test('the count of new cards leaves out a phrase whose other card is due now: an
     });
   }
 });
+
+test('new cards come phrase by phrase in the order they were made, whichever pool they are in; a pool that is full is passed over', async () => {
+  const { setSettings, getSettings } = await import('../lib/db.js');
+  const before = getSettings();
+  setSettings({ newPerDay: 1, listNewPerDay: 2, textNewPerDay: 0, oneNewLimit: false, directions: 'both', listening: true });
+  try {
+    await withNotes([['排一', 'first'], ['排二', 'second'], ['排三', 'third'], ['排四', 'fourth']], ({ ids, db, cardOf }) => {
+      const [own1, list1, own2, list2] = ids;
+      db.prepare("UPDATE notes SET source = 'list' WHERE id IN (?, ?)").run(list1, list2);
+      let now = quietDay();
+      const shown = [];
+      for (;;) {
+        const numbers = counts(now, db), card = nextCard(now, db, null, numbers);
+        if (!card) break;
+        assert.ok(numbers.new > 0, 'a card is only offered when the number promised one');
+        shown.push([card.note_id, card.direction, numbers.new]);
+        answer(card.id, 4, { now }); // "easy": it leaves the queue for today
+        now += MIN;
+      }
+      // your own limit is 1 and the lists' is 2: 排三 is yours and waits, 排四 is a list word and is reached past it.
+      // Each phrase starts with Chinese → English, though the index holds its cards in another order.
+      assert.deepEqual(shown, [[own1, 'zh2en', 3], [list1, 'zh2en', 2], [list2, 'zh2en', 1]]);
+      const done = counts(now, db);
+      assert.deepEqual([done.new, done.limitReached, done.newTotal, done.newHeld], [0, true, 9, 6]);
+      assert.equal(cardOf(own2, 'zh2en').state, 0, 'the phrase over the limit was not touched');
+    });
+  } finally { setSettings(before); }
+});
+
+test('the numbers that explain why new cards wait can be left out while a card can still be shown', async () => {
+  await withNotes([['说明一', 'explain one'], ['说明二', 'explain two']], ({ ids, db, cardOf }) => {
+    const now = quietDay();
+    const all = counts(now, db), lazy = counts(now, db, null, { why: 'whenDone' }), bare = counts(now, db, null, { why: 'never' });
+    assert.deepEqual([all.new, all.newTotal, all.newHeld, all.newHeldAlike], [2, 6, 0, 0]);
+    const { newTotal, newHeld, newHeldAlike, ...rest } = all;
+    assert.deepEqual(lazy, rest, 'a card can be shown: only the three explaining numbers are missing');
+    assert.deepEqual(bare, rest);
+    assert.deepEqual(nextCard(now, db, null, lazy), nextCard(now, db), 'the card is the same whichever way the numbers were asked for');
+    // nothing left to show: the "done" screen needs the explanation, and gets it
+    ids.forEach((i) => answer(cardOf(i, 'zh2en').id, 4, { now }));
+    const after = counts(now + 1000, db);
+    assert.deepEqual([after.new, after.newHeld], [0, 4]);
+    assert.deepEqual(counts(now + 1000, db, null, { why: 'whenDone' }), after);
+    assert.equal('newTotal' in counts(now + 1000, db, null, { why: 'never' }), false);
+  });
+});

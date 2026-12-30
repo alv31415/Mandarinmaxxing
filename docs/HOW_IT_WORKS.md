@@ -54,6 +54,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `lib/examples.js` | Example sentences for a card, from your own deck and from the AI |
 | `lib/tags.js` | Tags |
 | `lib/starter.js` | The example cards offered to a new user |
+| `lib/cardfile.js` | Many cards at once from a CSV file of your own: reading it, the preview, adding |
 | `lib/stats.js` | Statistics |
 | `lib/suggest.js` | Suggestions: offline, via the AI, or pasted back from a chatbot |
 | `lib/tones.js` | The Tones page: which tone pair to ask next, with which word, and what your answer does to its schedule |
@@ -77,6 +78,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/ui/tree.js` | The breakdown tree, with its depth buttons and the + / − under each node |
 | `public/ui/panel.js` | The side panel that opens from the tree: details, adding a card, opening a card |
 | `public/ui/card-form.js` | The form for adding a card, shown by the Add page and by the side panel |
+| `public/ui/card-file.js` | "Add many from a file" on the Add page: choosing the file, the preview, the Add button |
 | `public/ui/card-editor.js` | The memory table and edit form of an existing card, shown by the card's page and by the side panel |
 | `public/ui/speak.js` | Saying Chinese out loud, and the 🔊 button |
 | `public/ui/grammar.js` | The "How this sentence works" box under a breakdown |
@@ -95,6 +97,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/shared/review-logic.js` | What a key press means on the Review page, and other decisions with no drawing in them |
 | `public/shared/latest-only.js` | The "latest wins" guard for anything that waits on the server |
 | `public/shared/one-at-a-time.js` | The double-press guard: while a save, a delete, an answer or an "Add" is on its way, a second press does nothing |
+| `public/shared/limits.js` | The two limits on adding cards from a file, used by the page and the server |
 | `public/shared/keys.js` | Which Enter presses mean "save" (not the one that confirms characters on a Chinese keyboard) |
 | `public/shared/text-split.js` | Cutting a pasted text into lines |
 | `public/shared/tree-roles.js` | Putting each word's role in the sentence into the tree |
@@ -253,8 +256,18 @@ A few details worth knowing:
 - A new card is held back if another card of the same note was studied today. Otherwise seeing 中 → EN would give away EN → 中, or the listening card, a minute later. A note therefore takes three days to introduce fully (four for a line of a text).
 - A word not met yet is also held back if it looks or sounds like a word met for the first time today (see "Easy to mix up" in section 7).
 - The "new" number on the Review page counts what can really still come today. That is fewer than the new cards not held at this moment, because showing one card makes others wait. Three things are allowed for in `counts()`: a phrase gives one new card a day; a phrase whose other card is due right now will have it answered first (due cards always come before new ones), and is held from then on; and a word that resembles one taken before it in the queue will be held once that one has been met (`showableNew()`).
-- New cards come in the order their notes were created, and within a note in the order `zh2en`, `en2zh`, `listen`, `next`.
+- New cards come in the order their notes were created, and within a note in the order `zh2en`, `en2zh`, `listen`, `next`. This holds across the three limits: a phrase whose limit is full is passed over, and the next phrase with room is taken.
 - A `next` card is handed to the page with its `cue` (title, position, the one or two lines before it), and every card with up to three example sentences.
+
+**Why a large pile of new cards does not slow the queue down.** Cards that are due are found through an index (`cards_due`): the database goes straight to them, however large the deck. New cards are harder, because whether one can be shown depends on rules no index answers: was another card of its phrase studied today, does its word resemble one met today. Checking every new card would take longer the more of them wait, and a file of 20,000 words adds 60,000.
+
+So `counts()` and `nextCard()` never look at all of them. `newCards()` reads the new cards one at a time, in the order they will be offered, checks each only when it is reached, and stops as soon as the question is answered: today's limits are full, or a card is found. Three things make that possible:
+
+- **An index in the right order.** `cards_new` holds only the new cards, phrase by phrase, so "the next new card" is a lookup, not a sort. (An index declared with `WHERE state = 0` is a *partial* index: a card drops out of it the moment it is studied.)
+- **One stream per pool.** Each pool has its own limit, so once your own limit is full the reading would carry on in search of a list card, and in a deck without any it would go through the whole pile to find that out. Instead each pool is read through an index that leads straight to its cards (`notes_source` for list and text phrases, `cards_new_next` for "what comes next" cards, `note_tags_order` when one tag is reviewed), and the streams are merged back into one order. A pool nobody asks about is not read, and an empty pool ends at once.
+- **The explanation only where it is shown.** Three of the numbers (`newTotal`, `newHeld`, `newHeldAlike`) explain why new cards are waiting. They need the whole pile counted and every waiting word compared with today's, and only the "done for now" screen shows them. The pages therefore ask with `why: 'whenDone'`, and they are worked out only when no card can be shown.
+
+The count and the card come from the same walk, so the page cannot promise a card that does not come. The order is by the phrase's number, which is the order phrases were created in: a new note always gets a number larger than every existing one.
 
 ## 5. Text: pinyin, words and the breakdown tree (`lib/dictionary.js`, `lib/breakdown.js`)
 
@@ -410,6 +423,24 @@ The Tones page trains the ear: a two-syllable word is read aloud, and you say wh
 **Heard, not written.** A pair is named by what is heard. Two third tones in a row are said rising-then-low, so 你好 (written 3 + 3) is asked as 2 + 3, and 不 before a fourth tone is said bú. `wordTones()` works this out and writes the note shown with the answer; answering "3 + 3" to a word written that way counts as right, since it means you know the word. Words with 一 are left out: its tone changes too, but not in dates and numbers, and guessing wrong would teach a mistake.
 
 **The record.** Every answer goes into `tone_answers` (the pair played, the pair chosen). From it the page's table shows the share of right answers per pair and what each is most often mistaken for. "Practise more" asks extra questions, weighted towards the pairs you get wrong; they are recorded but leave the schedule alone. After a wrong answer the page offers a word of the pair you chose, to hear the two side by side.
+
+### Many cards from a file (`lib/cardfile.js`)
+
+The Add page takes a CSV file and turns its rows into cards. A CSV file is a table written as text, one row per line with commas between the fields; it is what a spreadsheet saves when asked for the simplest format.
+
+**The browser reads the file, the server understands it.** A page cannot hand the server a path on your disk, so `ui/card-file.js` reads the file's bytes and turns them into text (`textOf()`: UTF-8, or the two other encodings a spreadsheet is likely to have used), and sends that text to the server. Everything else happens in `lib/cardfile.js`.
+
+**One reader, used twice.** `readCards()` turns the text into rows and gives each a status: `new`, `have` (a card with the same characters exists, found through `notes.card_key`), `twice` (repeated in the file) or `bad` (with the reason). `previewFile()` returns the numbers and the rows for the page to show; `importFile()` creates the notes. Because both call the same reader, the preview cannot say one thing and the import do another. The server keeps nothing between the two requests: the page sends the text again with the second one.
+
+**Nothing in the file is trusted.** Every field has a maximum length, a row without Chinese characters is not a card, and the text only ever reaches the database as values and the page as text, never as commands or HTML. A row that fails is reported, not silently dropped.
+
+**Columns and separators.** `COLUMNS` lists the names a column may have in the first line. If the first line has no such name but starts with Chinese, the file has no header and the columns are taken by position. `separatorOf()` looks at the first line to see whether the fields are separated by commas, semicolons or tabs, since spreadsheets set to some languages write semicolons.
+
+**Pinyin (`filePinyin()`).** The app stores pinyin as one syllable per character with tone marks, "píng guǒ", because the breakdown and the tone colours pair syllables with characters. Files write "ping2 guo3" or "píngguǒ". Tone numbers are turned into marks. Pinyin in one piece has to be cut into syllables, and the letters alone do not say where ("xian" is one syllable, or two: xi an). The characters do: 苹 is read "ping", so the first four letters belong to it. `cutByReadings()` tries each known reading of each character and backs up when the rest no longer fits. If nothing fits, the dictionary's pinyin is used and the preview says so.
+
+**All or nothing.** `importFile()` runs inside `tx()`, so if anything fails halfway no card of the file is kept. Each card is made by `createNote()`, the same function the Add form uses, with `source = 'import'`: an ordinary card of your own, counted in your own daily limit for new cards (`allowances()`), not in a list's.
+
+**Two limits (`public/shared/limits.js`).** Above `ASK_ABOVE` new cards (20,000) the page asks once more, and the server refuses unless the request says the question was answered (`sure`). `MAX_FILE` (20 MB) is a fuse against a file that is not a word list at all; the page checks it before reading the file, and the server again. Requests are normally limited to 1 MB (`MAX_BODY` in `server.js`); the two file routes name a larger limit of their own, which is what the fourth element of a route is for.
 
 ### Easy to mix up (`lib/similar.js`)
 
@@ -584,6 +615,7 @@ All styling is in `public/style.css`: the page code only names classes. The one 
 | Change what the AI is asked | The `system` texts in `lib/prompts.js` (for suggestions, also on the Discover page) |
 | Let another kind of AI answer be judged | Add the kind to `KINDS` and `WHAT` in `lib/opinions.js`, pass `opinionSection(kind)` as `extra` where it is requested, and put an `opinionBar` under it on the page |
 | Change how offline suggestions are ranked | `offlineSuggestions()` in `lib/suggest.js` |
+| Accept another column name in a card file | `COLUMNS` in `lib/cardfile.js` |
 | Offer another word list | An entry in `CATALOGUE` in `lib/wordlists.js` (its address, and a description); if the file is not a CSV with `Word`, `Pinyin` and `Meaning` columns, teach `readList()` to read it |
 | Change the example cards for new users | `STARTER` in `lib/starter.js` |
 | Add a statistic | Compute it in `lib/stats.js`, draw it in `public/views/stats.js` |

@@ -146,7 +146,7 @@ If you have a deck exported from the AlgoApp flashcards app (a `.zip` or `.xml` 
 npm run import -- "/path/to/deck.zip"
 ```
 
-Running it again is safe: cards you already have are skipped. Other export formats are not supported.
+Running it again is safe: cards you already have are skipped. For cards from anywhere else, save them as a CSV file and add them on the **Add** page (see [Many cards from a file](#many-cards-from-a-file)).
 
 ## Use it
 
@@ -154,12 +154,32 @@ Running it again is safe: cards you already have are skipped. Other export forma
 |---|---|
 | **Review** | Study the cards that are due, all of them or one tag at a time. `Space` flips, `1`–`4` grade, `u` undoes, `t` switches typing mode, `b` shows the breakdown, `p` plays the Chinese again. The answer side says the Chinese out loud and lists example sentences that use the word. An "Easy to mix up" box puts it beside cards of yours that look or sound like it (请 and 清, 买 and 卖), and beside any word you typed in its place by mistake; Two such words are also not introduced on the same day: the second waits until tomorrow. Settings can switch both off. Listening cards play the sound only and ask you to type what you heard. From the breakdown you can add a new card or edit an existing one in a side panel, without leaving the review. |
 | **Cards** | Search, open, edit and delete everything in your deck. Pinyin can be typed without tones (`huang mao` finds 黄毛). Group cards with tags of your own ("colours", "top 100"); a card can have several. |
-| **Add** | Type a phrase; see its breakdown and which parts you already know; save it as a card. |
+| **Add** | Type a phrase; see its breakdown and which parts you already know; save it as a card. Or add many cards at once from a file of your own. |
 | **Texts** | Learn a passage by heart. Paste a poem, song or dialogue, put one line per row, and save: each line becomes a card, and "what comes next" cards show you the lines before and ask for the following one. |
 | **Tones** | Ear training. You hear a two-syllable word and say which tone each syllable has. The app schedules the tone pair (rising then falling, say), not the word, so each time it is a different word, and a pair you mishear comes back sooner. Works offline, with words from your cards and the common-word lists. |
 | **Discover** | Ready-made word lists to fetch (HSK 1 to 9), and suggestions based on your cards: semantic ones from an AI (with an API key, or through any chatbot), and offline ones built from characters you know. |
 | **Stats** | Review activity, radicals and components across your deck, hardest cards. |
 | **Settings** | New cards per day (separately for your own cards, word lists and texts), directions, listening cards on or off, speaking the answer out loud, the "Easy to mix up" box, target recall, tone colours, how deep a breakdown opens, and whether the AI is asked "why is it built this way" as soon as you open a character (off to start with: a button asks). |
+
+### Many cards from a file
+
+At the bottom of **Add**, drop or choose a CSV file: a table saved as text, one card per line, which any spreadsheet can save ("Save as → CSV").
+
+```
+Word,Pinyin,Meaning
+苹果,píngguǒ,apple
+打,dǎ,"to hit, to strike"
+我们去吃饭吧。,,let's go and eat
+```
+
+- **The first line names the columns.** Only **Word** (or `Chinese`, `Hanzi`, `中文`) is needed. **Pinyin**, **Meaning** (or `English`, `Translation`), **Notes** and **Tags** (several separated by `;`) are optional, in any order; other columns are ignored. A file with no such line is read by position: Chinese, then pinyin, then meaning.
+- **What is missing is filled in**, as when you add a card by hand: pinyin from the dictionary, and a meaning from the dictionary too, with the card flagged "check" because a dictionary meaning is a guess.
+- **Pinyin is accepted as people write it**: `píng guǒ`, `píngguǒ` or `ping2 guo3`. If it does not fit the characters, the dictionary's is used, and you are told.
+- **You see everything first.** The app shows how many cards would be added, each row as it read it, and every row it would not add, with the reason: a card you already have (left as it is), a row repeated in the file, a row with no Chinese. Nothing is stored until you press **Add**.
+- **They are ordinary cards of your own.** They wait as new cards and come up in Review under your daily limit, so a file of 500 words does not land in one day. You can give them all a tag before adding.
+- Files saved with semicolons or tabs between the fields, and files in the older Chinese encodings a spreadsheet may use, are read as well.
+
+The file is your own choice of source. The app shows you what it holds before storing anything, but it cannot vouch for what someone else wrote: read the preview. Above 20,000 new cards it asks once more, because a deck that large makes the app slower; a file larger than 20 MB is not read at all (both numbers are in `public/shared/limits.js`).
 
 ### Word lists
 

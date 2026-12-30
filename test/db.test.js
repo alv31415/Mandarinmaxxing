@@ -113,3 +113,32 @@ test('an upgrade step that fails leaves no half-done step behind, and the upgrad
   assert.equal(source(), 'ai', 'step 4 ran in full this time');
   assert.equal(listening(), 1, 'step 3 did not run a second time');
 });
+
+test('a deck made before the review queue had its indexes gets them when the app next opens it', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const dir = mkdtempSync(path.join(tmpdir(), 'mm-old-deck-'));
+  const NAMES = ['cards_new', 'cards_new_next', 'notes_source', 'note_tags_order'];
+  // each run is a program of its own, as each start of the app is: the first leaves a deck without the indexes
+  const run = (code) => {
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
+      cwd: path.resolve(import.meta.dirname, '..'), encoding: 'utf8',
+      env: { ...process.env, MANDARIN_DATA_DIR: dir, MANDARIN_ENV_FILE: path.join(dir, '.env') },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  try {
+    run(`const { openDb } = await import('./lib/db.js'); const { createNote } = await import('./lib/notes.js');
+         createNote({ hanzi: '旧卡', english: 'an old card', tags: ['old'] });
+         for (const name of ${JSON.stringify(NAMES)}) openDb().exec('DROP INDEX ' + name);`);
+    const out = JSON.parse(run(`const { openDb } = await import('./lib/db.js'); const { counts, nextCard } = await import('./lib/scheduler.js');
+         const db = openDb(), tag = db.prepare('SELECT id FROM tags').get().id;
+         console.log(JSON.stringify({ indexes: db.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").all().map((r) => r.name),
+           new: counts().new, card: nextCard()?.hanzi, tagged: nextCard(Date.now(), db, tag)?.hanzi }));`));
+    for (const name of NAMES) assert.ok(out.indexes.includes(name), name);
+    assert.deepEqual([out.new, out.card, out.tagged], [1, '旧卡', '旧卡'], 'and the queue, which reads through them, works');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

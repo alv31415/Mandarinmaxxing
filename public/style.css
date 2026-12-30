@@ -171,6 +171,11 @@ table.changes { font-size: 14px; margin: 8px 0; }
 table.changes td { vertical-align: top; }
 table.changes td.zh { font-size: 18px; white-space: nowrap; }
 table.changes tr.set-aside td { opacity: .65; }
+/* Add: many cards from a file */
+.cardfile { margin-top: 40px; }
+.dropzone { border: 1.5px dashed var(--line); border-radius: 12px; padding: 18px; text-align: center; color: var(--muted); margin: 12px 0; }
+.dropzone.over { border-color: var(--accent); background: var(--surface); }
+.cardfile details { margin: 8px 0; }
 .wordrow { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 
 /* stats */

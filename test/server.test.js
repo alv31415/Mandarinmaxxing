@@ -280,3 +280,28 @@ test('a changed word list over the routes: counted in the state, shown, set asid
     for (const n of db.prepare("SELECT id FROM notes WHERE hanzi IN ('橙子', '柠檬')").all()) (await import('../lib/notes.js')).deleteNote(n.id, db);
   }
 }));
+
+test('many cards from a file over the routes; only those routes accept a request larger than the usual limit', () => withServer(async ({ base }) => {
+  const db = (await import('../lib/db.js')).openDb();
+  const post = async (path, body) => { const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };
+  const text = 'Word,Meaning\n橙子,orange\n柠檬,\n';
+  try {
+    const seen = await post('/api/notes/file/preview', { text });
+    assert.deepEqual([seen.status, seen.counts.new, seen.counts.guessed], [200, 2, 1]);
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM notes WHERE hanzi IN ('橙子', '柠檬')").get().n, 0, 'looking adds nothing');
+    assert.equal((await post('/api/notes/file/preview', {})).status, 400);
+    assert.equal((await post('/api/notes/file/preview', { text: 'no Chinese here' })).status, 400);
+    const done = await post('/api/notes/file', { text, tags: ['citrus'] });
+    assert.deepEqual([done.status, done.added], [200, 2]);
+    assert.equal((await post('/api/notes/file', { text })).status, 409, 'nothing new the second time');
+    // a file of 1.5 MB: more than an ordinary request may be, and fine here
+    const big = 'Word,Meaning\n' + '橙子,orange and a long explanation that fills the line up to a fair length\n'.repeat(20000);
+    assert.ok(Buffer.byteLength(big) > 1.5e6);
+    const bigSeen = await post('/api/notes/file/preview', { text: big });
+    assert.deepEqual([bigSeen.status, bigSeen.counts.rows, bigSeen.counts.have, bigSeen.counts.twice], [200, 20000, 1, 19999]);
+    assert.equal((await post('/api/notes', { hanzi: '大', english: big })).status, 413, 'every other route keeps the usual limit');
+  } finally {
+    const { deleteNote } = await import('../lib/notes.js');
+    for (const n of db.prepare("SELECT id FROM notes WHERE hanzi IN ('橙子', '柠檬')").all()) deleteNote(n.id, db);
+  }
+}));

@@ -33,7 +33,7 @@ export function helpView(ctx) {
     h('table', {},
       row('Review', 'Study the cards that are due today.'),
       row('Cards', 'Search, open and edit your deck.'),
-      row('Add', 'Make a new card from any Chinese word or phrase.'),
+      row('Add', 'Make a new card from any Chinese word or phrase, or many at once from a CSV file.'),
       row('Texts', 'Learn a passage by heart, line by line.'),
       row('Tones', 'Train your ear: hear a word and say which tones it has.'),
       row('Discover', 'Ready-made word lists to fetch, and suggestions for what to learn next.'),

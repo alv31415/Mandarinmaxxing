@@ -15,6 +15,7 @@ import { offlineSuggestions, storedSuggestions, aiSuggestions, suggestionPrompt,
 import { aiState, setApiKey, undoRewrite } from './lib/ai.js';
 import { SUGGEST_INSTRUCTIONS } from './lib/prompts.js';
 import { addStarterDeck, STARTER } from './lib/starter.js';
+import { previewFile, importFile, MAX_FILE } from './lib/cardfile.js';
 import { listTags, renameTag, deleteTag } from './lib/tags.js';
 import { sentenceNotes } from './lib/grammar.js';
 import { addOpinion, listOpinions, removeOpinion, opinionOn, opinionsTold } from './lib/opinions.js';
@@ -106,11 +107,13 @@ const listCheckDone = () => (listCheck ? Promise.race([listCheck, new Promise((r
 const listUpdates = () => db.prepare("SELECT COUNT(*) n FROM word_lists WHERE pending != ''").get().n;
 
 const reviewNumbers = (now, tag) => {
-  const inScope = counts(now, db, tag);
+  // 'whenDone': the numbers that explain why new cards are waiting are only shown on the "done" screen,
+  // and are the one part that takes longer on a large deck, so they are worked out only when no card can be shown
+  const inScope = counts(now, db, tag, { why: 'whenDone' });
   // When reviewing one tag: how many cards could be studied right now outside it. The page says so
   // when the tag has nothing left, because the tag choice is remembered from one day to the next.
   const showable = (c) => c.learning + c.review + c.new;
-  const elsewhere = tag ? Math.max(0, showable(counts(now, db, null)) - showable(inScope)) : 0;
+  const elsewhere = tag ? Math.max(0, showable(counts(now, db, null, { why: 'never' })) - showable(inScope)) : 0;
   return { counts: inScope, nextDue: nextDue(db, tag), listProblem, elsewhere };
 };
 
@@ -127,7 +130,8 @@ const ABOUT = {
   platform: { darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[process.platform] ?? process.platform,
 };
 
-// Each route: [METHOD, /path/with/:params, handler({ params, query, body, fromPage }) -> JSON-able value]
+// Each route: [METHOD, /path/with/:params, handler({ params, query, body, fromPage }) -> JSON-able value, { maxBody }?]
+// maxBody: how large a request this route accepts, in bytes, when it is more than the usual (MAX_BODY below)
 // fromPage: the request was made by one of the app's own pages (see onlyFromThePage above)
 const routes = [
   // asked on every page change, so it holds only what every page needs and nothing that costs a count of the deck's cards
@@ -171,6 +175,10 @@ const routes = [
 
   ['GET', '/api/notes', ({ query }) => listNotes(query.get('q') || '', optionalId(query.get('tag')))],
   ['POST', '/api/notes', ({ body }) => getNote(createNote(body))],
+  // Many cards from a file of your own (lib/cardfile.js). The page reads the file and sends its text: first to
+  // see what would happen, then to do it. The limit allows for the file's own (MAX_FILE) plus the wrapping around it.
+  ['POST', '/api/notes/file/preview', ({ body }) => previewFile(body.text), { maxBody: 2 * MAX_FILE }],
+  ['POST', '/api/notes/file', ({ body }) => importFile(body.text, { tags: body.tags ?? [], sure: body.sure === true }), { maxBody: 2 * MAX_FILE }],
   ['GET', '/api/notes/:id', ({ params }) => {
     const note = getNote(id(params.id));
     if (!note) throw httpError(404, 'No such card.');
@@ -280,8 +288,8 @@ const routes = [
 ];
 
 // '/api/notes/:id' becomes a pattern that captures the id: /^\/api\/notes\/(?<id>[^/]+)$/
-const compiled = routes.map(([method, pattern, handler]) => ({
-  method, handler,
+const compiled = routes.map(([method, pattern, handler, { maxBody } = {}]) => ({
+  method, handler, maxBody,
   regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'),
 }));
 
@@ -295,12 +303,13 @@ const MIME = {
 // terminal log meaningful when debugging.
 
 /** The JSON body of a request. Always an object, so handlers can read body.x without checking. */
-async function readBody(req) {
+const MAX_BODY = 1e6; // bytes: far more than any ordinary request; a route that takes a whole file names its own limit
+async function readBody(req, max = MAX_BODY) {
   const chunks = [];
   let size = 0;
   for await (const c of req) {
     size += c.length;
-    if (size > 1e6) throw httpError(413, 'too large');
+    if (size > max) throw httpError(413, 'too large');
     chunks.push(c);
   }
   if (!chunks.length) return {};
@@ -354,7 +363,7 @@ async function handle(req, res) {
       for (const r of compiled) {
         const m = r.method === req.method && r.regex.exec(pathname);
         if (!m) continue;
-        const body = req.method === 'GET' ? {} : await readBody(req);
+        const body = req.method === 'GET' ? {} : await readBody(req, r.maxBody);
         const fromPage = req.headers['x-mandarinmaxxing'] === 'page';
         const result = await r.handler({ params: m.groups || {}, query: url.searchParams, body, fromPage });
         if (result?.download) { // a file for the browser to save, not JSON for the page (the backup)

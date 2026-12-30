@@ -1,0 +1,106 @@
+// Many cards from a file of your own (lib/cardfile.js): reading the file, the preview, and adding.
+// Run all tests with: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import './helpers.js'; // first: it points the app at a throwaway data folder
+import { openDb } from '../lib/db.js';
+import { createNote, deleteNote, getNote } from '../lib/notes.js';
+import { counts } from '../lib/scheduler.js';
+import { readCards, previewFile, importFile, filePinyin, ASK_ABOVE, MAX_FILE } from '../lib/cardfile.js';
+
+const db = openDb();
+const tidy = () => { for (const n of db.prepare('SELECT id FROM notes').all()) deleteNote(n.id, db); };
+const status = (text) => readCards(text, db).rows.map((r) => [r.hanzi, r.status]);
+
+test('pinyin from a file is brought to one syllable per character, and kept only when it fits', () => {
+  const p = (given, hanzi) => { const r = filePinyin(given, hanzi); return [r.pinyin, r.fits]; };
+  assert.deepEqual(p('píng guǒ', '苹果'), ['píng guǒ', true]);
+  assert.deepEqual(p('Ping2 guo3', '苹果'), ['píng guǒ', true], 'tone numbers become marks');
+  assert.deepEqual(p('píngguǒ', '苹果'), ['píng guǒ', true], 'written in one piece: cut by the characters');
+  assert.deepEqual(p('nv3ren2', '女人'), ['nǚ rén', true], 'v is how ü is typed');
+  assert.deepEqual(p("Xī'ān", '西安'), ['xī ān', true]);
+  assert.deepEqual(p('hǎowánr', '好玩儿'), ['hǎo wán r', true], '儿 written as r');
+  assert.deepEqual(p('zhǐ', '只'), ['zhǐ', true], 'the file decides which reading a character has');
+  assert.deepEqual(p('háizi', '孩子'), ['hái zi', true], 'a neutral tone is kept as the file wrote it');
+  assert.deepEqual(p('pingguo', '苹果'), ['píng guǒ', true], 'no tones written: the dictionary agrees on the sounds and supplies them');
+  assert.deepEqual(p('xiangjiao', '苹果'), ['píng guǒ', false], 'other sounds and no tones: nothing to keep');
+  assert.deepEqual(p('xiāngjiāo', '苹果'), ['píng guǒ', false], 'does not fit the characters');
+  assert.deepEqual(p('', '苹果'), ['píng guǒ', null], 'none given');
+});
+
+test('a file is read row by row: new, already yours, repeated, or not a card', () => {
+  const mine = createNote({ hanzi: '你好', english: 'hello' }, db);
+  try {
+    const file = 'Word,Pinyin,Meaning,Notes,Tags\n苹果,píngguǒ,apple,red,fruit; food\n打,dǎ,"to hit, to strike",,\n你好！,nǐ hǎo,hi there,,\nhello,x,y,,\n,,nothing,,\n苹果,,again,,\n香蕉,,,,\n好玩儿,xiangjiao,fun,,\n';
+    const { rows, columns, headerless, separator } = readCards(file, db);
+    assert.deepEqual([separator, headerless, columns], [',', false, { word: 'Word', pinyin: 'Pinyin', meaning: 'Meaning', notes: 'Notes', tags: 'Tags' }]);
+    assert.deepEqual(rows.map((r) => [r.row, r.hanzi, r.status]), [
+      [2, '苹果', 'new'], [3, '打', 'new'], [4, '你好！', 'have'], [5, 'hello', 'bad'], [6, '', 'bad'], [7, '苹果', 'twice'], [8, '香蕉', 'new'], [9, '好玩儿', 'new']]);
+    assert.deepEqual(rows[0], { row: 2, hanzi: '苹果', english: 'apple', status: 'new', pinyin: 'píng guǒ', notes: 'red', tags: ['fruit', 'food'], pinyinReplaced: false, guessed: false });
+    assert.equal(rows[1].english, 'to hit, to strike', 'a comma inside quotes belongs to the field');
+    assert.equal(rows[2].noteId, mine, 'punctuation does not make it another card');
+    assert.deepEqual([rows[3].why, rows[4].why], ['no Chinese characters', 'no Chinese']);
+    assert.deepEqual([rows[6].guessed, rows[7].pinyinReplaced, rows[7].pinyin], [true, true, 'hǎo wán r']);
+    // the preview: the numbers, the rows that would not be added, and nothing stored
+    const seen = previewFile(file, db);
+    assert.deepEqual(seen.counts, { rows: 8, new: 4, have: 1, twice: 1, bad: 2, guessed: 1, pinyinReplaced: 1 });
+    assert.deepEqual(seen.notAdded.map((r) => r.row), [4, 5, 6, 7]);
+    assert.equal(seen.sample[6].english, 'banana', 'the meaning the dictionary would give is shown');
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM notes').get().n, 1);
+  } finally { tidy(); }
+});
+
+test('other shapes of file: other column names, semicolons, tabs, no first line, only Chinese', () => {
+  assert.deepEqual(status('中文;拼音;英文\n橘子;júzi;tangerine\n'), [['橘子', 'new']]);
+  assert.equal(readCards('Chinese\tEnglish\n橘子\ttangerine, a fruit\n', db).rows[0].english, 'tangerine, a fruit', 'tabs: a comma is then just a comma');
+  assert.equal(readCards('\uFEFFHanzi,Translation\r\n橘子,tangerine\r\n', db).rows[0].english, 'tangerine', 'a byte order mark and Windows line ends');
+  const bare = readCards('橘子,júzi,tangerine\n梨,lí,pear\n', db);
+  assert.deepEqual([bare.headerless, bare.columns.word, bare.columns.pinyin, bare.columns.meaning, bare.rows.length, bare.rows[0].row], [true, 'column 1', 'column 2', 'column 3', 2, 1]);
+  assert.deepEqual(readCards('橘子,tangerine\n', db).rows[0].english, 'tangerine', 'two columns: Chinese and meaning');
+  assert.deepEqual(status('橘子\n梨\n'), [['橘子', 'new'], ['梨', 'new']]);
+  // a sentence is a card too; a field too long to be one is not
+  assert.deepEqual(status(`Word,Meaning\n我们去吃饭吧。,let us go and eat\n${'好'.repeat(201)},x\n好,${'x'.repeat(501)}\n`).map((r) => r[1]), ['new', 'bad', 'bad']);
+});
+
+test('a file that is not a list of cards is refused with a reason', () => {
+  const refused = (text, pattern, code = 400) => assert.throws(() => previewFile(text, db), (e) => e.status === code && pattern.test(e.message));
+  refused('', /empty/);
+  refused('\n\n', /empty/);
+  refused('just some words\nand more\n', /no column of Chinese/);
+  refused('Word,Meaning\n', /holds no cards/);
+  refused('Word\n\uFFFD\uFFFD\n', /CSV UTF-8/);
+  refused(undefined, /No file/);
+  refused('好'.repeat(MAX_FILE / 3 + 1), /larger than 20 MB.*MAX_FILE/, 413);
+});
+
+test('adding: every new card or none, as ordinary new cards of your own, with the tags', () => {
+  createNote({ hanzi: '你好', english: 'hello' }, db);
+  try {
+    const file = 'Word,Pinyin,Meaning,Notes,Tags\n苹果,píngguǒ,apple,red,fruit\n你好,,hi,,\n香蕉,,,,\n';
+    const before = counts(Date.now(), db);
+    const done = importFile(file, { tags: ['from file'] }, db);
+    assert.deepEqual([done.added, done.have, done.rows], [2, 1, 3]);
+    const note = (hanzi) => getNote(db.prepare('SELECT id FROM notes WHERE hanzi = ?').get(hanzi).id, db);
+    const apple = note('苹果'), banana = note('香蕉');
+    assert.deepEqual([apple.pinyin, apple.english, apple.notes, apple.source, apple.needs_check], ['píng guǒ', 'apple', 'red', 'import', 0]);
+    assert.deepEqual(apple.tags.map((t) => t.name ?? t).sort(), ['from file', 'fruit']);
+    assert.deepEqual([banana.english, banana.needs_check], ['banana', 1], 'a dictionary meaning is flagged');
+    assert.equal(note('你好').english, 'hello', 'a card you have is left as it is');
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM cards WHERE state = 0 AND note_id IN (?, ?)").get(apple.id, banana.id).n, 6, 'three new cards each');
+    assert.ok(counts(Date.now(), db).new >= before.new, 'they join the new cards under your own daily limit');
+    // again: nothing new, and it says so instead of doing nothing silently
+    assert.throws(() => importFile(file, {}, db), (e) => e.status === 409 && /no card you do not already have/.test(e.message));
+    assert.throws(() => importFile('Word\n梨\n', { tags: 'fruit' }, db), (e) => e.status === 400);
+  } finally { tidy(); }
+});
+
+test('more new cards than ASK_ABOVE are added only when the page has asked', () => {
+  // 20,001 different "words": two characters each, taken from a run of the Chinese block
+  const word = (i) => String.fromCodePoint(0x4e00 + Math.floor(i / 200), 0x5000 + (i % 200));
+  const file = 'Word,Meaning\n' + Array.from({ length: ASK_ABOVE + 1 }, (_, i) => `${word(i)},meaning ${i}`).join('\n');
+  try {
+    assert.throws(() => importFile(file, {}, db), (e) => e.status === 409 && /20001 cards/.test(e.message));
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM notes').get().n, 0, 'refused whole');
+    assert.equal(importFile(file, { sure: true }, db).added, ASK_ABOVE + 1);
+  } finally { db.exec('DELETE FROM notes'); }
+});

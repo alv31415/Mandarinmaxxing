@@ -43,18 +43,26 @@ function whyBox(text, offline) {
     const path = '/why?text=' + encodeURIComponent(text);
     // nothing to show at all; called with the error when a request failed, which goes to the console
     const giveUp = (e) => { if (e) console.error(e); if (!offline) box.hidden = true; };
+    const askButton = h('button', { class: 'btn quiet small', title: 'One small request to the AI; the answer is then kept', onclick: (e) => askAi(e.target, async () => {
+      const r = await api('GET', path);
+      if (r.source === 'ai') show(r); else toast(r.aiError || 'The AI could not explain this one.');
+    }).catch((err) => toast(err.message)) }, `Ask ${session.aiName} why`);
+    /** The dictionary's answer (or nothing) with the button under it. */
+    const offerButton = (why = offline) => {
+      body.textContent = why || '';
+      box.hidden = false;
+      opinion.replaceChildren(askButton);
+    };
     if (session.settings.autoWhy) {
-      api('GET', path).then((r) => { if (r.why) show(r); else giveUp(); }, giveUp);
+      // Asked at once. If that fails (no connection, a bad key), the button takes its place, and
+      // pressing it says what went wrong; a failure with nothing on screen would look like no AI at all.
+      api('GET', path).then((r) => {
+        if (r.source === 'ai') show(r); else offerButton(r.why);
+      }, (e) => { console.error(e); offerButton(); });
     } else {
-      const askButton = h('button', { class: 'btn quiet small', title: 'One small request to the AI; the answer is then kept', onclick: (e) => askAi(e.target, async () => {
-        const r = await api('GET', path);
-        if (r.source === 'ai') show(r); else toast(r.aiError || 'The AI could not explain this one.');
-      }).catch((err) => toast(err.message)) }, `Ask ${session.aiName} why`);
       api('GET', path + '&ai=saved').then((r) => {
-        if (r.source === 'ai') { show(r); return; }   // explained before: shown at once
-        if (r.why) body.textContent = r.why; else body.textContent = '';
-        box.hidden = false;
-        opinion.replaceChildren(askButton);
+        if (r.source === 'ai') show(r); // explained before: shown at once
+        else offerButton(r.why);
       }, giveUp);
     }
   }

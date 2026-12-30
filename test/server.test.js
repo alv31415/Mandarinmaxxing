@@ -134,6 +134,18 @@ test('addresses that can spend AI credits answer only the app\'s own pages; ever
   assert.equal(await status(grammar, page), 200);
   assert.equal(await status(grammar + '&ai=saved'), 200);                 // these two never send a request, so anyone local may look
   assert.equal(await status(grammar + '&ai=0'), 200);
+  // the addresses that ask the AI through a button want the mark as well; what does not ask the AI does not
+  const post = async (path, body, headers = {}) => (await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })).status;
+  const asking = [
+    ['/api/draft', { hanzi: '你好' }], ['/api/texts/preview', { title: 't', text: '你好', ai: true }],
+    ['/api/why/rewrite', { text: '好', current: 'x' }], ['/api/grammar/rewrite', { text: '我很好', current: 'x' }],
+    ['/api/suggestions/generate', {}], ['/api/notes/1/examples', {}],
+  ];
+  for (const [path, body] of asking) assert.equal(await post(path, body), 403, path);
+  // with the mark they get past the check (what they answer then depends on the AI, which the tests have none of)
+  for (const [path, body] of asking) assert.notEqual(await post(path, body, page), 403, path);
+  assert.equal(await post('/api/draft', { hanzi: '你好', ai: false }), 200, 'the dictionary\'s draft spends nothing');
+  assert.equal(await post('/api/texts/preview', { title: 't', text: '你好' }), 200, 'so does the dictionary\'s translation');
   assert.equal(await status('/api/stats'), 200);                          // reading your data by hand still works
   for (const path of ['/api/stats', '/', '/api/nope', '/api/backup']) {
     assert.equal((await fetch(base + path)).headers.get('x-content-type-options'), 'nosniff', path);

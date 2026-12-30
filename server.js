@@ -61,13 +61,18 @@ function topUp(now = Date.now()) {
 }
 
 /**
- * For the two addresses that can spend AI credits on a plain GET. A link to one of them, clicked
- * in a mail or a chat, would otherwise make a paid request with nothing asked of you. The app's
- * own pages mark their requests (public/ui/api.js); a link or a typed address cannot.
+ * For the addresses that can spend AI credits. The check on where a request comes from (further
+ * down) already refuses other websites, but not a plain link: one to /api/why?text=…, clicked in a
+ * mail or a chat, reaches the server looking just like an address typed by hand, and would make a
+ * paid request with nothing asked of you. The app's own pages mark their requests with a header
+ * (public/ui/api.js); a link or a typed address cannot. Every address that asks the AI wants the
+ * mark, also the ones a link cannot reach: a second lock costs nothing here.
  */
 function onlyFromThePage(fromPage) {
-  if (!fromPage) throw httpError(403, 'This address can ask the AI, which costs credits, so it only answers the app\'s own pages.');
+  if (!fromPage) throw httpError(403, 'This address can ask the AI, which costs credits, so it only answers the app\'s own pages. If you see this in the app itself, reload the page.');
 }
+/** Wraps a route that always asks the AI, so that it answers only the app's own pages. */
+const fromPageOnly = (handler) => (request) => { onlyFromThePage(request.fromPage); return handler(request); };
 
 const reviewNumbers = (now, tag) => {
   const inScope = counts(now, db, tag);
@@ -143,7 +148,7 @@ const routes = [
     };
   }],
   ['PUT', '/api/notes/:id', ({ params, body }) => updateNote(id(params.id), body)],
-  ['POST', '/api/notes/:id/examples', ({ params }) => generateExamples(id(params.id))],
+  ['POST', '/api/notes/:id/examples', fromPageOnly(({ params }) => generateExamples(id(params.id)))],
   ['DELETE', '/api/notes/:id', done(({ params }) => deleteNote(id(params.id)))],
   ['POST', '/api/starter', () => addStarterDeck()],
 
@@ -152,7 +157,11 @@ const routes = [
   ['DELETE', '/api/tags/:id', done(({ params }) => deleteTag(id(params.id)))],
 
   ['GET', '/api/texts', () => listTexts()],
-  ['POST', '/api/texts/preview', ({ body }) => previewText({ title: body.title, text: body.text, ai: body.ai === true, typed: body.typed })],
+  ['POST', '/api/texts/preview', ({ body, fromPage }) => {
+    const ai = body.ai === true; // "Translate with AI"; without it the dictionary answers
+    if (ai) onlyFromThePage(fromPage);
+    return previewText({ title: body.title, text: body.text, ai, typed: body.typed });
+  }],
   ['POST', '/api/texts', ({ body }) => createText(body)],
   ['GET', '/api/texts/:id', ({ params }) => {
     const text = getText(id(params.id));
@@ -177,7 +186,11 @@ const routes = [
     if (ai === true) onlyFromThePage(fromPage); // the other two never send a request
     return sentenceNotes(query.get('text'), { ai });
   }],
-  ['POST', '/api/draft', ({ body }) => draft(body.hanzi, { ai: body.ai !== false })],
+  ['POST', '/api/draft', ({ body, fromPage }) => {
+    const ai = body.ai !== false;
+    if (ai) onlyFromThePage(fromPage);
+    return draft(body.hanzi, { ai });
+  }],
 
   // What you think of what the AI wrote (lib/opinions.js). With ?text= it answers for that one text.
   ['GET', '/api/opinions', ({ query }) => (query.get('text')
@@ -188,8 +201,8 @@ const routes = [
   // "Write it again": `current` is the answer on screen; the new one replaces the saved one, and
   // comes with `undo`, the key that puts the replaced one back. `again`: another try at the same rewrite.
   ['POST', '/api/answers/undo', ({ body }) => ({ ok: undoRewrite(String(body.key ?? '')) })],
-  ['POST', '/api/why/rewrite', ({ body }) => why(body.text, { rewrite: String(body.current ?? ''), again: body.again === true })],
-  ['POST', '/api/grammar/rewrite', ({ body }) => sentenceNotes(body.text, { rewrite: String(body.current ?? ''), again: body.again === true })],
+  ['POST', '/api/why/rewrite', fromPageOnly(({ body }) => why(body.text, { rewrite: String(body.current ?? ''), again: body.again === true }))],
+  ['POST', '/api/grammar/rewrite', fromPageOnly(({ body }) => sentenceNotes(body.text, { rewrite: String(body.current ?? ''), again: body.again === true }))],
 
   ['GET', '/api/stats', () => stats()],
 
@@ -215,10 +228,10 @@ const routes = [
     reps: Number.isInteger(body.reps) ? body.reps : null, practice: body.practice === true,
   })],
   ['GET', '/api/suggestions', () => ({ connected: storedSuggestions(), offline: offlineSuggestions() })],
-  ['POST', '/api/suggestions/generate', async ({ body }) => aiSuggestions({
+  ['POST', '/api/suggestions/generate', fromPageOnly(({ body }) => aiSuggestions({
     focusNoteId: optionalId(body.noteId),
     tagId: optionalId(body.tagId),
-  })],
+  }))],
   // without an API key: a prompt to copy into any chatbot, and its answer pasted back
   ['GET', '/api/suggestions/prompt', ({ query }) => ({ prompt: suggestionPrompt({ tagId: optionalId(query.get('tag')) }) })],
   ['GET', '/api/suggestions/instructions', () => ({ standard: SUGGEST_INSTRUCTIONS })],

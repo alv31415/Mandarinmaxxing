@@ -10,6 +10,7 @@ import { nextCard, answer, undo, counts, nextDue } from './lib/scheduler.js';
 import { breakdown, charDetail } from './lib/breakdown.js';
 import { describe, draft, why } from './lib/lookup.js';
 import { stats } from './lib/stats.js';
+import { lookalikes, recordMixup } from './lib/similar.js';
 import { offlineSuggestions, storedSuggestions, aiSuggestions, suggestionPrompt, pasteSuggestions, dismissSuggestion } from './lib/suggest.js';
 import { aiState, setApiKey, undoRewrite } from './lib/ai.js';
 import { SUGGEST_INSTRUCTIONS } from './lib/prompts.js';
@@ -128,13 +129,18 @@ const routes = [
     expectReps: Number.isInteger(body.reps) ? body.reps : null,
   }))],
   ['POST', '/api/review/undo', () => ({ cardId: undo() })],
+  // a wrong typed answer: was it another word? Then the pair is remembered (lib/similar.js)
+  ['POST', '/api/review/mixup', ({ body }) => ({ mixup: recordMixup(id(body.noteId), body.typed) })],
 
   ['GET', '/api/notes', ({ query }) => listNotes(query.get('q') || '', optionalId(query.get('tag')))],
   ['POST', '/api/notes', ({ body }) => getNote(createNote(body))],
   ['GET', '/api/notes/:id', ({ params }) => {
     const note = getNote(id(params.id));
     if (!note) throw httpError(404, 'No such card.');
-    return { note, tree: breakdown(note.hanzi, undefined, note.pinyin), examples: examplesFor(note.id) };
+    return {
+      note, tree: breakdown(note.hanzi, undefined, note.pinyin), examples: examplesFor(note.id),
+      lookalikes: lookalikes(note.hanzi, { noteId: note.id, pinyin: note.pinyin }),
+    };
   }],
   ['PUT', '/api/notes/:id', ({ params, body }) => updateNote(id(params.id), body)],
   ['POST', '/api/notes/:id/examples', ({ params }) => generateExamples(id(params.id))],

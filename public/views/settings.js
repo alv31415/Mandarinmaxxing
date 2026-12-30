@@ -154,6 +154,7 @@ export async function settingsView(ctx) {
     checkbox('toneColors', 'Colour characters and pinyin by tone'),
     checkbox('showPinyinOnFront', 'Show pinyin on the question side of Chinese → English cards'),
     checkbox('autoSpeak', 'Say the Chinese out loud when the answer is shown'),
+    checkbox('mixUps', 'Show “Easy to mix up”: cards of yours that look or sound like the one in front of you'),
     h('p', { class: 'muted small' }, 'The voice is the one built into this computer. ', speakButton('你好，我们开始学习吧', { label: 'Try it' })),
     h('h2', {}, 'AI (optional)'),
     aiBox,

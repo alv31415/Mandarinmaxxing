@@ -5,6 +5,7 @@ import { h } from './dom.js';
 import { api } from './api.js';
 import { session, toast, formValues, saveOnEnter, escapeTo, deckChanged, askAi } from './common.js';
 import { tagEditor } from './tags.js';
+import { compareBox } from './compare.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
 import { HAN } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
@@ -28,6 +29,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
   };
   const tags = tagEditor([], await api('GET', '/tags'));
   const status = h('span', { class: 'muted small' });
+  const similar = h('div'); // the cards you have that the typed text is easy to take for
   const draftButton = h('button', { class: 'btn', onclick: draft }, `Draft with ${session.aiName}`);
   const saveButton = h('button', { class: 'btn primary', onclick: save }, 'Save card');
 
@@ -48,6 +50,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     if (![...typed].some((c) => HAN.test(c))) {
       onBreakdown(null);
       status.textContent = '';
+      similar.replaceChildren();
       saveButton.disabled = false;
       awaitingLookup = false;
       return;
@@ -61,6 +64,8 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     else if (r.exact) status.textContent = 'Filled from the dictionary.';
     else status.textContent = 'Dictionary guess, word by word — check it or use the Draft button.';
     saveButton.disabled = Boolean(r.noteId);
+    similar.replaceChildren(...(r.lookalikes.length
+      ? [compareBox({ hanzi: r.text }, r.lookalikes, { title: 'Easy to mix up with a card you have' })] : []));
     onBreakdown(r.tree);
   }
 
@@ -106,6 +111,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     edited = { pinyin: false, english: false };
     onBreakdown(null);
     status.textContent = '';
+    similar.replaceChildren();
     fields.hanzi.focus();
   }
 
@@ -130,7 +136,8 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
       saveButton,
       onCancel ? h('button', { class: 'btn', onclick: onCancel }, 'Cancel') : null,
       session.ai ? draftButton : null,
-      status));
+      status),
+    similar);
 
   if (onCancel) escapeTo(el, onCancel);
 

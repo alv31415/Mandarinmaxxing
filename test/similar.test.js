@@ -1,0 +1,115 @@
+// "Easy to mix up" (lib/similar.js): which words count as alike, what a card is shown beside, and
+// what a wrong typed answer leaves behind.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withServer } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { openDb, setSettings } from '../lib/db.js';
+import { createNote, deleteNote } from '../lib/notes.js';
+import { nextCard } from '../lib/scheduler.js';
+import { describe } from '../lib/lookup.js';
+import { stats } from '../lib/stats.js';
+import { shapeAlike, compare, lookalikes, recordMixup } from '../lib/similar.js';
+
+const word = (key, pinyin) => ({ key, pinyin });
+const add = (hanzi, pinyin, english) => createNote({ hanzi, pinyin, english });
+const studied = (noteId) => openDb().prepare('UPDATE cards SET state = 2 WHERE note_id = ?').run(noteId);
+
+test('two characters look alike when they differ by a radical, share their parts, or are a known pair', () => {
+  assert.match(shapeAlike('请', '清'), /both contain 青/, 'the same character with another radical');
+  assert.match(shapeAlike('很', '跟'), /both contain 艮/);
+  assert.equal(shapeAlike('未', '末'), 'similar shape', 'written down: a stroke apart');
+  assert.equal(shapeAlike('人', '入'), 'similar shape');
+  assert.equal(shapeAlike('己', '已'), 'similar shape');
+  assert.equal(shapeAlike('加', '另'), 'built from the same parts');
+  // a part that hundreds of characters use makes nothing look alike
+  for (const [a, b] of [['他', '们'], ['你', '好'], ['欢', '对'], ['河', '海'], ['吃', '喝'], ['好', '好']]) {
+    assert.equal(shapeAlike(a, b), null, a + b);
+  }
+});
+
+test('two words are compared by shape, by sound and by order', () => {
+  assert.deepEqual(compare(word('他', 'tā'), word('她', 'tā')), { kind: 'shape', why: 'similar shape: both contain 也; same sound' });
+  assert.deepEqual(compare(word('买', 'mǎi'), word('卖', 'mài')), { kind: 'shape', why: 'similar shape; same sound, different tone' });
+  assert.deepEqual(compare(word('是', 'shì'), word('十', 'shí')), { kind: 'sound', why: 'same sound, different tone' });
+  assert.deepEqual(compare(word('眼睛', 'yǎn jing'), word('眼镜', 'yǎn jìng')), { kind: 'sound', why: 'same sound, different tones' });
+  assert.deepEqual(compare(word('蜜蜂', 'mì fēng'), word('蜂蜜', 'fēng mì')), { kind: 'order', why: 'same characters, different order' });
+  assert.equal(compare(word('他们', 'tā men'), word('她们', 'tā men')).kind, 'shape', 'one character of a word differs');
+  // not alike: other sounds, other lengths, the same word, pinyin that does not fit, sentences
+  assert.equal(compare(word('你好', 'nǐ hǎo'), word('再见', 'zài jiàn')), null);
+  assert.equal(compare(word('他', 'tā'), word('他们', 'tā men')), null);
+  assert.equal(compare(word('他', 'tā'), word('他', 'tā')), null);
+  assert.equal(compare(word('是', 'shì'), word('十', '')), null);
+  assert.equal(compare(word('我是他的朋友', 'wǒ shì tā de péng you'), word('我是她的朋友', 'wǒ shì tā de péng you')), null);
+});
+
+test('a card is shown beside the cards it resembles; a review only beside the ones already studied', () => {
+  const he = add('他', 'tā', 'he'), she = add('她', 'tā', 'she'), it = add('它', 'tā', 'it');
+  add('你好', 'nǐ hǎo', 'hello');
+  const shown = lookalikes('他', { noteId: he, pinyin: 'tā' });
+  assert.deepEqual(shown.map((l) => l.word), ['她', '它'], 'alike in two ways before alike in one');
+  assert.deepEqual(shown[0], { word: '她', pinyin: 'tā', english: 'she', noteId: she, kind: 'shape', why: 'similar shape: both contain 也; same sound', times: 0 });
+  assert.equal(shown[1].noteId, it);
+  // in a review, a word you have not met yet is not put next to the answer
+  assert.deepEqual(lookalikes('他', { noteId: he, pinyin: 'tā', studiedOnly: true }), []);
+  studied(it);
+  assert.deepEqual(lookalikes('他', { noteId: he, pinyin: 'tā', studiedOnly: true }).map((l) => l.word), ['它']);
+  const card = nextCard(Date.now() + 1000);
+  assert.ok(Array.isArray(card.lookalikes), 'every card to review says what it is easy to take for');
+  // the Add form: text that is not a card yet is compared with your cards, with the dictionary's pinyin
+  assert.deepEqual(describe('牠').lookalikes.map((l) => l.word).sort(), ['他', '她', '它'].sort());
+  assert.deepEqual(describe('再见').lookalikes, []);
+  // switched off in Settings, nothing is shown anywhere
+  setSettings({ mixUps: false });
+  assert.deepEqual(lookalikes('他', { noteId: he, pinyin: 'tā' }), []);
+  assert.deepEqual(describe('牠').lookalikes, []);
+});
+
+test('a wrong typed answer that is another word is remembered, and the two are shown together from then on', () => {
+  const buy = add('买', 'mǎi', 'to buy'), very = add('很', 'hěn', 'very'), root = add('根', 'gēn', 'root');
+  const hello = add('你好', 'nǐ hǎo', 'hello'), bye = add('再见', 'zài jiàn', 'goodbye');
+  // not another word: right, only the tones off, nothing typed, nonsense
+  for (const typed of ['mai3', 'mai4', 'mai', '', 'zzz', 'xyz1']) assert.equal(recordMixup(buy, typed), null, typed);
+  assert.equal(openDb().prepare('SELECT COUNT(*) n FROM mixups').get().n, 0);
+
+  // pinyin of another card
+  assert.deepEqual(recordMixup(very, 'gen1'), { word: '根', pinyin: 'gēn', english: 'root', noteId: root });
+  assert.deepEqual(recordMixup(very, 'gēn'), { word: '根', pinyin: 'gēn', english: 'root', noteId: root });
+  // characters of another card, however unlike the answer
+  assert.equal(recordMixup(hello, '再见').noteId, bye);
+  // characters of a word that is not a card, but is a real word resembling the answer
+  assert.deepEqual(recordMixup(buy, '卖'), { word: '卖', pinyin: 'mài', english: recordMixup(buy, '卖').english, noteId: null });
+  assert.equal(recordMixup(buy, '猫'), null, 'a real word that is nothing like the answer is a slip');
+
+  const beside = lookalikes('很', { noteId: very, pinyin: 'hěn' });
+  assert.deepEqual([beside[0].word, beside[0].times, beside[0].why], ['根', 2, 'similar shape: both contain 艮']);
+  // the other card shows it too, and a pair that is not alike in any way says why it is there
+  assert.deepEqual(lookalikes('根', { noteId: root, pinyin: 'gēn' }).map((l) => [l.word, l.times]), [['很', 2]]);
+  assert.deepEqual(lookalikes('你好', { noteId: hello, pinyin: 'nǐ hǎo' }).map((l) => [l.word, l.why, l.times]), [['再见', 'you have given one for the other', 1]]);
+  assert.deepEqual(lookalikes('买', { noteId: buy, pinyin: 'mǎi' }).map((l) => [l.word, l.noteId, l.times]), [['卖', null, 2]]);
+
+  // several cards with the sounds typed and no tones to choose by: no guess
+  add('跟', 'gēn', 'with'); add('亘', 'gèn', 'extending');
+  assert.equal(recordMixup(very, 'gen'), null);
+  assert.equal(recordMixup(very, 'gen4').word, '亘', 'the tone typed says which');
+
+  const table = stats().mixups;
+  assert.deepEqual(table.map((m) => m.hanzi + m.otherHanzi + m.count).slice(0, 2).sort(), ['买卖2', '很根2'].sort(), 'the most frequent first');
+  assert.equal(table.find((m) => m.otherHanzi === '卖').otherId, null);
+  // deleting a card takes its mix-ups with it
+  deleteNote(very);
+  assert.equal(openDb().prepare('SELECT COUNT(*) n FROM mixups WHERE note_id = ?').get(very).n, 0);
+});
+
+test('the routes: a card comes with its look-alikes, and a mix-up is recorded', async () => {
+  const he = add('他', 'tā', 'he'), she = add('她', 'tā', 'she');
+  await withServer(async ({ base }) => {
+    const note = await (await fetch(`${base}/api/notes/${he}`)).json();
+    assert.deepEqual(note.lookalikes.map((l) => l.noteId), [she]);
+    const sent = await fetch(`${base}/api/review/mixup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ noteId: he, typed: '她' }) });
+    assert.equal((await sent.json()).mixup.noteId, she);
+    const none = await fetch(`${base}/api/review/mixup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ noteId: he, typed: 'ta1' }) });
+    assert.equal((await none.json()).mixup, null);
+    const saved = await fetch(`${base}/api/settings`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mixUps: false }) });
+    assert.equal((await saved.json()).mixUps, false);
+  });
+});

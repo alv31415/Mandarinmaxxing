@@ -57,6 +57,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `lib/stats.js` | Statistics |
 | `lib/suggest.js` | Suggestions: offline, via the AI, or pasted back from a chatbot |
 | `lib/tones.js` | The Tones page: which tone pair to ask next, with which word, and what your answer does to its schedule |
+| `lib/similar.js` | "Easy to mix up": which of your cards look or sound like another, and the words you typed in place of another |
 | `lib/wordlists.js` | Ready-made word lists (HSK 1, …): the catalogue, fetching one, turning its words into cards a few a day, "check what I already know" |
 | `lib/prompts.js` | What the AI is asked, and the form its answer must have |
 | `lib/opinions.js` | Your thumbs up and down on what the AI wrote, and how they are told to it |
@@ -81,6 +82,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/ui/grammar.js` | The "How this sentence works" box under a breakdown |
 | `public/ui/opinion.js` | The two thumbs under something the AI wrote, and "Write it again" |
 | `public/ui/examples.js` | The "In context" list of example sentences |
+| `public/ui/compare.js` | The "Easy to mix up" box |
 | `public/ui/wordlists.js` | The "Word lists" part of the Discover page |
 | `public/ui/tags.js`, `hints.js` | The tag picker; the first-visit hints |
 | `public/style.css` | All styling |
@@ -161,6 +163,7 @@ sqlite> .quit
 | `settings` | One setting | `key`, `value` |
 | `tone_pairs` | A tone pair you have met on the Tones page | `pair`, and the same scheduling fields as a card |
 | `tone_answers` | One answer on the Tones page | `ts`, `pair`, `heard`, `right`, `word`, `practice` |
+| `mixups` | A word you typed in place of a card's answer | `note_id`, `word`, `count`, `last_at` |
 
 **Why notes and cards are separate.** A phrase has one set of facts (characters, pinyin, meaning) but several things to remember, and you forget them at different rates. So each gets its own card with its own schedule, told apart by `cards.direction`:
 
@@ -396,6 +399,18 @@ The Tones page trains the ear: a two-syllable word is read aloud, and you say wh
 **Heard, not written.** A pair is named by what is heard. Two third tones in a row are said rising-then-low, so 你好 (written 3 + 3) is asked as 2 + 3, and 不 before a fourth tone is said bú. `wordTones()` works this out and writes the note shown with the answer; answering "3 + 3" to a word written that way counts as right, since it means you know the word. Words with 一 are left out: its tone changes too, but not in dates and numbers, and guessing wrong would teach a mistake.
 
 **The record.** Every answer goes into `tone_answers` (the pair played, the pair chosen). From it the page's table shows the share of right answers per pair and what each is most often mistaken for. "Practise more" asks extra questions, weighted towards the pairs you get wrong; they are recorded but leave the schedule alone. After a wrong answer the page offers a word of the pair you chose, to hear the two side by side.
+
+### Easy to mix up (`lib/similar.js`)
+
+A box that puts a word next to the ones it is easily taken for. It appears with the answer in Review, on a card's page, in the side panel, and on the Add form while you type. A switch in Settings turns it off.
+
+**Only your own cards are compared**, and only short ones (up to four characters). A look-alike you have never met cannot confuse you, and in Review only the ones you have already studied are shown. `compare()` knows three kinds of likeness:
+
+- **Shape.** One character differs, and the two characters look alike (`shapeAlike()`). That is true of the same character with another radical (请 清 情: the character table gives each one's parts and its radical), of two characters built from the same parts, and of a written-down list of well-known pairs a stroke apart (人 入, 己 已), which the data cannot find because such characters have no parts. Sharing just any part is not enough: a part that hundreds of characters use (亻, 口) makes nothing look alike, so the shared part must be one that few characters have.
+- **Sound.** The same syllables, with the same tones (他 她) or with other tones (买 卖).
+- **Order.** The same characters the other way round (蜜蜂 蜂蜜).
+
+**Your own mistakes.** When a typed answer in Review is wrong, the page asks `/api/review/mixup` whether what you typed is another word: one of your cards (by its characters or its pinyin), or a dictionary word resembling the answer. If so, `recordMixup()` counts the pair in the `mixups` table, the box shows it at once ("you just gave this one"), and from then on the two cards are shown together, whether or not they are alike. Pinyin that fits several of your cards, with no tones to choose by, is not guessed at. The Stats page lists the pairs you mix up most.
 
 ## 8. The AI (`lib/ai.js` and `lib/prompts.js`)
 

@@ -152,14 +152,14 @@ Running it again is safe: cards you already have are skipped. Other export forma
 
 | Page | What it is for |
 |---|---|
-| **Review** | Study the cards that are due, all of them or one tag at a time. `Space` flips, `1`–`4` grade, `u` undoes, `t` switches typing mode, `b` shows the breakdown, `p` plays the Chinese again. The answer side says the Chinese out loud and lists example sentences that use the word. Listening cards play the sound only and ask you to type what you heard. From the breakdown you can add a new card or edit an existing one in a side panel, without leaving the review. |
+| **Review** | Study the cards that are due, all of them or one tag at a time. `Space` flips, `1`–`4` grade, `u` undoes, `t` switches typing mode, `b` shows the breakdown, `p` plays the Chinese again. The answer side says the Chinese out loud and lists example sentences that use the word. An "Easy to mix up" box puts it beside cards of yours that look or sound like it (请 and 清, 买 and 卖), and beside any word you typed in its place by mistake; Settings can switch the box off. Listening cards play the sound only and ask you to type what you heard. From the breakdown you can add a new card or edit an existing one in a side panel, without leaving the review. |
 | **Cards** | Search, open, edit and delete everything in your deck. Pinyin can be typed without tones (`huang mao` finds 黄毛). Group cards with tags of your own ("colours", "top 100"); a card can have several. |
 | **Add** | Type a phrase; see its breakdown and which parts you already know; save it as a card. |
 | **Texts** | Learn a passage by heart. Paste a poem, song or dialogue, put one line per row, and save: each line becomes a card, and "what comes next" cards show you the lines before and ask for the following one. |
 | **Tones** | Ear training. You hear a two-syllable word and say which tone each syllable has. The app schedules the tone pair (rising then falling, say), not the word, so each time it is a different word, and a pair you mishear comes back sooner. Works offline, with words from your cards and the common-word lists. |
 | **Discover** | Ready-made word lists to fetch (HSK 1 to 9), and suggestions based on your cards: semantic ones from an AI (with an API key, or through any chatbot), and offline ones built from characters you know. |
 | **Stats** | Review activity, radicals and components across your deck, hardest cards. |
-| **Settings** | New cards per day (separately for your own cards, word lists and texts), directions, listening cards on or off, speaking the answer out loud, target recall, tone colours, how deep a breakdown opens, and whether the AI is asked "why is it built this way" as soon as you open a character (off to start with: a button asks). |
+| **Settings** | New cards per day (separately for your own cards, word lists and texts), directions, listening cards on or off, speaking the answer out loud, the "Easy to mix up" box, target recall, tone colours, how deep a breakdown opens, and whether the AI is asked "why is it built this way" as soon as you open a character (off to start with: a button asks). |
 
 ### Word lists
 

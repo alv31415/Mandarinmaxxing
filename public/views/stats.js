@@ -86,6 +86,16 @@ export async function statsView(ctx) {
     ? h('table', {}, headerRow('Card', 'Direction', 'Attempts', 'Forgot', 'Avg. time', 'Stability'), s.cards.map(difficultyRow))
     : h('p', { class: 'muted' }, 'Appears after your first reviews.');
 
+  const mixupRow = (m) => h('tr', {},
+    h('td', { class: 'zh' }, h('a', { href: '#/note/' + m.noteId }, m.hanzi)), h('td', {}, m.english),
+    h('td', { class: 'zh' }, m.otherId ? h('a', { href: '#/note/' + m.otherId }, m.otherHanzi) : m.otherHanzi), h('td', {}, m.otherEnglish),
+    h('td', {}, m.count));
+  const mixups = !s.mixups.length ? null : [
+    h('h2', {}, 'Words you mix up'),
+    h('p', { class: 'muted small' }, 'Typed answers in Review that were wrong, but were another word. The two are shown side by side from then on.'),
+    h('table', {}, headerRow('Card', '', 'You answered', '', 'Times'), s.mixups.map(mixupRow)),
+  ];
+
   const hskRow = (r) => h('tr', {}, h('td', {}, hskLevel(r.level)), h('td', {}, r.known), h('td', {}, r.total));
 
   const activityTip = (r) => {
@@ -114,6 +124,7 @@ export async function statsView(ctx) {
     h('h2', {}, 'What your characters are made of'), tabs, partBox,
     byTag,
     h('h2', {}, 'Cards by difficulty'), byDifficulty,
+    mixups,
     h('h2', {}, 'HSK words in your deck'),
     h('table', {}, headerRow('Level', 'In your deck', 'Words at this level'), s.hsk.map(hskRow)));
 }

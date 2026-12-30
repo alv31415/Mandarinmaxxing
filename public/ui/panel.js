@@ -8,6 +8,7 @@ import { cardEditor, memoryTable } from './card-editor.js';
 import { cardForm } from './card-form.js';
 import { speakButton } from './speak.js';
 import { examplesBox } from './examples.js';
+import { compareBox } from './compare.js';
 import { opinionBar, undoRewrite } from './opinion.js';
 import { HAN, cardKey } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
@@ -160,7 +161,7 @@ export async function openCardPanel(noteId, { back = closePanel, focus = false, 
     if (stillLatest()) toast('That card no longer exists.');
     return;
   }
-  const { note, examples } = data;
+  const { note, examples, lookalikes } = data;
   // After a delete there is nothing to go back to: the item behind may be the deleted card itself.
   const editor = await cardEditor({ note, onSaved: back, onCancel: back, onDeleted: () => { onDeleted(note.id); closePanel(); } });
   if (!stillLatest()) return;
@@ -169,6 +170,7 @@ export async function openCardPanel(noteId, { back = closePanel, focus = false, 
     panelHeader('your card'),
     h('div', { class: 'glyph' }, zh(note.hanzi, note.pinyin), speakButton(note.hanzi)),
     h('p', {}, note.english),
+    lookalikes.length ? compareBox({ hanzi: note.hanzi }, lookalikes) : null,
     h('h2', {}, 'In context'),
     examplesBox(note.id, examples),
     h('h2', {}, 'Memory'),

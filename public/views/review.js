@@ -10,6 +10,7 @@ import { openCardPanel } from '../ui/panel.js';
 import { speak, speakButton } from '../ui/speak.js';
 import { exampleList } from '../ui/examples.js';
 import { grammarBox } from '../ui/grammar.js';
+import { compareBox } from '../ui/compare.js';
 import { applyRoles, treeWithRoles } from '../shared/tree-roles.js';
 import { checkTyped, compareTyped } from '../shared/pinyin.js';
 import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction, sameCardAsLeft, faceOf } from '../shared/review-logic.js';
@@ -37,6 +38,7 @@ export async function reviewView(ctx) {
   let verdict = null;    // result of checking a typed answer: 'ok' | 'near' | 'no' | null
   let typedParts = null; // what was typed, cut into pieces marked right or wrong, to show beside the answer
   let draft = '';        // what is in the answer box, not yet checked
+  let mixup = null;      // the word you gave instead, when a wrong typed answer was really another word
   let tree = null;       // the breakdown, once "Break down" was pressed
   let started = 0;       // when this card was shown, to record how long the answer took
   const saving = oneAtATime(); // an answer or an undo is being saved: a second press must not act a second time
@@ -53,7 +55,7 @@ export async function reviewView(ctx) {
   function keepPlace() {
     left = !card ? null : {
       cardId: card.id, reps: card.reps, face: faceOf(card),
-      flipped, verdict, typedParts, draft, treeState, treeOpen: Boolean(tree),
+      flipped, verdict, typedParts, draft, mixup, treeState, treeOpen: Boolean(tree),
       spent: Date.now() - started, // time on the card so far; the time spent elsewhere is not counted
     };
   }
@@ -92,13 +94,14 @@ export async function reviewView(ctx) {
     verdict = null;
     typedParts = null;
     draft = '';
+    mixup = null;
     tree = null;
     grammar = null;
     roles = null;
     treeState = newTreeState(session.settings.breakdownDepth);
     started = Date.now();
     if (resume && sameCardAsLeft(left, card)) {
-      ({ flipped, verdict, typedParts, draft, treeState } = left);
+      ({ flipped, verdict, typedParts, draft, mixup, treeState } = left);
       started = Date.now() - left.spent;
       const reopen = left.treeOpen;
       render();
@@ -139,6 +142,15 @@ export async function reviewView(ctx) {
     verdict = checkTyped(typed, card);
     typedParts = verdict ? compareTyped(typed, card) : null;
     flip();
+    if (verdict !== 'no') return;
+    // Wrong: was it another word? The server looks, and remembers the pair if so (lib/similar.js).
+    // The answer is already on screen; the word arrives a moment later and is added to it.
+    const shown = card;
+    api('POST', '/review/mixup', { noteId: shown.note_id, typed }).then((r) => {
+      if (!r.mixup || card !== shown) return; // nothing found, or you have moved on to the next card
+      mixup = r.mixup;
+      render();
+    }).catch(console.error); // the review goes on without it
   }
 
   function toggleMode() {
@@ -322,6 +334,11 @@ export async function reviewView(ctx) {
       },
     });
 
+    // Words it is easy to take this one for. The one you just typed comes first, even with the
+    // setting off: that is feedback on your answer, like the colours on what you typed.
+    const confusable = !flipped ? [] : [...(mixup ? [{ ...mixup, times: 1, why: 'you just gave this one' }] : []),
+      ...card.lookalikes.filter((l) => l.word !== mixup?.word)];
+
     const verdictText = { ok: 'Correct.', near: 'Right syllables, but check the tones.', no: 'Not quite.' }[verdict];
     const gradeButton = (g) => h('button', { class: 'btn' + (g === suggested ? ' suggested' : ''), onclick: () => grade(g) },
       h('b', {}, GRADE_NAMES[g], kbd(g)),
@@ -345,6 +362,7 @@ export async function reviewView(ctx) {
         h('div', { title: 'What you typed' }, typedParts.map((part) => h('span', { class: 'part ' + (part.mark || '') }, part.text))),
         h('div', { class: `verdict ${verdict}` }, verdictText)) : null,
       flipped ? h('div', { class: 'grades' }, [1, 2, 3, 4].map(gradeButton)) : null,
+      confusable.length ? compareBox(card, confusable) : null,
       h('div', { class: 'row spread under' },
         h('div', { class: 'row' },
           h('button', { class: 'btn quiet', onclick: toggleMode }, `Typing mode: ${mode === 'type' ? 'on' : 'off'}`, kbd('t')),

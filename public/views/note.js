@@ -9,6 +9,7 @@ import { cardEditor, memoryTable } from '../ui/card-editor.js';
 import { speakButton } from '../ui/speak.js';
 import { examplesBox } from '../ui/examples.js';
 import { grammarBox } from '../ui/grammar.js';
+import { compareBox } from '../ui/compare.js';
 import { applyRoles, treeWithRoles } from '../shared/tree-roles.js';
 
 export async function noteView(ctx) {
@@ -20,7 +21,7 @@ export async function noteView(ctx) {
     fill(ctx.page, h('p', {}, 'That card no longer exists. ', h('a', { href: '#/cards' }, 'Back to cards')));
     return;
   }
-  const { note, examples } = data;
+  const { note, examples, lookalikes } = data;
   let tree = data.tree;
 
   const suggestRelated = (e) => askAi(e.target, async () => {
@@ -74,6 +75,7 @@ export async function noteView(ctx) {
     note.needs_check
       ? h('p', { class: 'center' }, h('span', { class: 'chip flag' }, 'translation was auto-filled — edit or just save to confirm'))
       : null,
+    lookalikes.length ? compareBox({ hanzi: note.hanzi }, lookalikes) : null,
 
     h('h2', {}, 'Breakdown'),
     treeBox,

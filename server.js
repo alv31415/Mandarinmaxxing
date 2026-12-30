@@ -20,6 +20,7 @@ import { addOpinion, listOpinions, removeOpinion, opinionOn, opinionsTold } from
 import { examplesFor, generateExamples } from './lib/examples.js';
 import { previewText, createText, listTexts, getText, deleteText } from './lib/texts.js';
 import { listLists, fetchList, updateList, removeList, moreNow, feedLists, checkWords, judgeWord } from './lib/wordlists.js';
+import { nextTone, practiceTone, answerTone, toneState } from './lib/tones.js';
 import { httpError } from './lib/errors.js';
 import { fileURLToPath } from 'node:url';
 import { readFileSync, realpathSync } from 'node:fs';
@@ -199,6 +200,14 @@ const routes = [
   ['GET', '/api/lists/:id/check', ({ params, query }) => checkWords(params.id, { rest: query.get('rest') === '1' })],
   ['POST', '/api/lists/:id/check', ({ params, body }) => judgeWord(params.id, body.hanzi, body.knew, Date.now(), db, { rest: body.rest === true })],
 
+  // The Tones page: the next tone pair to hear, an extra one outside the schedule, your answer, and how things stand
+  ['GET', '/api/tones', () => toneState()],
+  ['GET', '/api/tones/next', ({ query }) => nextTone({ avoid: query.get('avoid') || '' })],
+  ['GET', '/api/tones/practice', ({ query }) => practiceTone({ pair: query.get('pair'), avoid: query.get('avoid') || '' })],
+  ['POST', '/api/tones/answer', ({ body }) => answerTone({
+    pair: body.pair, heard: body.heard, written: body.written, word: body.word,
+    reps: Number.isInteger(body.reps) ? body.reps : null, practice: body.practice === true,
+  })],
   ['GET', '/api/suggestions', () => ({ connected: storedSuggestions(), offline: offlineSuggestions() })],
   ['POST', '/api/suggestions/generate', async ({ body }) => aiSuggestions({
     focusNoteId: optionalId(body.noteId),

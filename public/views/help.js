@@ -35,6 +35,7 @@ export function helpView(ctx) {
       row('Cards', 'Search, open and edit your deck.'),
       row('Add', 'Make a new card from any Chinese word or phrase.'),
       row('Texts', 'Learn a passage by heart, line by line.'),
+      row('Tones', 'Train your ear: hear a word and say which tones it has.'),
       row('Discover', 'Ready-made word lists to fetch, and suggestions for what to learn next.'),
       row('Stats', 'Your activity, and the radicals and components in your deck.'),
       row('Settings', 'New cards per day, card directions, tone colours, and “Download a backup”.')),

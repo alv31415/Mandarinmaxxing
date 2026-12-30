@@ -284,6 +284,28 @@ input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API ke
 .reuse .word:hover { border-bottom-color: var(--accent); color: var(--accent); }
 .reuse .row { gap: 10px; align-items: baseline; }
 
+/* The Tones page */
+.tone-card { cursor: default; gap: 14px; }
+.tone-play { font-size: 34px; padding: 14px 26px; }
+.tone-plain { font-size: 28px; letter-spacing: .04em; }
+.tone-pair { font-size: 44px; font-weight: 600; }
+.tone-rows { display: grid; gap: 10px; }
+.tone-row { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.tone-row > span { width: 110px; text-align: right; }
+.tone-btn { display: flex; flex-direction: column; align-items: center; min-width: 74px; padding: 8px 6px; }
+.tone-btn span { font-size: 12px; color: var(--muted); }
+.tone-btn.on { border-color: var(--accent); background: var(--line); opacity: 1; }
+.tone-verdict { font-size: 18px; font-weight: 600; }
+.tone-verdict.ok { color: var(--t3); } .tone-verdict.no { color: var(--danger); }
+.tone-note { max-width: 46ch; }
+.tone-contrast { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px; }
+.tone-contrast .zh, .tone-card .zh { font-size: 26px; line-height: 1.9; }
+.tone-card .zh.big { font-size: 52px; line-height: 1.7; }
+.tone-table { margin-top: 24px; }
+.tone-table th { font-weight: 500; font-size: 12px; color: var(--muted); text-align: left; padding: 6px 4px; }
+.tone-table td { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: top; }
+.tone-table .btn { font-size: 13px; padding: 2px 4px; white-space: nowrap; }
+
 /* Discover: ready-made word lists */
 .wordlist p { margin: 6px 0; }
 .wordlist details p { margin: 4px 0 8px; max-width: 62ch; }

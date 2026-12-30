@@ -27,6 +27,10 @@ const HINTS = {
     'Paste a passage, put each line on its own row, and save. Every line becomes a card; extra “what comes next” '
     + 'cards show you the lines before and ask for the following one, which is what lets you recite the whole text.',
   ],
+  tones: () => [
+    'Ear training. You hear a word and say which tone each syllable has: press two numbers. What comes back is the '
+    + 'pair of tones, each time with a different word, and sooner the more often you mishear it. Nothing is shown until you have answered.',
+  ],
   stats: () => [
     'How much you review, which radicals and components keep turning up across your cards, and how far along each tag is.',
   ],

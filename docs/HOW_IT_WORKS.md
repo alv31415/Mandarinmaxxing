@@ -56,6 +56,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `lib/starter.js` | The example cards offered to a new user |
 | `lib/stats.js` | Statistics |
 | `lib/suggest.js` | Suggestions: offline, via the AI, or pasted back from a chatbot |
+| `lib/tones.js` | The Tones page: which tone pair to ask next, with which word, and what your answer does to its schedule |
 | `lib/wordlists.js` | Ready-made word lists (HSK 1, …): the catalogue, fetching one, turning its words into cards a few a day, "check what I already know" |
 | `lib/prompts.js` | What the AI is asked, and the form its answer must have |
 | `lib/opinions.js` | Your thumbs up and down on what the AI wrote, and how they are told to it |
@@ -68,7 +69,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 |---|---|
 | `public/index.html` | The fixed frame: header, navigation, and the empty `<main>` the pages are drawn into |
 | `public/app.js` | The router: which page to show for which address |
-| `public/views/*.js` | One file per page: `review`, `cards`, `note`, `add`, `texts` (the list and the paste form), `text` (one text), `discover`, `check` (a word list's "check what I already know"), `stats`, `settings`, `help` |
+| `public/views/*.js` | One file per page: `review`, `cards`, `note`, `add`, `texts` (the list and the paste form), `text` (one text), `discover`, `tones` (ear training), `check` (a word list's "check what I already know"), `stats`, `settings`, `help` |
 | `public/ui/dom.js` | `h()`, the function every element on screen is built with |
 | `public/ui/api.js` | `api()`, the function every request to the server goes through, and `apiOrNull()` for things that may have been deleted |
 | `public/ui/common.js` | Shared small pieces: messages, Chinese text with pinyin, labels, form helpers |
@@ -157,6 +158,8 @@ sqlite> .quit
 | `word_lists` | A ready-made list you fetched | `id`, `tag`, `placement`, `paused`, `extra_day`, `extra_cards`, `notice` |
 | `list_words` | One word of a fetched list | `list_id`, `position`, `key`, `hanzi`, `pinyin`, `senses`, `met` |
 | `settings` | One setting | `key`, `value` |
+| `tone_pairs` | A tone pair you have met on the Tones page | `pair`, and the same scheduling fields as a card |
+| `tone_answers` | One answer on the Tones page | `ts`, `pair`, `heard`, `right`, `word`, `practice` |
 
 **Why notes and cards are separate.** A phrase has one set of facts (characters, pinyin, meaning) but several things to remember, and you forget them at different rates. So each gets its own card with its own schedule, told apart by `cards.direction`:
 
@@ -380,6 +383,18 @@ A word list is somebody else's selection of useful words, here the levels of the
 The number is stored, not worked out on every request, so that the questions do not shift under you while the list's own new cards arrive. It is worked out when the list is fetched and again whenever the check is switched on. The column was added after the first version of the lists, which is what step 5 of `MIGRATIONS` in `lib/db.js` is for; lists fetched before it are filled in the first time they are looked at (`classifyMissing()`).
 
 The page shows a list's progress from `listState()`: how many words are cards, how many are solid (every studied card answered and with a stability of three weeks or more), and a finish date, which is the cards still to be met divided by the daily pace.
+
+### Tones (`lib/tones.js`)
+
+The Tones page trains the ear: a two-syllable word is read aloud, and you say which tone each syllable has. The pinyin is shown without its tones, and the characters and the meaning only after you answer.
+
+**What is scheduled is the pair, not the word.** "2 + 4" (rising, then falling) is one row in `tone_pairs`, with the same scheduling fields as a card and the same function deciding its next date (`schedule()` in `lib/fsrs.js`). Each time it comes due, `pickWord()` chooses another word that has it. There are thousands of two-syllable words but nineteen pairs, and a tone is easier to hear next to another than alone. A right answer is graded "good" and a wrong one "again"; with buttons to pick from there is nothing in between. Three new pairs are met a day, in the order of `PAIRS` (the clearest contrasts first, the third and the neutral tone later).
+
+**Where the words come from.** Your own two-character cards, plus the twelve most common words of each pair from `ref.hsk`, which is on the computer already. So the page needs neither a full deck nor an AI.
+
+**Heard, not written.** A pair is named by what is heard. Two third tones in a row are said rising-then-low, so 你好 (written 3 + 3) is asked as 2 + 3, and 不 before a fourth tone is said bú. `wordTones()` works this out and writes the note shown with the answer; answering "3 + 3" to a word written that way counts as right, since it means you know the word. Words with 一 are left out: its tone changes too, but not in dates and numbers, and guessing wrong would teach a mistake.
+
+**The record.** Every answer goes into `tone_answers` (the pair played, the pair chosen). From it the page's table shows the share of right answers per pair and what each is most often mistaken for. "Practise more" asks extra questions, weighted towards the pairs you get wrong; they are recorded but leave the schedule alone. After a wrong answer the page offers a word of the pair you chose, to hear the two side by side.
 
 ## 8. The AI (`lib/ai.js` and `lib/prompts.js`)
 

@@ -24,12 +24,13 @@ import { statsView } from './views/stats.js';
 import { settingsView } from './views/settings.js';
 import { helpView } from './views/help.js';
 import { checkView } from './views/check.js';
+import { tonesView } from './views/tones.js';
 
 // address -> view. '#/note/12' uses the 'note' view with 12 as its argument.
 const VIEWS = {
   review: reviewView, cards: cardsView, note: noteView, add: addView,
   discover: discoverView, stats: statsView, settings: settingsView, help: helpView,
-  texts: textsView, text: textView, check: checkView,
+  texts: textsView, text: textView, check: checkView, tones: tonesView,
 };
 
 // The keyboard shortcuts of the page on screen (only Review has any). A view sets it with ctx.onKey().

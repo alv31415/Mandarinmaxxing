@@ -117,3 +117,36 @@ test('undo takes back the latest answer, one at a time, and only answers given i
   assert.equal(undo(), null);
   assert.equal(reviews(), 1);
 }));
+
+test('the count of new cards leaves out a phrase whose other card is due now: answering that one will hold it', async () => {
+  const { setSettings } = await import('../lib/db.js');
+  for (const mixUps of [true, false]) { // the count is worked out in two ways (lib/scheduler.js, showableNew): both must agree
+    setSettings({ mixUps });
+    await withNotes([['你好', 'hello'], ['谢谢', 'thank you']], ({ ids, db, cardOf }) => {
+      const now = quietDay();
+      const due = (direction, when) => db.prepare('UPDATE cards SET state = 2, stability = 5, difficulty = 5, reps = 1, last_review = ?, due = ? WHERE id = ?')
+        .run(now - 5 * DAY, when, cardOf(ids[0], direction).id);
+      // 你好: one card is a review due now, the other two are new. 谢谢: all three new.
+      due('zh2en', now - 1000);
+      assert.equal(counts(now).new, 1, 'only 谢谢 can still give a new card today');
+      assert.equal(counts(now).newHeld, 0, 'nothing is held yet');
+      const first = nextCard(now);
+      assert.deepEqual([first.note_id, first.state], [ids[0], 2], 'what is due comes before anything new');
+      answer(first.id, 3, { now });
+      const after = counts(now + 1000);
+      assert.deepEqual([after.new, after.newHeld], [1, 2], 'the number has not moved: it was right before the review was answered');
+      assert.equal(nextCard(now + 1000).note_id, ids[1]);
+      // a card due only later today holds nothing yet: the new card can be shown before it
+      due('zh2en', now + 3 * 60 * MIN);
+      db.prepare('DELETE FROM reviews').run();
+      assert.equal(counts(now).new, 2);
+      // a due card of a kind you do not study will not be shown, so it holds nothing either
+      db.prepare('UPDATE cards SET state = 0, due = 0, reps = 0, last_review = NULL WHERE id = ?').run(cardOf(ids[0], 'zh2en').id);
+      due('listen', now - 1000);
+      assert.equal(counts(now).new, 1);
+      setSettings({ listening: false });
+      assert.equal(counts(now).new, 2);
+      setSettings({ listening: true });
+    });
+  }
+});

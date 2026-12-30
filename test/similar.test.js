@@ -2,10 +2,11 @@
 // what a wrong typed answer leaves behind.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withServer } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { withServer, quietDay, DAY } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { openDb, setSettings } from '../lib/db.js';
 import { createNote, deleteNote } from '../lib/notes.js';
-import { nextCard } from '../lib/scheduler.js';
+import { nextCard, counts, answer, undo } from '../lib/scheduler.js';
+import { waitingNote } from '../public/shared/review-logic.js';
 import { describe } from '../lib/lookup.js';
 import { stats } from '../lib/stats.js';
 import { shapeAlike, compare, lookalikes, recordMixup } from '../lib/similar.js';
@@ -112,4 +113,51 @@ test('the routes: a card comes with its look-alikes, and a mix-up is recorded', 
     const saved = await fetch(`${base}/api/settings`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mixUps: false }) });
     assert.equal((await saved.json()).mixUps, false);
   });
+});
+
+test('two look-alikes are not met for the first time on the same day, and the count of new cards knows it', () => {
+  const buy = add('买', 'mǎi', 'to buy'), sell = add('卖', 'mài', 'to sell'), hello = add('你好', 'nǐ hǎo', 'hello');
+  const now = quietDay();
+  const noteOf = (card) => card?.note_id ?? null;
+  // three phrases are new, but only two can be shown today: once 买 is met, 卖 will wait
+  assert.equal(counts(now).new, 2);
+  assert.equal(counts(now).newHeldAlike, 0, 'nothing is held yet: no word has been met today');
+  const first = nextCard(now);
+  assert.equal(noteOf(first), buy);
+  answer(first.id, 3, { now });
+  const after = counts(now + 1000);
+  assert.deepEqual([after.new, after.newHeldAlike], [1, 3], 'the three cards of 卖 wait; 你好 is still to come');
+  const second = nextCard(now + 1000);
+  assert.equal(noteOf(second), hello, '卖 was next in line, and is passed over');
+  answer(second.id, 3, { now: now + 1000 });
+  const done = counts(now + 2000);
+  assert.equal(done.new, 0);
+  assert.match(waitingNote(done), /^7 new cards held until tomorrow: 4 because you studied another card of the same phrase today.*; 3 because they look or sound like a word you met for the first time today/);
+  assert.match(waitingNote({ newTotal: 3, newHeld: 3, newHeldAlike: 3 }), /^3 new cards held until tomorrow: they look or sound like/, 'one reason only: no numbers apart');
+  assert.match(waitingNote({ newTotal: 1, newHeld: 1, newHeldAlike: 1 }), /^1 new card held until tomorrow: it looks or sounds like/);
+  // taking the answer back lets 卖 through again
+  undo(); undo();
+  assert.equal(counts(now).newHeldAlike, 0);
+  answer(first.id, 3, { now });
+  // tomorrow it is 卖's turn, and it holds nothing back: 买 is no longer unmet
+  const tomorrow = now + DAY;
+  const news = [];
+  for (let card; (card = nextCard(tomorrow)) && news.length < 6; ) { if (card.reps === 0) news.push(card.note_id); answer(card.id, 3, { now: tomorrow }); }
+  assert.ok(news.includes(sell), '卖 is met the day after');
+  assert.equal(counts(tomorrow + 1000).newHeldAlike, 0, 'a word you already study is never held by this rule');
+});
+
+test('the look-alike rule only keeps two first meetings apart, and the setting switches it off', () => {
+  const now = quietDay();
+  // a sentence, and a word of another length, are never held
+  add('他', 'tā', 'he'); add('他们', 'tā men', 'they'); const she = add('她', 'tā', 'she');
+  answer(nextCard(now).id, 3, { now });
+  assert.equal(counts(now + 1000).newHeldAlike, 3, 'only 她 waits');
+  // switched off: 她 can come today as well
+  setSettings({ mixUps: false });
+  const off = counts(now + 1000);
+  assert.deepEqual([off.new, off.newHeldAlike], [2, 0]);
+  const shown = [];
+  for (let card; (card = nextCard(now + 1000)) && shown.length < 8; ) { shown.push(card.note_id); answer(card.id, 3, { now: now + 1000 }); }
+  assert.ok(shown.includes(she));
 });

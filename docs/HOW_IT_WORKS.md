@@ -250,6 +250,8 @@ A few details worth knowing:
 
 - The study day starts at 04:00, so a late-night session counts for the day you started it.
 - A new card is held back if another card of the same note was studied today. Otherwise seeing 中 → EN would give away EN → 中, or the listening card, a minute later. A note therefore takes three days to introduce fully (four for a line of a text).
+- A word not met yet is also held back if it looks or sounds like a word met for the first time today (see "Easy to mix up" in section 7).
+- The "new" number on the Review page counts what can really still come today. That is fewer than the new cards not held at this moment, because showing one card makes others wait. Three things are allowed for in `counts()`: a phrase gives one new card a day; a phrase whose other card is due right now will have it answered first (due cards always come before new ones), and is held from then on; and a word that resembles one taken before it in the queue will be held once that one has been met (`showableNew()`).
 - New cards come in the order their notes were created, and within a note in the order `zh2en`, `en2zh`, `listen`, `next`.
 - A `next` card is handed to the page with its `cue` (title, position, the one or two lines before it), and every card with up to three example sentences.
 
@@ -409,6 +411,8 @@ A box that puts a word next to the ones it is easily taken for. It appears with 
 - **Shape.** One character differs, and the two characters look alike (`shapeAlike()`). That is true of the same character with another radical (请 清 情: the character table gives each one's parts and its radical), of two characters built from the same parts, and of a written-down list of well-known pairs a stroke apart (人 入, 己 已), which the data cannot find because such characters have no parts. Sharing just any part is not enough: a part that hundreds of characters use (亻, 口) makes nothing look alike, so the shared part must be one that few characters have.
 - **Sound.** The same syllables, with the same tones (他 她) or with other tones (买 卖).
 - **Order.** The same characters the other way round (蜜蜂 蜂蜜).
+
+**Met a day apart.** Learning 买 and 卖 on the same day is how they get mixed up, so the queue keeps two first meetings apart: once a word has been met for the first time today, the words `compare()` finds alike wait until tomorrow, if you have not met them either (`heldAlike()` in `lib/scheduler.js`). A word you already study is never held by this. Likeness cannot be looked up in the database; it is worked out pair by pair. So the order of the work matters: first the few words met today, then only the unmet words of the same length are compared with those. The count of new cards walks through the phrases in the order they will be offered (`showableNew()`), so it does not promise a card that will be held once the one before it has been met. The same Settings switch turns this off.
 
 **Your own mistakes.** When a typed answer in Review is wrong, the page asks `/api/review/mixup` whether what you typed is another word: one of your cards (by its characters or its pinyin), or a dictionary word resembling the answer. If so, `recordMixup()` counts the pair in the `mixups` table, the box shows it at once ("you just gave this one"), and from then on the two cards are shown together, whether or not they are alike. Pinyin that fits several of your cards, with no tones to choose by, is not guessed at. The Stats page lists the pairs you mix up most.
 

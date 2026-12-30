@@ -40,8 +40,14 @@ export function waitingNote(counts) {
     return `${cards(counts.newTotal)} waiting; today's limit of new cards is reached (change it in Settings).`;
   }
   if (counts.newHeld) {
-    return `${cards(counts.newHeld)} held until tomorrow: you studied another card of the same phrase today, `
-      + 'and meeting both on one day would give the answer away.';
+    // two reasons a new card waits a day; the sentence names the ones that apply, and how many each holds
+    const alike = counts.newHeldAlike || 0, phrase = counts.newHeld - alike;
+    const same = 'you studied another card of the same phrase today, and meeting both on one day would give the answer away';
+    const like = (it) => `${it} like a word you met for the first time today, and learning both on one day is how they get mixed up`;
+    const looks = like(alike === 1 ? 'it looks or sounds' : 'they look or sound');
+    if (!alike) return `${cards(phrase)} held until tomorrow: ${same}.`;
+    if (phrase <= 0) return `${cards(alike)} held until tomorrow: ${looks}.`;
+    return `${cards(counts.newHeld)} held until tomorrow: ${phrase} because ${same}; ${alike} because ${looks}.`;
   }
   return '';
 }

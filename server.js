@@ -36,10 +36,14 @@ const id = (value) => {
   return Number(value);
 };
 
-/** Which tag a review request is for (null = all cards), plus the list of tags for the page's menu. */
+/** Which tag a review request is for (null = all cards, also when the tag is gone), plus the list of tags for the page's menu. */
 function reviewScope(query) {
   const tags = listTags();
-  const tag = tags.find((t) => t.id === Number(query.get('tag')))?.id ?? null;
+  // ?name= is the name the page remembers for that tag. A deleted tag's number is given to the next
+  // tag created, so the number alone could mean a tag nobody chose: with another name, it is not it.
+  const name = query.get('name');
+  const found = tags.find((t) => t.id === Number(query.get('tag')));
+  const tag = found && (name == null || found.name.toLowerCase() === name.toLowerCase()) ? found.id : null;
   return { tag, tags };
 }
 /**

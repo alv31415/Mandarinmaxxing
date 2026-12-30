@@ -61,7 +61,7 @@ export function wordLists() {
       } catch (e) { toast(e.message); }
       await draw();
     } }, 'More now');
-    const review = () => reviewTag(f.tagId);
+    const review = () => reviewTag(f.tagId, f.tag);
     const remove = async () => {
       if (!confirm(`Remove ${list.title}? Waiting words dropped: ${f.waiting}. Cards kept, with their tag: ${f.cards}.`)) return;
       await api('DELETE', '/lists/' + list.id);

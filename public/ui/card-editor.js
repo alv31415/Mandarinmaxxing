@@ -59,7 +59,8 @@ export async function cardEditor({ note, onSaved, onDeleted, onCancel = null, ex
 
   async function remove() {
     if (!confirm(`Delete “${note.hanzi}” and its review history?`)) return;
-    await api('DELETE', '/notes/' + note.id);
+    const deleted = await saving.run(async () => { await api('DELETE', '/notes/' + note.id); return true; });
+    if (!deleted) return; // a save or another delete is on its way
     session.deckSize -= 1;
     toast(`Deleted ${note.hanzi}`);
     deckChanged();

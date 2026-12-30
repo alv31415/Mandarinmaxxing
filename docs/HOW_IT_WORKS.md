@@ -94,7 +94,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/shared/pinyin.js` | Pinyin handling, checking a typed answer, and the "same card" key |
 | `public/shared/review-logic.js` | What a key press means on the Review page, and other decisions with no drawing in them |
 | `public/shared/latest-only.js` | The "latest wins" guard for anything that waits on the server |
-| `public/shared/one-at-a-time.js` | The double-press guard: while a save is on its way, a second press does nothing |
+| `public/shared/one-at-a-time.js` | The double-press guard: while a save, a delete, an answer or an "Add" is on its way, a second press does nothing |
 | `public/shared/keys.js` | Which Enter presses mean "save" (not the one that confirms characters on a Chinese keyboard) |
 | `public/shared/text-split.js` | Cutting a pasted text into lines |
 | `public/shared/tree-roles.js` | Putting each word's role in the sentence into the tree |
@@ -533,6 +533,7 @@ Everything a view does outside its own page goes through `ctx`. That is what sto
 - **Drawing at the bottom:** `render()` chooses between the welcome screen, the "done" screen and a card, and builds it from the state.
 - **Keys:** the handler asks `reviewKeyAction()` what the key means, then calls the matching action. The rule that a held-down key does nothing lives there, with a test.
 - **Your place is kept when you leave.** A view function runs afresh each time its page is opened, so its variables start empty. To let you visit another page mid-card, `render()` also copies the state into `left`, a variable outside the function, which therefore survives. When the page opens again and the server offers the same card, unanswered and unedited (`sameCardAsLeft()`), the state is put back: flipped or not, what you typed, the breakdown open. `left` is only in the page's memory, so reloading the browser tab forgets it.
+- **The chosen tag is remembered with its name.** Review can be narrowed to one tag, and the browser remembers the choice between visits (`reviewScope` in `ui/common.js`). It keeps the tag's number and its name, and sends both: `/api/review/next?tag=3&name=colours`. The number alone would not do, because the database gives a deleted tag's number to the next tag you create, and a remembered "3" would then narrow Review to a tag you never chose. The server takes the choice to be gone unless tag 3 still has that name, and Review goes back to all cards. Renaming a tag on the Cards page passes the new name on.
 
 ### The side panel, and not leaving the page you are on
 

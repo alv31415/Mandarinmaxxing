@@ -67,6 +67,26 @@ test('/api/review/counts gives the same numbers as /api/review/next, without the
   assert.equal((await get('/api/review/counts?tag=999999')).tag, null, 'an unknown tag falls back to all cards');
 }));
 
+test('a remembered tag is only that tag while it still has the name it was remembered with', () => withServer(async ({ base }) => {
+  const get = async (path) => (await fetch(base + path)).json();
+  const { createNote, deleteNote } = await import('../lib/notes.js');
+  const first = createNote({ hanzi: '红', english: 'red', tags: ['Colours'] });
+  const id = (await get('/api/tags'))[0].id;
+  for (const path of ['/api/review/next', '/api/review/counts']) {
+    assert.equal((await get(`${path}?tag=${id}`)).tag, id, 'no name sent: the number is taken at its word');
+    assert.equal((await get(`${path}?tag=${id}&name=Colours`)).tag, id);
+    assert.equal((await get(`${path}?tag=${id}&name=colours`)).tag, id, 'capitals do not matter, as for tags everywhere');
+  }
+  // the tag goes with its last card, and the next tag created is given its number
+  deleteNote(first);
+  createNote({ hanzi: '猫', english: 'cat', tags: ['animals'] });
+  assert.equal((await get('/api/tags'))[0].id, id, 'the database reuses the number');
+  for (const path of ['/api/review/next', '/api/review/counts']) {
+    assert.equal((await get(`${path}?tag=${id}&name=Colours`)).tag, null, 'another tag now: back to all cards');
+    assert.equal((await get(`${path}?tag=${id}&name=animals`)).tag, id);
+  }
+}));
+
 test('the launcher knows how to open a browser on each system and which Node is new enough', async () => {
   const { openCommand, nodeOk } = await import('../scripts/launch.js'); // importing it must not start the app
   assert.deepEqual(openCommand('http://localhost:4747', 'darwin'), ['open', ['http://localhost:4747']]);

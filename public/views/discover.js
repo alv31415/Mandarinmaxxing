@@ -6,6 +6,7 @@ import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
 import { session, toast, zh, goAdd, withBusy, copyText, plural, hskLevel } from '../ui/common.js';
 import { opinionBar } from '../ui/opinion.js';
+import { oneAtATime } from '../shared/one-at-a-time.js';
 import { wordLists } from '../ui/wordlists.js';
 
 export async function discoverView(ctx) {
@@ -108,7 +109,11 @@ export async function discoverView(ctx) {
   }
 
   const chip = (text, attrs = {}) => h('span', { class: 'chip', ...attrs }, text);
-  const suggestion = (s) => h('div', { class: 'sugg' },
+  function suggestion(s) {
+    // Until the list is drawn again, an idea just handled is still on screen: a second press on it
+    // does nothing. Each idea has its own guard, so you can go on to the next one without waiting.
+    const handling = oneAtATime();
+    return h('div', { class: 'sugg' },
     h('div', {},
       h('div', {}, zh(s.hanzi, s.pinyin)),
       h('div', {}, s.english),
@@ -122,12 +127,13 @@ export async function discoverView(ctx) {
       // An idea from the AI can be judged. A thumb down also dismisses it: the reason is what the AI learns from.
       s.source === 'ai' ? opinionBar({
         kind: 'suggestion', text: `${s.hanzi} (${s.english})`, context: s.reason, question: 'Good idea?',
-        onSaved: (verdict) => { if (verdict < 0) dismiss(s); },
+        onSaved: (verdict) => { if (verdict < 0) handling.run(() => dismiss(s)); },
       }) : null),
     h('div', { class: 'row top' },
-      h('button', { class: 'btn', onclick: () => addCard(s) }, 'Add'),
+      h('button', { class: 'btn', onclick: () => handling.run(() => addCard(s)) }, 'Add'),
       h('button', { class: 'btn quiet', title: 'See what it is made of', onclick: () => goAdd(s.hanzi) }, 'Look'),
-      h('button', { class: 'btn quiet', title: 'Do not suggest again', onclick: () => dismiss(s) }, 'Dismiss')));
+      h('button', { class: 'btn quiet', title: 'Do not suggest again', onclick: () => handling.run(() => dismiss(s)) }, 'Dismiss')));
+  }
 
   async function draw() {
     const d = await api('GET', '/suggestions');

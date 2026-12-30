@@ -14,7 +14,7 @@ export async function textView(ctx) {
   // A card edited, added or deleted in the side panel can change a line or the missing words.
   ctx.onDeckChanged(ctx.reload);
 
-  const reviewThis = () => reviewTag(text.tagId);
+  const reviewThis = () => reviewTag(text.tagId, text.tag);
 
   const linked = text.lines.filter((l) => l.next_state === 2).length;
   const line = (l, i) => h('div', { class: 'line' },

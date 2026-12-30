@@ -4,7 +4,7 @@
 // Kept while the app is open in this browser tab; reloading the page starts afresh.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { zh, fmtDue, plural, pickChip } from '../ui/common.js';
+import { zh, fmtDue, plural, pickChip, reviewScope } from '../ui/common.js';
 import { latestOnly } from '../shared/latest-only.js';
 
 export async function cardsView(ctx) {
@@ -31,11 +31,16 @@ export async function cardsView(ctx) {
     if (name == null) return; // cancelled
     await api('PUT', '/tags/' + current.id, { name });
     await refresh();
+    // Review remembers its tag with its name (reviewScope in ui/common.js): the new name is passed on,
+    // or Review would take the renamed tag for another one and go back to all cards.
+    const renamed = tags.find((t) => t.id === current.id);
+    if (renamed && reviewScope.get() === current.id) reviewScope.set(renamed.id, renamed.name);
   }
 
   async function deleteTag(current) {
     if (!confirm(`Delete the tag “${current.name}”? ${current.count === 1 ? 'The card carrying it is' : `The ${current.count} cards carrying it are`} kept.`)) return;
     await api('DELETE', '/tags/' + current.id);
+    if (reviewScope.get() === current.id) reviewScope.set(0); // Review was narrowed to it: forgotten at once
     await selectTag(0);
   }
 

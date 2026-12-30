@@ -54,16 +54,28 @@ export function remember(key, value) {
 
 /**
  * The tag the Review page is narrowed to (0: all cards). It is remembered between visits, and it is
- * how another page says "review this tag": reviewTag(id) notes the tag and opens Review.
- * A tag is remembered by its id. The database gives the id of a deleted tag to a later one, so
- * Review forgets the choice as soon as the server says the tag is gone (views/review.js, load).
+ * how another page says "review this tag": reviewTag(id, name) notes the tag and opens Review.
+ *
+ * A tag is remembered by its number and its name together. The number alone is not enough: the
+ * database gives the number of a deleted tag to the next tag you create, so a remembered "3" could
+ * come to mean a tag you never chose. Review sends both, and the server takes the choice to be
+ * gone unless tag 3 still has that name (reviewScope in server.js). This covers every way a tag
+ * disappears: deleted on Cards, taken off its last card, or gone with its text or word list.
  */
 export const reviewScope = {
   get: () => Number(recall('scope')) || 0,
-  set: (tagId) => remember('scope', tagId || null),
+  /** The name remembered with it, or '' if it was chosen without one. */
+  name: () => recall('scopeName') || '',
+  /** What to add to a request's address for this tag: '?tag=3&name=colours', or '' for all cards. */
+  query: (id, name) => (!id ? '' : `?tag=${id}` + (name ? '&name=' + encodeURIComponent(name) : '')),
+  /** `name` may be left out by a caller that does not know it; Review fills it in on its next answer from the server. */
+  set(tagId, name = '') {
+    remember('scope', tagId || null);
+    remember('scopeName', tagId && name ? name : null);
+  },
 };
-export function reviewTag(tagId) {
-  reviewScope.set(tagId);
+export function reviewTag(tagId, name = '') {
+  reviewScope.set(tagId, name);
   location.hash = '#/review';
 }
 

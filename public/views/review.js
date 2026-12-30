@@ -30,6 +30,7 @@ export async function reviewView(ctx) {
   const { page } = ctx;
   let mode = recall('mode') === 'type' ? 'type' : 'flip'; // flip and self-grade, or type the answer
   let scope = reviewScope.get();                          // 0 = all cards, otherwise a tag id
+  let scopeName = reviewScope.name();                     // that tag's name, sent with it: see reviewScope in ui/common.js
   let tags = [];
   let card = null, counts = null, nextDue = null;
   let elsewhere = 0;      // while reviewing one tag: cards that could be studied now outside it
@@ -73,8 +74,10 @@ export async function reviewView(ctx) {
     // The server answers with tag = null if that tag no longer exists (deleted here in the panel, or
     // in another tab). The remembered choice is then dropped at once: left in place, it would later
     // point at whichever new tag is given the same id.
-    if (scope && !r.tag) reviewScope.set(0);
+    // The same when the tag's number now belongs to another tag: the server compares the name.
     scope = r.tag || 0;
+    scopeName = tags.find((t) => t.id === scope)?.name || ''; // also learns the name, if the tag was chosen without one
+    reviewScope.set(scope, scopeName);
   }
 
   /** `resume` true: this is the page being opened, so pick up the card you left if it is still the next one. */
@@ -82,7 +85,7 @@ export async function reviewView(ctx) {
     // Switching tag twice in a row starts two of these. Only the newer one may draw: if the older
     // answer came back last, it would show a card of the tag you had just switched away from.
     const stillLatest = beginLoad();
-    const r = await api('GET', '/review/next' + (scope ? '?tag=' + scope : ''));
+    const r = await api('GET', '/review/next' + reviewScope.query(scope, scopeName));
     if (!stillLatest()) return;
     // Any breakdown requested before this point was for the card we are leaving, including one
     // asked for while the line above was waiting. Cancelling here, after the wait, covers every
@@ -191,7 +194,8 @@ export async function reviewView(ctx) {
   /** Review only this tag from now on (0: all cards). */
   function chooseScope(tagId) {
     scope = tagId;
-    reviewScope.set(scope);
+    scopeName = tags.find((t) => t.id === scope)?.name || '';
+    reviewScope.set(scope, scopeName);
     load();
   }
 
@@ -212,7 +216,7 @@ export async function reviewView(ctx) {
     const shown = card;
     let numbers = null, data = null;
     if (shown) {
-      numbers = await api('GET', '/review/counts' + (scope ? '?tag=' + scope : ''));
+      numbers = await api('GET', '/review/counts' + reviewScope.query(scope, scopeName));
       data = await apiOrNull('/notes/' + shown.note_id); // null: the card on screen is the one that was deleted
     }
     const action = deckChangeAction({ shown, current: card, busy: saving.busy, noteFound: Boolean(data) });

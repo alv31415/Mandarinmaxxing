@@ -6,6 +6,7 @@ import { h, fill } from './dom.js';
 import { api } from './api.js';
 import { session, toast } from './common.js';
 import { isSubmitEnter, composing } from '../shared/keys.js';
+import { oneAtATime } from '../shared/one-at-a-time.js';
 
 /**
  * The row of controls under something the AI wrote.
@@ -27,9 +28,12 @@ export function opinionBar({ kind, text, context = '', question = 'Did this help
   let choosing = 0;    // the thumb just pressed, while the reason is being typed
   let busy = false;    // true while the AI is writing it again
   let undecided = Boolean(undo); // a new version on screen that you have not said you keep
+  const saving = oneAtATime(); // Enter and the Save button pressed together save once
 
   async function save(verdict, reason) {
-    try { mine = await api('POST', '/opinions', { kind, verdict, reason, text, context }); } catch (e) { toast(e.message); return; }
+    const saved = await saving.run(() => api('POST', '/opinions', { kind, verdict, reason, text, context }).catch((e) => { toast(e.message); }));
+    if (!saved) return; // it failed, or this press was the second one and did nothing
+    mine = saved;
     choosing = 0;
     toast(`Saved: ${session.ai ? session.aiName : 'the AI'} will be told next time.`);
     draw();

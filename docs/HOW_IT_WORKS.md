@@ -129,7 +129,7 @@ These live under `public/` because a browser can only load files from that folde
 | `public/shared/feedback.js` | Where the feedback buttons on the Help page lead: the repository's address, and the text a new issue starts with |
 | `.github/ISSUE_TEMPLATE/` | The two questionnaires GitHub offers when someone opens an issue there |
 | `scripts/polish.js` | Pinyin correction with the AI. Says how many cards it would send and asks first; only touches pinyin that is still the dictionary's guess; saves a copy of the deck before changing it; sends each card once, however often it is run |
-| `scripts/record-demo.js` | Films the tour shown in the README (`docs/demo.mp4` and `docs/demo.gif`) by clicking through the app on a throwaway example deck. Needs ffmpeg and Chrome; run it again after changing how the app looks |
+| `scripts/record-demo.js` | Films the tour shown in the README (`docs/demo.mp4` and `docs/demo.gif`) by clicking through the app on a throwaway example deck. It goes through the pages in the order of the menu. Needs ffmpeg, Chrome and the internet (it downloads the HSK 1 list as the app does); run it again after changing how the app looks |
 | `scripts/sandbox.js` | Running a safe test copy of the app |
 | `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |
 | `test/helpers.js` | The set-up every test file shares: a throwaway data folder with a copy of the dictionary, the AI switched off, and the deck emptied after every test. Also the shared tools: `withNotes`, `withServer`, and a pretend AI (`withKeys`, `withFakeAi`) |

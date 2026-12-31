@@ -4,9 +4,9 @@
 
 A personal Mandarin flashcard app: spaced repetition, character breakdowns, statistics and suggestions for what to learn next. It runs entirely on your own computer.
 
-[![A short tour: adding a phrase, looking inside a character, reviewing, listening, learning a text by heart, finding new words, word lists and choosing your colours](docs/demo.gif)](docs/demo.mp4)
+[![A two-minute tour of every page: reviewing, your cards, adding a phrase, texts, tones, word lists and new words, stats, and choosing your colours](docs/demo.gif)](docs/demo.mp4)
 
-*A short tour of Mandarinmaxxing. Click it for the sharper video.*
+*A two-minute tour of Mandarinmaxxing, page by page. Click it for the sharper video.*
 
 ## Install
 

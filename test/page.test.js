@@ -163,3 +163,45 @@ test('word roles go into the tree on screen, or into a freshly fetched one when 
   assert.equal(await treeWithRoles(tree('我', '很', '好'), roles, async () => tree('我', '很', '好')), null, 'still no fit: nothing changes');
   assert.equal(await treeWithRoles(tree('我', '很', '好'), roles, async () => undefined), null, 'the card is gone');
 });
+
+test('the remembered tag is written down again only when the server\'s answer differs from what was asked', async () => {
+  const { scopeChanged } = await import('../public/shared/review-logic.js');
+  const colours = { id: 3, name: 'colours' };
+  assert.equal(scopeChanged(colours, { id: 3, name: 'colours' }), false, 'the usual answer: nothing to write, so another tab\'s choice is left alone');
+  assert.equal(scopeChanged(colours, { id: 0, name: '' }), true, 'the tag is gone, or its number now belongs to another tag: forget it');
+  assert.equal(scopeChanged(colours, { id: 3, name: 'colors' }), true, 'renamed elsewhere: keep the new name');
+  assert.equal(scopeChanged({ id: 3, name: '' }, { id: 3, name: 'colours' }), true, 'chosen without a name: learn it');
+  assert.equal(scopeChanged({ id: 0, name: '' }, { id: 0, name: '' }), false, 'all cards: nothing is remembered');
+});
+
+test('pages fill themselves through ui/dom.js, never with the browser\'s own replaceChildren()', async () => {
+  // The browser's replaceChildren() writes the word "null" for a part that is null, and "a part or
+  // nothing" is how the pages are written (`found ? box : null`). That put "null" in the side panel
+  // once. fill() in ui/dom.js leaves such parts out, so it is the only place allowed to call it.
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const root = new URL('../public/', import.meta.url);
+  const files = readdirSync(root, { recursive: true }).map(String).filter((f) => f.endsWith('.js'));
+  assert.ok(files.length > 30 && files.includes('ui/dom.js'), 'the page files were found');
+  const calls = files.filter((f) => /\.replaceChildren\s*\(/.test(readFileSync(new URL(f, root), 'utf8')));
+  assert.deepEqual(calls, ['ui/dom.js']);
+  // and fill() does leave them out
+  const { fill } = await import('../public/ui/dom.js');
+  let got;
+  fill({ replaceChildren: (...children) => { got = children; } }, 'a', null, [undefined, 'b', [false, 'c']], 0);
+  assert.deepEqual(got, ['a', 'b', 'c', 0]);
+});
+
+test('every file of the page can be read as JavaScript', async () => {
+  // The other tests load only the files they need, and a page file with a slip in it (a name declared
+  // twice, a bracket left open) stops the whole page from loading in the browser. `node --check` reads
+  // a file without running it, which is as far as a test without a browser can go, and is enough for that.
+  const { execFileSync } = await import('node:child_process');
+  const { readdirSync } = await import('node:fs');
+  const { fileURLToPath } = await import('node:url');
+  const root = fileURLToPath(new URL('../public/', import.meta.url));
+  const files = readdirSync(root, { recursive: true }).filter((f) => f.endsWith('.js'));
+  assert.ok(files.length > 30, 'the page files were found');
+  for (const file of files) {
+    try { execFileSync(process.execPath, ['--check', root + file], { stdio: 'pipe' }); } catch (e) { assert.fail(`${file}: ${String(e.stderr).split('\n').slice(0, 5).join(' ')}`); }
+  }
+});

@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withNotes } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { setSettings } from '../lib/db.js';
 import { breakdown } from '../lib/breakdown.js';
 import { createNote, getNote } from '../lib/notes.js';
 import { nextCard, answer, undo, counts } from '../lib/scheduler.js';
@@ -10,6 +11,7 @@ import { offlineSuggestions } from '../lib/suggest.js';
 import { stats } from '../lib/stats.js';
 
 test('creating a card, answering it and undoing', () => {
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   const id = createNote({ hanzi: '小学', english: 'primary school' });
   const note = getNote(id);
   assert.equal(note.pinyin, 'xiǎo xué');

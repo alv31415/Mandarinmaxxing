@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withServer } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { setSettings } from '../lib/db.js';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -121,6 +122,7 @@ test('libraries are installed when one is missing or when an update changed the 
 });
 
 test('the backup is a complete database file, offered as a download', () => withServer(async ({ base }) => {
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   const { DatabaseSync } = await import('node:sqlite');
   const { mkdtempSync, writeFileSync, readdirSync, rmSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
@@ -326,4 +328,35 @@ test('the launcher tells the app from another program on its port', async () => 
   // nothing answers at all, or it takes too long
   assert.equal(await isOurs('http://127.0.0.1:1'), false);
   assert.equal(await isOurs('http://x', { ask: () => new Promise((_, no) => setTimeout(() => no(new Error('timed out')), 20)) }), false);
+});
+
+test('a busy port is said in one sentence by npm start and by the sandbox, which wipes nothing before it has looked', async () => {
+  const { createServer } = await import('node:http');
+  const { spawnSync } = await import('node:child_process');
+  const { existsSync, readFileSync } = await import('node:fs');
+  const holder = createServer((req, res) => res.end('busy'));
+  await new Promise((done) => holder.listen(0, '127.0.0.1', done));
+  const port = String(holder.address().port);
+  const box = mkdtempSync(path.join(tmpdir(), 'mandarin-sandbox-'));
+  writeFileSync(path.join(box, 'user.db'), 'the deck of a sandbox that is still open');
+  const root = new URL('../', import.meta.url);
+  const run = (script, args = []) => spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: 'utf8', timeout: 20000,
+    env: { ...process.env, PORT: port, MANDARIN_SANDBOX_DIR: box, MANDARIN_NO_BROWSER: '1' } });
+  const plain = (r) => r.status === 1 && r.stderr.includes(`Port ${port} is already in use`) && !/\n\s+at /.test(r.stderr); // a sentence, not a page of error text
+  try {
+    const started = run('server.js');
+    assert.ok(plain(started), started.stderr);
+    assert.ok(started.stderr.includes(`http://localhost:${port}`), 'with the address to open');
+    for (const option of ['--reset', '--copy']) {
+      const sandbox = run('scripts/sandbox.js', [option]);
+      assert.ok(plain(sandbox) && sandbox.stderr.includes('Nothing was wiped or copied.'), `${option}: ${sandbox.stderr}`);
+      assert.equal(readFileSync(path.join(box, 'user.db'), 'utf8'), 'the deck of a sandbox that is still open', `${option}: the open sandbox keeps its deck`);
+    }
+    const again = run('scripts/sandbox.js');
+    assert.ok(plain(again) && !again.stderr.includes('wiped'), again.stderr);
+    assert.ok(existsSync(path.join(box, 'user.db')));
+  } finally {
+    await new Promise((done) => holder.close(done));
+    rmSync(box, { recursive: true, force: true });
+  }
 });

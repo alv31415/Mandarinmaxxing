@@ -72,10 +72,92 @@ test('typed answers: spacing or numbering does not change the verdict', async ()
   assert.equal(marks('Ni3 men', card), 'ni3:ok men:wrong');
   assert.equal(marks('你们', card), '你:ok 们:wrong');
   assert.equal(marks('lv4 se4', green), 'lü4:ok se4:ok');
-  // not the same number of pieces, or syllables that cannot be told apart: shown whole, unmarked
-  assert.deepEqual(shared.compareTyped(' ni3 ', card), [{ text: 'ni3', mark: null }]);
-  assert.deepEqual(shared.compareTyped('nǐhǎo', card), [{ text: 'nǐhǎo', mark: null }]);
-  assert.deepEqual(shared.compareTyped('你', card), [{ text: '你', mark: null }]);
+  // a piece left out shows as a gap, one too many is crossed out, and the rest is still marked
+  assert.equal(marks(' ni3 ', card), 'ni3:ok _:missing');
+  assert.equal(marks('你', card), '你:ok _:missing');
+  const well = { hanzi: '我们很好', pinyin: 'wǒ men hěn hǎo' };
+  assert.equal(marks('我很好', well), '我:ok _:missing 很:ok 好:ok');
+  assert.equal(marks('很好', well), '_:missing _:missing 很:ok 好:ok');
+  assert.equal(marks('我们很很好', well), '我:ok 们:ok 很:ok 很:wrong 好:ok');
+  assert.equal(marks('我门很好', well), '我:ok 门:wrong 很:ok 好:ok', 'one character in place of another is one mark, not an extra and a gap');
+  assert.equal(marks('wo3 men hao3', well), 'wo3:ok men:ok _:missing hao3:ok');
+  assert.equal(marks('wo men hen hao ma', well), 'wo:tone men:ok hen:tone hao:tone ma:wrong');
+  // nothing in common with the card: all wrong, with no row of gaps
+  assert.equal(marks('西瓜', well), '西:wrong 瓜:wrong');
+  assert.equal(marks('xi gua', well), 'xi:wrong gua:wrong');
+  // pinyin typed without spaces or tones is cut into the card's own syllables, so it can be marked too
+  assert.equal(marks('nihao', card), 'ni:tone hao:tone');
+  assert.equal(marks('women hao', well), 'wo:tone men:ok _:missing hao:tone');
+  assert.equal(marks('xian', { hanzi: '西安', pinyin: 'xī ān' }), 'xi:tone an:tone');
+  assert.equal(marks('xian', { hanzi: '先', pinyin: 'xiān' }), 'xian:tone', 'a run that is one of the card\'s syllables is not cut');
+  assert.equal(marks('womenma', well), 'womenma:wrong', 'a run that is not made of the card\'s syllables is left whole');
+  // …also when it carries tone marks: each piece keeps the mark typed on it
+  assert.equal(marks('nǐhǎo', card), 'nǐ:ok hǎo:ok');
+  assert.equal(marks('wǒmen', well), 'wǒ:ok men:ok _:missing _:missing', 'two right syllables are not crossed out for being typed as one');
+  assert.equal(marks('womén hěn hǎo', well), 'wo:tone mén:tone hěn:ok hǎo:ok');
+  // the verdict has the last word: checkTyped() takes this tone, typed one syllable late, as right
+  assert.equal(shared.checkTyped('women3 hen3 hao3', well), 'ok');
+  assert.equal(marks('women3 hen3 hao3', well), 'wo:ok men3:ok hen3:ok hao3:ok');
+  // nothing that could be pinyin is still shown, as wrong; two tone marks on one syllable cannot be read, and are shown plain
+  // the right sounds, cut where this card does not cut them: "check the tones", so no piece may be crossed out
+  const xian = { hanzi: '先西安', pinyin: 'xiān xī ān' };
+  assert.equal(shared.checkTyped('xi an xian', xian), 'near');
+  assert.equal(marks('xi an xian', xian), 'xi an xian:null');
+  assert.equal(marks('???', well), '???:wrong');
+  assert.equal(marks('hǎò', well), 'hǎò:null');
+  assert.deepEqual(shared.compareTyped('  ', well), []);
+});
+
+test('the marks on a typed answer never contradict its verdict, on thousands of spoiled answers', async () => {
+  const { checkTyped, compareTyped, hanChars } = await import('../public/shared/pinyin.js');
+  const cards = [
+    ['你好', 'nǐ hǎo'], ['谢谢', 'xiè xie'], ['我们很好', 'wǒ men hěn hǎo'], ['西安', 'xī ān'], ['绿色', 'lǜ sè'], ['先', 'xiān'],
+    ['我的书很好看', 'wǒ de shū hěn hǎo kàn'], ['明天见面吧', 'míng tiān jiàn miàn ba'], ['妈妈骂马吗', 'mā ma mà mǎ ma'], ['可爱', 'kě ài'],
+    ['你们吃西瓜吗', 'nǐ men chī xī guā ma'], ['女儿', 'nǚ ér'], ['一点儿', 'yì diǎn r'], ['不', 'bù'],
+  ].map(([hanzi, pinyin]) => ({ hanzi, pinyin }));
+  let seed = 12345; // a fixed sequence of "random" numbers, so a failure can be repeated
+  const pick = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * n); }; // the high digits: the low ones of this recipe repeat every few numbers
+  const TONE = { 'ā': 'a1', 'á': 'a2', 'ǎ': 'a3', 'à': 'a4', 'ē': 'e1', 'é': 'e2', 'ě': 'e3', 'è': 'e4', 'ī': 'i1', 'í': 'i2', 'ǐ': 'i3', 'ì': 'i4', 'ō': 'o1', 'ó': 'o2', 'ǒ': 'o3', 'ò': 'o4', 'ū': 'u1', 'ú': 'u2', 'ǔ': 'u3', 'ù': 'u4', 'ǖ': 'ü1', 'ǘ': 'ü2', 'ǚ': 'ü3', 'ǜ': 'ü4' };
+  const bare = (syl) => [...syl].map((ch) => TONE[ch]?.[0] ?? ch).join('');
+  const numbered = (syl) => { const t = [...syl].map((ch) => TONE[ch]?.[1]).find(Boolean); return bare(syl) + (t ?? ''); };
+  const others = cards.flatMap((c) => c.pinyin.split(' ')), otherChars = cards.flatMap((c) => [...c.hanzi]);
+  function spoil(list, extras) { // none (one time in four) to three of: leave one out, type one twice, put another in its place, swap two
+    list = [...list];
+    for (let n = pick(4); n > 0 && list.length; n--) {
+      const at = pick(list.length), how = pick(4);
+      if (how === 0) list.splice(at, 1);
+      else if (how === 1) list.splice(at, 0, list[at]);
+      else if (how === 2) list[at] = extras[pick(extras.length)];
+      else { const to = pick(list.length); [list[at], list[to]] = [list[to], list[at]]; }
+    }
+    return list;
+  }
+  let tried = 0; const seen = { ok: 0, near: 0, no: 0 };
+  for (let round = 0; round < 8000; round++) {
+    const card = cards[pick(cards.length)];
+    let typed;
+    if (pick(2)) typed = spoil([...card.hanzi], otherChars).join('');
+    else {
+      const style = pick(4), sep = pick(3) ? ' ' : ''; // tone marks, numbers, bare letters or a mixture; with or without spaces
+      typed = spoil(card.pinyin.split(' '), others).map((syl) => [syl, numbered(syl), bare(syl), pick(2) ? numbered(syl) : bare(syl)][style]).join(sep);
+    }
+    const verdict = checkTyped(typed, card);
+    if (!verdict) continue;
+    tried++; seen[verdict]++;
+    const parts = compareTyped(typed, card), marks = parts.map((p) => p.mark), say = `${typed} for ${card.hanzi} ${card.pinyin}: ${verdict}, ${JSON.stringify(parts)}`;
+    assert.ok(parts.length > 0, say); // whatever you typed is shown
+    if (marks.length === 1 && marks[0] === null) { assert.equal(parts[0].text, typed.trim(), say); continue; } // shown whole: says nothing, so contradicts nothing
+    assert.ok(marks.every((m) => ['ok', 'tone', 'wrong', 'missing'].includes(m)), say);
+    if (verdict === 'ok') assert.ok(marks.every((m) => m === 'ok'), say);
+    if (verdict === 'near') assert.ok(marks.every((m) => m === 'ok' || m === 'tone') && marks.includes('tone'), say);
+    if (verdict === 'no') assert.ok(marks.some((m) => m === 'wrong' || m === 'missing'), say);
+    // what you typed is all there, in order: only spaces, capitals and v for ü may differ, and the gaps are additions
+    const shown = parts.filter((p) => p.mark !== 'missing').map((p) => p.text).join('');
+    const letters = hanChars(typed).length ? hanChars(typed).join('') : typed.toLowerCase().replace(/u:|v/g, 'ü').replace(/\s+/g, '');
+    assert.equal(shown, letters, say);
+    assert.ok(parts.filter((p) => p.mark === 'missing').every((p) => p.text === '_'), say);
+  }
+  assert.ok(tried > 5000 && seen.ok > 50 && seen.near > 50 && seen.no > 2000, `enough of each verdict was tried: ${JSON.stringify(seen)}`);
 });
 
 test('a typed answer is marked without failing when the card\'s pinyin has no spaces', async () => {
@@ -83,7 +165,8 @@ test('a typed answer is marked without failing when the card\'s pinyin has no sp
   const card = { hanzi: '你好', pinyin: 'nǐhǎo' }; // one run with two tone marks: its syllables cannot be told apart
   assert.equal(checkTyped('nihao', card), 'near');
   assert.deepEqual(compareTyped('nihao', card), [{ text: 'nihao', mark: null }], 'shown whole, not marked part by part');
-  assert.deepEqual(compareTyped('nǐhǎo', card), [{ text: 'nǐhǎo', mark: null }]);
+  assert.deepEqual(compareTyped('ni', card), [{ text: 'ni', mark: null }]);
+  assert.deepEqual(compareTyped('nǐhǎo', card), [{ text: 'nǐhǎo', mark: 'ok' }], 'right is right, even when the pieces cannot be told apart');
 });
 
 test('pinyin fits when it has one syllable per character, and empty pinyin never fits', async () => {

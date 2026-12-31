@@ -10,7 +10,7 @@ import { nextCard, answer, undo, counts, nextDue } from './lib/scheduler.js';
 import { breakdown, charDetail } from './lib/breakdown.js';
 import { describe, draft, why } from './lib/lookup.js';
 import { stats } from './lib/stats.js';
-import { lookalikes, recordMixup } from './lib/similar.js';
+import { lookalikes, recordMixup, soundsSame } from './lib/similar.js';
 import { offlineSuggestions, storedSuggestions, aiSuggestions, suggestionPrompt, pasteSuggestions, dismissSuggestion } from './lib/suggest.js';
 import { aiState, setApiKey, undoRewrite } from './lib/ai.js';
 import { SUGGEST_INSTRUCTIONS } from './lib/prompts.js';
@@ -173,6 +173,8 @@ const routes = [
   ['POST', '/api/review/undo', () => ({ cardId: undo() })],
   // a wrong typed answer: was it another word? Then the pair is remembered (lib/similar.js)
   ['POST', '/api/review/mixup', ({ body }) => ({ mixup: recordMixup(id(body.noteId), body.typed) })],
+  // a listening card: are the characters typed read the same as the card's (她 for 他)? Only the server has the dictionary.
+  ['POST', '/api/review/sound', ({ body }) => ({ same: soundsSame(id(body.noteId), body.typed) })],
 
   ['GET', '/api/notes', ({ query }) => listNotes(query.get('q') || '', optionalId(query.get('tag')))],
   ['POST', '/api/notes', ({ body }) => getNote(createNote(body))],
@@ -408,13 +410,21 @@ export function start(port = Number(process.env.PORT) || 4747) {
   }));
 }
 
-// Start straight away when run as `node server.js`, but not when another file imports this one
-// (the tests and scripts/sandbox.js call start() themselves).
-// realpathSync: compare real locations, so starting through a shortcut (symlink) still counts.
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  start().catch((e) => {
-    if (e.code !== 'EADDRINUSE') throw e;
+/**
+ * Starts the app for someone at a terminal (`npm start`, `npm run sandbox`). By far the commonest
+ * reason for a failed start is that the app is already open, so that is said in a sentence, with
+ * the address, and not as a page of error text. (The double-click launcher has its own answer to
+ * a busy port: scripts/launch.js.)
+ */
+export async function startInTerminal() {
+  try { return await start(); } catch (e) {
+    if (e.code !== 'EADDRINUSE') throw e; // EADDRINUSE: another program is already listening on this port
     console.error(`Port ${e.port} is already in use: the app is probably running already. Open http://localhost:${e.port}, or stop the other copy first.`);
     process.exit(1);
-  });
+  }
 }
+
+// Start straight away when run as `node server.js`, but not when another file imports this one
+// (the tests, scripts/launch.js and scripts/sandbox.js do the starting themselves).
+// realpathSync: compare real locations, so starting through a shortcut (symlink) still counts.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await startInTerminal();

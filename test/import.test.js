@@ -9,7 +9,7 @@ import { writeFileSync } from 'node:fs';
 import { crc32, deflateRawSync } from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openDb } from '../lib/db.js';
+import { openDb, setSettings } from '../lib/db.js';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/import-deck.js', import.meta.url));
 /** Runs the script on a file; the program inherits MANDARIN_DATA_DIR, so it opens this test's deck. */
@@ -55,6 +55,7 @@ const DECK = `<?xml version="1.0"?><deck>
 </deck>`;
 
 test('importing a deck: from a zip with other files in it, or from the bare .xml; running it twice adds nothing', () => {
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   // as a Mac zips a folder: its own extras first, another file, and the deck compressed
   const archive = file('deck.zip', zip([['__MACOSX/._deck.xml', 'junk'], ['notes/readme.txt', 'not the deck'], ['notes/deck.xml', DECK, true]]));
   const first = run(archive);

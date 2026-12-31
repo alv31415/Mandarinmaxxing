@@ -68,6 +68,10 @@ test('reading a list file: quoted fields, a word listed twice, the reading of a 
   assert.equal(mergeSenses([{ reading: 'zhī', meaning: 'measure word for animals' }, { reading: 'zhǐ', meaning: 'only' }]), 'measure word for animals; (zhǐ) only');
   assert.equal(mergeSenses([{ reading: 'hái', meaning: 'still; yet' }, { reading: 'huán', meaning: 'to return, to give back (huán)' }]), 'still; yet; to return, to give back (huán)');
   assert.throws(() => readList('just some text', db), (e) => e.status === 502);
+  assert.throws(() => readList('word,pinyin,meaning\n你好,nǐ hǎo,"hello\n谢谢,xiè xie,thanks', db), (e) => e.status === 502, 'a quote that is never closed: not a word list');
+  assert.throws(() => parseCsv('a,"b\nc,d'), (e) => e.status === 400 && e.line === 1);
+  assert.deepEqual(parseCsv('a,say "hi",c\n "x, y" ,z'), [['a', 'say "hi"', 'c'], ['x, y ', 'z']], 'a quote wraps a field only when it opens it');
+  assert.deepEqual(readList('word,pinyin,meaning\n你\u200B好,nǐ\u200B hǎo,hel\u00ADlo', db).map((w) => [w.hanzi, w.senses[0].reading, w.senses[0].meaning]), [['你好', 'nǐ hǎo', 'hello']], 'invisible characters in a downloaded list are dropped');
   assert.throws(() => readList('No.,Word,Pinyin,Meaning\n1,abc,x,y\n', db), (e) => e.status === 502);
 });
 

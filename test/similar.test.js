@@ -116,6 +116,7 @@ test('the routes: a card comes with its look-alikes, and a mix-up is recorded', 
 });
 
 test('two look-alikes are not met for the first time on the same day, and the count of new cards knows it', () => {
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   const buy = add('买', 'mǎi', 'to buy'), sell = add('卖', 'mài', 'to sell'), hello = add('你好', 'nǐ hǎo', 'hello');
   const now = quietDay();
   const noteOf = (card) => card?.note_id ?? null;
@@ -148,6 +149,7 @@ test('two look-alikes are not met for the first time on the same day, and the co
 });
 
 test('the look-alike rule only keeps two first meetings apart, and the setting switches it off', () => {
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   const now = quietDay();
   // a sentence, and a word of another length, are never held
   add('他', 'tā', 'he'); add('他们', 'tā men', 'they'); const she = add('她', 'tā', 'she');

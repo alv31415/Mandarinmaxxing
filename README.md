@@ -152,7 +152,7 @@ Running it again is safe: cards you already have are skipped. For cards from any
 
 | Page | What it is for |
 |---|---|
-| **Review** | Study the cards that are due, all of them or one tag at a time. `Space` flips, `1`–`4` grade, `u` undoes, `t` switches typing mode, `b` shows the breakdown, `p` plays the Chinese again. The answer side says the Chinese out loud and lists example sentences that use the word. An "Easy to mix up" box puts it beside cards of yours that look or sound like it (请 and 清, 买 and 卖), and beside any word you typed in its place by mistake. Two such words are also not introduced on the same day: the second waits until tomorrow. Settings can switch both off. Listening cards play the sound only and ask you to type what you heard. From the breakdown you can add a new card or edit an existing one in a side panel, without leaving the review. |
+| **Review** | Study the cards that are due, all of them or one tag at a time. `Space` flips, `1`–`4` grade, `u` undoes, `t` switches typing mode, `b` shows the breakdown, `p` plays the Chinese again (`↑` while typing on a listening card). The answer side says the Chinese out loud and lists example sentences that use the word. An "Easy to mix up" box puts it beside cards of yours that look or sound like it (请 and 清, 买 and 卖), and beside any word you typed in its place by mistake. Two such words are also not introduced on the same day: the second waits until tomorrow. Settings can switch both off. Listening cards play the sound only and ask you to type what you heard. From the breakdown you can add a new card or edit an existing one in a side panel, without leaving the review. |
 | **Cards** | Search, open, edit and delete everything in your deck. Pinyin can be typed without tones (`huang mao` finds 黄毛). Group cards with tags of your own ("colours", "top 100"); a card can have several. |
 | **Add** | Type a phrase; see its breakdown and which parts you already know; save it as a card. Or add many cards at once from a file of your own. |
 | **Texts** | Learn a passage by heart. Paste a poem, song or dialogue, put one line per row, and save: each line becomes a card, and "what comes next" cards show you the lines before and ask for the following one. After a refrain, where the same lines come before different verses, the card also shows the last line of the verse before, so you know which place in the text is meant. |
@@ -183,10 +183,10 @@ The file is your own choice of source. The app shows you what it holds before st
 
 ### Word lists
 
-**Discover** offers ready-made lists: the words of the official Chinese proficiency syllabus (HSK, 2025 edition), one list per level, with short meanings written for learners by [Pandarin](https://pandarin.me). The app does not come with these words. Pressing **Fetch** downloads the one list you chose (HSK 1 is about 10 KB) and stores it on your computer.
+**Discover** offers ready-made lists: the words of the official Chinese proficiency syllabus (HSK, 2025 edition), one list per level, with short meanings written for learners by [Pandarin](https://pandarin.me). The lists are used as Pandarin publishes them: this app has not checked them word by word. If a meaning looks wrong, edit the card, and your wording is kept from then on. The app does not come with these words. Pressing **Fetch** downloads the one list you chose (HSK 1 is about 10 KB) and stores it on your computer.
 
 - **A few words a day.** Fetching makes no cards by itself. Each day the app turns just enough of the list's words into cards to fill the daily limit, most common word first. A list of 1,000 words never lands in your deck at once.
-- **A limit of their own.** List cards have their own "new cards per day" in Settings (9 to start with, about 3 words a day), separate from the limit for your own cards, so working through a list does not slow down what you add yourself. Texts you learn by heart have a third limit of their own (6 to start with). One switch puts everything under a single limit instead.
+- **A limit of their own.** List cards have their own "new cards per day" in Settings (9 to start with: about 4 words a day, or 3 with listening cards on), separate from the limit for your own cards, so working through a list does not slow down what you add yourself. Texts you learn by heart have a third limit of their own (6 to start with). One switch puts everything under a single limit instead.
 - **A pace, not a cap.** **More now** turns the next ten words into cards on the spot, as often as you like. You can start another list at any time, or pause one.
 - **One tag per list.** Every card of a list carries its tag (`HSK 1`), so the Review page can show that list alone. A word you already have as a card is not duplicated: it gets the tag.
 - **Meanings grow with the lists you fetch.** The syllabus gives some words a second meaning at a higher level: 只 is "measure word for animals" (zhī) in HSK 1 and "only" (zhǐ) in HSK 3. With only HSK 1 fetched, the card shows the first. When you fetch HSK 3, the card gains the second ("measure word for animals; (zhǐ) only") and the second tag, and the list's box tells you which cards changed. A card whose English you edited yourself is never overwritten.
@@ -198,6 +198,15 @@ The file is your own choice of source. The app shows you what it holds before st
 A breakdown of a long phrase can get large. The buttons above it choose how deep it goes (words, characters or components), and the small **+** and **−** under a word or character open or close just that one.
 
 **Sound.** The 🔊 buttons use the Chinese voice built into your computer (on a Mac, Tingting), through the browser. Nothing is downloaded or stored, and it works offline. Shift-click a 🔊 button to hear it slowly. If you hear nothing, check that a Chinese voice is installed: on a Mac, System Settings → Accessibility → Spoken Content → System Voice → Manage Voices.
+
+### Listening cards
+
+Hear the word, type what you heard, in pinyin with tones or in characters. Listening cards are **off to start with**: tick **Settings → Also study listening cards** and every card you have, and each one you add, gets one.
+
+- **They count in your daily limits**, oldest word first, so with many cards new words arrive more slowly until the older ones have had their listening card.
+- **Other characters with the same sound** (她 for 他) are told apart from a wrong answer: the check says "It sounds the same, but it is written differently" and suggests Hard.
+- **Switching them off** removes the listening cards you never studied. The ones you studied are hidden and keep their progress for when you switch back on.
+- **They need a Chinese voice** on your computer; Settings has a button to try it.
 
 ## Try changes safely
 
@@ -220,7 +229,7 @@ The sandbox uses your real API keys, and so your real credits, unless you add `-
 - **macOS will not open the launcher ("cannot be opened because it is from an unidentified developer").** Right-click the file → **Open** → **Open**. This is needed once.
 - **`node: command not found` after using the installer.** The installer put Node.js inside the app's folder (`.node/`), not on your system. Open the app with the launcher (`./start.command`), which uses that copy. To use `node` and `npm` yourself in a terminal, add it to the terminal's path first, from inside the app's folder: `export PATH="$PWD/.node/bin:$PATH"`.
 - **`npm start` fails with an error mentioning `node:sqlite`.** Your Node.js is too old. Install version 24 or newer.
-- **"Address already in use".** Another copy is running. Close it, or start on another port: `PORT=4800 npm start`.
+- **"Port 4747 is already in use".** Another copy is running: open <http://localhost:4747>, or close that copy first. To run a second one anyway, pick another port: `PORT=4800 npm start`. The sandbox says the same about its own port (4748), and wipes or copies nothing until the port is free.
 - **"Another program is using port 4747"** (from the launcher). Something that is not this app has taken the port, so the launcher does not open its page. Close that program, or start on another port as above.
 - **AI features do nothing.** Open Settings and check under "AI" that the provider you chose has a key saved; paste it there if not. The message that appears when a request fails says why (no credits, a daily limit, an unknown model).
 

@@ -74,7 +74,7 @@ ruby { ruby-position: over; } rt { font-size: .42em; font-family: -apple-system,
 .grades .btn.suggested { border-color: var(--accent); }
 .typed { margin-top: 16px; }
 .verdict { font-size: 14px; }
-.verdict.ok { color: var(--t3); } .verdict.near { color: var(--t2); } .verdict.no { color: var(--danger); }
+.verdict.ok { color: var(--t3); } .verdict.near, .verdict.sound { color: var(--t2); } .verdict.no { color: var(--danger); }
 .under { margin-top: 14px; min-height: 34px; }
 .done { text-align: center; padding: 72px 0; }
 .welcome { text-align: center; padding: 48px 0; }
@@ -283,6 +283,7 @@ input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API ke
 .typed-back .part.ok { color: var(--t3); }
 .typed-back .part.tone { color: var(--t2); text-decoration: underline dotted; }
 .typed-back .part.wrong { color: var(--danger); text-decoration: line-through; }
+.typed-back .part.missing { color: var(--danger); font-weight: 700; } /* "_": a character or syllable left out */
 
 /* opinions on what the AI wrote (public/ui/opinion.js) */
 .opinion { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); font-size: 13px; }

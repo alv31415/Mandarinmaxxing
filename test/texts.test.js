@@ -17,6 +17,7 @@ test('a text is cut at sentence ends, keeping line breaks and closing quotes', (
 });
 
 test('saving a text makes a card per line in order, tags them, and links them with "next" cards', async () => {
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   const db = openDb();
   const own = createNote({ hanzi: '举头望明月', pinyin: 'jǔ tóu wàng míng yuè', english: 'my own wording' });
   const poem = '床前明月光，\n疑是地上霜。\n举头望明月，\n低头思故乡。';
@@ -113,6 +114,7 @@ test('saving a text makes a card per line in order, tags them, and links them wi
 });
 
 test('a line shared by two texts survives the deletion of one; bad input is refused', () => {
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   const a = createText({ title: 'A', lines: [{ hanzi: '共同的一句' }, { hanzi: '只在甲里' }] });
   const b = createText({ title: 'B', lines: [{ hanzi: '共同的一句。' }] }); // same characters: the same card
   assert.equal(b.created, 0);

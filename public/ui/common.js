@@ -5,7 +5,7 @@ import { isSubmitEnter, composing } from '../shared/keys.js';
 
 /** Facts refreshed from GET /api/state on every navigation (see route() in app.js). */
 export const session = {
-  settings: { toneColors: true, breakdownDepth: 'parts', autoSpeak: true, listening: true },
+  settings: { toneColors: true, breakdownDepth: 'parts', autoSpeak: true, listening: false },
   ai: false,          // can the AI be asked: is there a key for the chosen provider, and is it not switched off?
   aiOff: false,       // switched off for this run (MANDARIN_NO_AI=1), whatever keys there are
   aiName: 'AI',       // what to call it on buttons: 'Claude', 'OpenAI', 'Gemini'

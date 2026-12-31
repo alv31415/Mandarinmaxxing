@@ -3,6 +3,7 @@
 // so shared code lives here and the server imports it from this folder. One copy means the tests
 // in test/text.test.js exercise exactly the code the page runs.
 // Nothing in this file touches the page or the database: plain functions, text in, text out.
+import { align } from './align.js';
 
 export const HAN = /\p{Script=Han}/u;
 /** Just the Chinese characters of a string, as an array: "你好！" -> ["你", "好"] */
@@ -47,9 +48,10 @@ export function toneOf(syl) {
 /**
  * Typed pinyin cut into its runs of letters, each with the tone number that follows it if there is
  * one: "Ni3 hao3" -> ["ni3", "hao3"], "nǐ hǎo" -> ["nǐ", "hǎo"]. Capitals do not matter, and
- * "v" or "u:" (how ü is typed on a keyboard without it) count as ü.
+ * "v" or "u:" (how ü is typed on a keyboard without it) count as ü. Some keyboards write ǐ as two
+ * characters, an i followed by a separate accent: normalize('NFC') joins them into the one this file knows.
  */
-const pinyinRuns = (s) => s.toLowerCase().replace(/u:|v/g, 'ü').match(/[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+[1-5]?/g) || [];
+const pinyinRuns = (s) => s.normalize('NFC').toLowerCase().replace(/u:|v/g, 'ü').match(/[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+[1-5]?/g) || [];
 
 /**
  * Breaks typed pinyin into what can be compared:
@@ -96,37 +98,95 @@ export function checkTyped(typed, { hanzi, pinyin }) {
   return same(answer.marked, card.marked) ? 'ok' : 'near';
 }
 
+const LONGEST = 300; // pieces. Lining up is (typed × answer) work, and no card is anywhere near this long.
+const GAP = '_';     // stands where a character or a syllable was left out
+
 /**
  * A typed answer cut into pieces, each marked against the card, so the page can show exactly
- * where it went wrong:  [{ text, mark }]  with mark 'ok', 'tone' (right sound, wrong or missing
- * tone) or 'wrong'.
- * Pieces can only be matched to the card when both have the same number of them: one typed
- * syllable per syllable of the card ("ni3 hao3", "ni3hao3"), or one character per character.
- * Otherwise (tone marks typed without spaces, a syllable missing) the answer comes back as a
+ * where it went wrong:  [{ text, mark }]
+ *   'ok'       right
+ *   'tone'     the right sound with a wrong or missing tone
+ *   'wrong'    not what belongs there, or one too many
+ *   'missing'  "_", put in where a character or a syllable was left out
+ * A piece is one character or one syllable. Pinyin typed in one run ("women", "wǒmen") is cut into
+ * the card's own syllables first (cutLikeCard). The pieces are then lined up with the card's
+ * (align.js), so leaving one out or typing one too many costs only that piece:
+ *   我很好 for 我们很好  ->  我 _ 很 好        wo men hao for wǒ men hěn hǎo  ->  wo men _ hao
+ * The marks never contradict checkTyped()'s verdict. Where they would (the card's own pinyin is
+ * written without spaces, say, so its syllables cannot be told apart), the answer comes back as a
  * single piece with mark null: it is still shown, just not marked part by part.
+ * When nothing typed matches anything on the card, all of it is marked wrong and no gaps are
+ * shown: a row of "_" would say no more than that.
  */
-export function compareTyped(typed, { hanzi, pinyin }) {
+export function compareTyped(typed, card) {
   typed = typed.trim();
+  const verdict = checkTyped(typed, card);
+  if (!verdict) return [];
   const whole = [{ text: typed, mark: null }];
+  const pieces = markPieces(typed, card);
+  if (!pieces) return verdict === 'ok' ? [{ text: typed, mark: 'ok' }] : whole;
+  const marks = pieces.map((p) => p.mark), spoiled = marks.some((m) => m === 'wrong' || m === 'missing');
+  // checkTyped() is a little more forgiving than a piece-by-piece reading ("wo3men": the tone is there,
+  // one syllable late), so the verdict has the last word
+  if (verdict === 'ok') return pieces.map((p) => ({ text: p.text, mark: 'ok' }));
+  if (verdict === 'near') return spoiled || !marks.includes('tone') ? whole : pieces;
+  return spoiled ? pieces : whole;
+}
+
+/** The pieces of a typed answer with their marks, before the verdict is looked at; null when they cannot be told apart. */
+function markPieces(typed, { hanzi, pinyin }) {
   const han = hanChars(typed);
-  if (han.length) {
-    const want = hanChars(hanzi);
-    if (han.length !== want.length) return whole;
-    return han.map((ch, i) => ({ text: ch, mark: ch === want[i] ? 'ok' : 'wrong' }));
-  }
-  const pieces = pinyinRuns(typed);
-  const want = pinyin.trim().split(/\s+/).filter(Boolean);
-  if (pieces.length !== want.length) return whole;
-  const out = [];
-  for (let i = 0; i < pieces.length; i++) {
-    const got = parsePinyin(pieces[i]), card = parsePinyin(want[i]);
-    // two tone marks in one piece: it is more than one syllable. Also true of a card whose pinyin was
-    // written without spaces ("nǐhǎo"): its syllables cannot be told apart either.
-    if (!got.tones || !card.tones) return whole;
-    let mark = 'ok';
-    if (got.letters !== card.letters) mark = 'wrong';
-    else if (got.tones[0] !== card.tones[0]) mark = 'tone';
-    out.push({ text: pieces[i], mark });
-  }
-  return out;
+  if (han.length) return lineUp(han, hanChars(hanzi), (got, want) => (got === want ? 'ok' : 'wrong'));
+
+  const want = pinyin.trim().split(/\s+/).filter(Boolean), card = want.map(parsePinyin);
+  const pieces = pinyinRuns(typed).flatMap((run) => cutLikeCard(run, card));
+  if (!pieces.length) return [{ text: typed, mark: 'wrong' }]; // "???": nothing that could be pinyin, but it is still what you typed
+  const got = pieces.map(parsePinyin);
+  // two tone marks in one piece: it is more than one syllable. Also true of a card whose pinyin was
+  // written without spaces ("nǐhǎo"): its syllables cannot be told apart either.
+  if ([...got, ...card].some((p) => !p.tones)) return null;
+  const mark = (g, c) => (g.letters !== c.letters ? 'wrong' : g.tones[0] !== c.tones[0] ? 'tone' : 'ok');
+  return lineUp(got, card, mark, pieces);
+}
+
+/**
+ * Pinyin typed without spaces ("women", "wǒmen") is one run of letters. Where one syllable ends
+ * cannot be known in general ("xian" is one syllable or two), but this card says it: if the run is
+ * made of the card's own syllables, it is cut into them ("wo" + "men"), so each can be marked by
+ * itself. Only the letters are compared; each piece keeps the tone mark typed on it, and a tone
+ * number at the end stays with the last piece. A run that is one of the card's syllables already,
+ * or that cannot be cut this way, is left as it is.
+ */
+function cutLikeCard(run, card) {
+  const sounds = [...new Set(card.map((c) => c.letters))].filter(Boolean).sort((a, b) => b.length - a.length); // longest first
+  const { letters } = parsePinyin(run); // a marked vowel is one character, so letter 3 of `letters` is character 3 of `run`
+  if (sounds.includes(letters) || letters.length > 60) return [run];
+  const dead = new Set(); // places from which the rest cannot be cut: tried once, not again
+  const cut = (at) => {
+    if (at === letters.length) return [];
+    if (dead.has(at)) return null;
+    for (const sound of sounds) {
+      const rest = letters.startsWith(sound, at) ? cut(at + sound.length) : null;
+      if (rest) return [at, ...rest];
+    }
+    dead.add(at);
+    return null;
+  };
+  const starts = cut(0);
+  return starts ? starts.map((at, i) => run.slice(at, starts[i + 1])) : [run];
+}
+
+/**
+ * Lines the typed pieces up with the card's and marks each. `mark(got, want)` says how a typed piece
+ * does where a card piece belongs; `shown` is the text to show for each typed piece, if not the piece itself.
+ */
+function lineUp(got, want, mark, shown = got) {
+  if (got.length > LONGEST || want.length > LONGEST) return null; // null: shown whole
+  // a wrong tone is a smaller mistake than a wrong piece; and one piece in place of another (2) costs
+  // the same as one too many plus one missing (1 + 1), a tie that align() settles as "in place of"
+  const PRICE = { ok: 0, tone: 0.5, wrong: 2 };
+  const steps = align(got, want, (g, w) => PRICE[mark(g, w)], 1);
+  const out = steps.map(([g, w]) => (g == null ? { text: GAP, mark: 'missing' } : { text: shown[g], mark: w == null ? 'wrong' : mark(got[g], want[w]) }));
+  const anyRight = out.some((p) => p.mark === 'ok' || p.mark === 'tone');
+  return anyRight ? out : shown.map((text) => ({ text, mark: 'wrong' }));
 }

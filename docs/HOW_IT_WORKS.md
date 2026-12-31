@@ -56,6 +56,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `lib/tags.js` | Tags |
 | `lib/starter.js` | The example cards offered to a new user |
 | `lib/cardfile.js` | Many cards at once from a CSV file of your own: reading it, the preview, adding |
+| `public/shared/tidy.js` | Cleaning text before it is stored: characters nobody can see are dropped |
 | `lib/stats.js` | Statistics |
 | `lib/suggest.js` | Suggestions: offline, via the AI, or pasted back from a chatbot |
 | `lib/tones.js` | The Tones page: which tone pair to ask next, with which word, and what your answer does to its schedule |
@@ -95,6 +96,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | File | Read it to understand |
 |---|---|
 | `public/shared/pinyin.js` | Pinyin handling, checking a typed answer, and the "same card" key |
+| `public/shared/align.js` | Lining two lists up, to find what is missing from one and extra in it |
 | `public/shared/review-logic.js` | What a key press means on the Review page, and other decisions with no drawing in them |
 | `public/shared/latest-only.js` | The "latest wins" guard for anything that waits on the server |
 | `public/shared/one-at-a-time.js` | The double-press guard: while a save, a delete, an answer or an "Add" is on its way, a second press does nothing |
@@ -262,7 +264,7 @@ New cards first pass through short **learning steps** (1, 5, 10 minutes) so you 
 A few details worth knowing:
 
 - The study day starts at 04:00, so a late-night session counts for the day you started it.
-- A new card is held back if another card of the same note was studied today. Otherwise seeing 中 → EN would give away EN → 中, or the listening card, a minute later. A note therefore takes three days to introduce fully (four for a line of a text).
+- A new card is held back if another card of the same note was studied today. Otherwise seeing 中 → EN would give away EN → 中, or the listening card, a minute later. A note therefore takes two days to introduce fully, three with listening cards on (one more for a line of a text).
 - A word not met yet is also held back if it looks or sounds like a word met for the first time today (see "Easy to mix up" in section 7).
 - The "new" number on the Review page counts what can really still come today. That is fewer than the new cards not held at this moment, because showing one card makes others wait. Three things are allowed for in `counts()`: a phrase gives one new card a day; a phrase whose other card is due right now will have it answered first (due cards always come before new ones), and is held from then on; and a word that resembles one taken before it in the queue will be held once that one has been met (`showableNew()`).
 - New cards come in the order their notes were created, and within a note in the order `zh2en`, `en2zh`, `listen`, `next`. This holds across the three limits: a phrase whose limit is full is passed over, and the next phrase with room is taken.
@@ -374,7 +376,7 @@ A drawn tree remembers its depth and the nodes you changed by hand in a small ob
 Every number on the Stats page is derived on request:
 
 - **Characters, radicals, components** come from walking the notes and their decompositions.
-- **Activity, recall rate, time per card** come from the `reviews` log.
+- **Activity, recall rate, time per card, minutes today** come from the `reviews` log. Minutes are rounded, so a first quick answer would read "0 minutes" beside "1 review"; the page writes "<1" for that case.
 - **Forecast** counts cards by their `due` date.
 
 The difference between the "Radicals" and "All components" tabs: a character has exactly one official radical (the one dictionaries file it under), but may contain several components at several depths.
@@ -415,7 +417,7 @@ A word list is somebody else's selection of useful words, here the levels of the
 
 **Three limits on new cards (`allowances()` in `lib/scheduler.js`).** A note made by a list has `source = 'list'`, and a line of a text has `source = 'text'`. New cards are counted in three pools: your own, the lists', and the texts' (a text's lines and every "what comes next" card). Each pool is counted against its own setting (`newPerDay`, `listNewPerDay`, `textNewPerDay`), so none can use up another's day. With `oneNewLimit` on there is one pool, limited by `newPerDay`. `feedLists()` runs before the queue is read and makes just enough notes for today's list limit to be usable: it compares the limit with `readyNewNotes()`, the number of phrases that have new cards left and have not been met as a new card today. A phrase whose new cards are merely held today, because an ordinary review of it was answered, still counts; otherwise the list would send a fresh word in its place and words would arrive faster than the pace says. The count stops as soon as it reaches the number of slots left today (`atMost`): the question is only "are there already enough?", and this runs before every review card, so it reads a handful of cards through the same ordered streams the queue uses and not every new card in the deck. Because a phrase shows only one new card a day, 9 cards a day works out at about 3 new words a day when all three kinds of card are studied. "More now" stores how many words it added in `word_lists.extra_cards` together with the day, and the limit grows by that much for that day only.
 
-**The check (`judgeWord()`).** A word you say you know still gets cards, but they skip the learning steps: `knownCard()` in `lib/fsrs.js` puts them in the review state with a stability of 21 days, due in 21, 24 and 27 days so the three cards of a word do not answer each other. From then on they are ordinary cards, so a wrong claim corrects itself: "again" at that first review sends the card to relearning. A word you did not know becomes a plain new card. The check is optional per list (`word_lists.placement`).
+**The check (`judgeWord()`).** A word you say you know still gets cards, but they skip the learning steps: `knownCard()` in `lib/fsrs.js` puts them in the review state with a stability of 21 days, due in 21 and 24 days (and 27 for the listening card, if there is one) so the cards of a word do not answer each other. From then on they are ordinary cards, so a wrong claim corrects itself: "again" at that first review sends the card to relearning. A word you did not know becomes a plain new card. The check is optional per list (`word_lists.placement`).
 
 **The check asks only about words you have probably met (`classify()`).** Asking about all 300 words of a list would be tedious, and your deck already says a lot. Each list word gets a number in `list_words.met`: 2 if the word appears inside one of your cards (我们 inside 我们去吧), 1 if it does not but every character of it is in your cards (今天, when you have 今年 and 明天), 0 if it has a character you have never had. "Your cards" means the ones you made yourself, plus list cards you have started studying or said you knew; a list card still waiting to be studied says nothing about what you know. The check asks about the 2s and then the 1s. The 0s are taken to be new: while the check is on, `feedLists()` and `moreNow()` hand out only those, and hold the others back for you to judge. "Check the rest too" is the same page over the 0s (`?rest=1`), for anyone who knows words the deck gives no hint of.
 
@@ -448,6 +450,8 @@ The Tones page trains the ear: a two-syllable word is read aloud, and you say wh
 ### Many cards from a file (`lib/cardfile.js`)
 
 The Add page takes a CSV file and turns its rows into cards. A CSV file is a table written as text, one row per line with commas between the fields; it is what a spreadsheet saves when asked for the simplest format.
+
+**Two ways a file can mislead.** A field wrapped in double quotes may hold commas and line ends, so a wrapping quote that is never closed would take the rest of the file as one field: every later row would vanish into a single card, silently. `parseCsv()` (in `lib/wordlists.js`, shared with the word lists) refuses such a file and names the line where the quote opens. A quote wraps a field only when it opens it, so `say "hi"` or `1" (an inch)` are read as written. The other way is characters nobody can see: text copied from a web page or a PDF often carries zero-width spaces, soft hyphens or direction marks. `shared/tidy.js` removes them, and everything that stores text uses it: the Add form and the side panel (`lib/notes.js`), tags, texts, files and downloaded lists. A card can then always be typed as it looks.
 
 **The browser reads the file, the server understands it.** A page cannot hand the server a path on your disk, so `ui/card-file.js` reads the file's bytes and turns them into text (`textOf()`: UTF-8, or the two other encodings a spreadsheet is likely to have used), and sends that text to the server. Everything else happens in `lib/cardfile.js`.
 
@@ -538,7 +542,7 @@ Below the list, `handle()` is the plumbing every request goes through: work out 
 
 Only a 500 is printed in the terminal, so the terminal shows real bugs and nothing else.
 
-**Starting.** `start(port)` creates the server. Running `node server.js` calls it for you; the tests and the sandbox script import the file and call `start()` themselves, the tests with port 0, which means "any free port".
+**Starting.** `start(port)` creates the server; the tests import the file and call it with port 0, which means "any free port". `startInTerminal()` is the same start for a person at a terminal: `node server.js` and the sandbox script both call it. Its one addition is the busy port. A port can serve one program at a time, and asking for a taken one fails with the code `EADDRINUSE`; left alone, Node would print that as twenty lines of internals. `startInTerminal()` says it in one sentence (which port, and how to choose another) and exits with code 1, the convention for "this did not work".
 
 ## 10. The interface (`public/`)
 
@@ -553,6 +557,8 @@ There is no framework. The page is plain JavaScript split into small files, load
    ```
 
    Text always goes in as text and never as HTML, so content from your cards cannot break or hijack the page.
+
+   To replace what an element holds, use `fill(element, ...children)` from the same file, never the browser's own `element.replaceChildren(...)`. The two differ on "nothing": code like `cond ? h(...) : null` is everywhere, and `fill` leaves a `null` out, while the browser's method writes the word "null" on the page. A test reads every page file and fails if one calls `replaceChildren` directly.
 
 2. **A view is a function that draws one page** (`views/*.js`). It fetches what it needs with `api()` and builds the page with `h()`. Pages that change while you use them (Review most of all) keep their state in a few local variables and call a `render()` function that redraws everything from those variables. Redrawing from scratch is wasteful in theory and unnoticeable at this size, and it means the screen can never disagree with the state.
 
@@ -598,8 +604,11 @@ Everything a view does outside its own page goes through `ctx`. That is what sto
 - **Actions in the middle:** `flip()`, `grade()`, `undo()`, `toggleMode()`. Each changes the state, usually talks to the server, then calls `render()`.
 - **Drawing at the bottom:** `render()` chooses between the welcome screen, the "done" screen and a card, and builds it from the state.
 - **Keys:** the handler asks `reviewKeyAction()` what the key means, then calls the matching action. The rule that a held-down key does nothing lives there, with a test.
+- **Listening cards exist only while they are switched on.** The setting `listening` starts off. `setSettings()` in `lib/db.js` calls `setListening()` in the same transaction as it stores the setting: on, every note gets a `listen` card as a new card (`INSERT OR IGNORE`, which the table's rule "one card per note and direction" makes safe to repeat), and `createNote()` adds one to each new note; off, the ones never studied are deleted, and the studied ones stay in the table, left out by the scheduler (`:listen` in its SQL), so their progress is there when you switch back. A deck made before this, when every note had the card and it was studied unless you said otherwise, is not converted: its listening cards stay in the table, unseen, until you tick the box, and then go on as they were. On the page a listening card is always typed: `t` does nothing there, `p` plays the sound before the answer shows, and `↑` plays it from inside the box.
+- **The same sound in other characters.** On a listening card 她 for 他 is not a mishearing. `checkAnswer()` asks the server (`soundsSame()` in `lib/similar.js`, behind `POST /api/review/sound`), because only the server has every character's readings; a yes turns the verdict into `sound`, which suggests Hard. Pinyin needs no such check: typed pinyin with the right tones is simply right.
+- **A typed answer is marked piece by piece.** `checkTyped()` says whether it was right; `compareTyped()` (both in `shared/pinyin.js`) says where it went wrong, one mark per character or syllable: right, wrong tone, wrong, or a gap (`_`) where one was left out. To find a gap it has to work out which typed piece answers which piece of the card, since after a missing character everything is one place off. That is `align()` in `shared/align.js`: it tries every way of pairing the two lists, with a price for each kind of mistake, and keeps the cheapest. Pinyin typed in one run ("women", "wǒmen") is first cut into the card's own syllables, each keeping the tone typed on it. The verdict has the last word: marks that would contradict it are not shown, and the answer appears plain instead. A test spoils thousands of answers at random and checks that the marks never contradict the verdict, and that what you typed is shown as you typed it.
 - **Your place is kept when you leave.** A view function runs afresh each time its page is opened, so its variables start empty. To let you visit another page mid-card, `render()` also copies the state into `left`, a variable outside the function, which therefore survives. When the page opens again and the server offers the same card, unanswered and unedited (`sameCardAsLeft()`), the state is put back: flipped or not, what you typed, the breakdown open. `left` is only in the page's memory, so reloading the browser tab forgets it.
-- **The chosen tag is remembered with its name.** Review can be narrowed to one tag, and the browser remembers the choice between visits (`reviewScope` in `ui/common.js`). It keeps the tag's number and its name, and sends both: `/api/review/next?tag=3&name=colours`. The number alone would not do, because the database gives a deleted tag's number to the next tag you create, and a remembered "3" would then narrow Review to a tag you never chose. The server takes the choice to be gone unless tag 3 still has that name, and Review goes back to all cards. Renaming a tag on the Cards page passes the new name on.
+- **The chosen tag is remembered with its name.** Review can be narrowed to one tag, and the browser remembers the choice between visits (`reviewScope` in `ui/common.js`). It keeps the tag's number and its name, and sends both: `/api/review/next?tag=3&name=colours`. The number alone would not do, because the database gives a deleted tag's number to the next tag you create, and a remembered "3" would then narrow Review to a tag you never chose. The server takes the choice to be gone unless tag 3 still has that name, and Review goes back to all cards. Renaming a tag on the Cards page passes the new name on. The memory is written only when the server's answer differs from what was asked (`scopeChanged()` in `shared/review-logic.js`, with a test). Written after every card, it let a second browser tab, still reviewing all cards, erase the tag chosen in the first one each time it showed a card.
 
 ### The side panel, and not leaving the page you are on
 
@@ -669,6 +678,20 @@ Three things about the tests are worth knowing:
 | `npm run sandbox -- --no-ai` | the AI switched off for this run. Without it the sandbox uses your real key, and so your real credits. Can be combined with the others. |
 
 How it works: `lib/db.js` decides where the data lives from an environment variable, `MANDARIN_DATA_DIR`. [scripts/sandbox.js](../scripts/sandbox.js) sets that variable to `data/sandbox`, picks another port, and then starts the ordinary server. The same code runs; only the data folder differs. The page shows a "sandbox" label next to the title so you can tell the two apart. Page hints are remembered separately as well, because the browser stores them per address and the port is part of the address.
+
+The script looks before it wipes. `--reset` and `--copy` both begin by deleting `data/sandbox/`, and a sandbox that is already open is still using those files, so deleting them under it would break it. The script therefore first tries to take the port for a moment (`portFree()`). If the port is taken, it says a sandbox is probably open already, touches nothing, and stops. `MANDARIN_SANDBOX_DIR` moves the sandbox folder elsewhere; the tests use it so that they never touch your own sandbox.
+
+### The sibling app: a fix in one goes into the other
+
+[Spanishmaxxing](https://github.com/alv31415/Spanishmaxxing) started as a copy of this repository and is kept in step by hand: there is no shared package, by choice, so each app stays one folder you can read from top to bottom. The price is a rule. **When you fix a bug in a file from this list, make the same fix in the other app**, or the two drift and the same bug has to be found twice.
+
+| How alike | Files |
+|---|---|
+| The same, or a few lines apart (names and the language) | `lib/errors.js`, `lib/fsrs.js`, `lib/tags.js`, `lib/opinions.js`, `public/ui/dom.js`, `api.js`, `tags.js`, `opinion.js`, `hints.js`, `card-editor.js`, `tree.js`, `public/shared/one-at-a-time.js`, `latest-only.js`, `keys.js`, `feedback.js`, `tidy.js` (there, part of its own text cleaning), `align.js` (there, inside `typed-marks.js`), `tree-depth.js`, `tree-roles.js`, `scripts/download.js`, `libraries.js` |
+| The same design, written for each language | `lib/scheduler.js` (the queue, the daily limits, the stop-early reading), `lib/wordlists.js` (fetching, the change check, the size limit), `lib/texts.js` (lines, "what comes next", the refrain cue), `lib/ai.js` (providers, the cache, `CARDS_ARE_MATERIAL`), `lib/db.js` (the two files, migrations), `lib/cardfile.js` (cards from a CSV file; there, the table reader is its own file, `lib/csv.js`), `scripts/sandbox.js`, `scripts/launch.js`, `public/views/review.js`, `public/shared/review-logic.js` |
+| This app only | Everything about characters: `lib/tones.js`, `lib/small-words.js`, `public/shared/pinyin.js`, the breakdown tree's contents |
+
+For the first row, `diff` between the two folders should print almost nothing, which makes it a quick check after a fix. For the second, the fix has to be rewritten, and the other app's tests say whether it took.
 
 ## 12. Debugging
 

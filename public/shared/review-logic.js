@@ -6,10 +6,11 @@
  * What a key press means on the Review page.
  * @param press  { key, repeat, typing }  repeat: the key is being held down (the browser re-sends it);
  *                                        typing: the press happened inside a text box
- * @param state  { flipped, suggested }   suggested: the grade the typing check proposes, or 0
+ * @param state  { flipped, suggested, listen }   suggested: the grade the typing check proposes, or 0;
+ *                                        listen: this is a listening card
  * @returns null (ignore) or { do: 'flip' | 'grade' | 'undo' | 'mode' | 'tree' | 'speak', rating? }
  */
-export function reviewKeyAction({ key, repeat = false, typing = false }, { flipped, suggested = 0 }) {
+export function reviewKeyAction({ key, repeat = false, typing = false }, { flipped, suggested = 0, listen = false }) {
   // A held key must never act twice: holding space would flip the card and then grade it unseen.
   if (repeat || typing) return null;
   const confirm = key === ' ' || key === 'Enter';
@@ -17,15 +18,15 @@ export function reviewKeyAction({ key, repeat = false, typing = false }, { flipp
   if (flipped && ['1', '2', '3', '4'].includes(key)) return { do: 'grade', rating: Number(key) };
   if (confirm && flipped) return { do: 'grade', rating: suggested || 3 };
   if (key === 'u') return { do: 'undo' };
-  if (key === 't') return { do: 'mode' };
+  if (key === 't') return listen ? null : { do: 'mode' }; // a listening card is always typed
   if (key === 'b' && flipped) return { do: 'tree' };
-  if (key === 'p' && flipped) return { do: 'speak' }; // p for play; before flipping it would give the answer away
+  if (key === 'p' && (flipped || listen)) return { do: 'speak' }; // p for play; before flipping it would give the answer away, unless the sound is the question
   return null;
 }
 
-/** The grade to highlight after a typed answer was checked: right -> Good, tones wrong -> Hard, wrong -> Again. */
+/** The grade to highlight after a typed answer was checked: right -> Good, tones wrong, or other characters with the same sound -> Hard, wrong -> Again. */
 export function suggestedGrade(verdict) {
-  return { ok: 3, near: 2, no: 1 }[verdict] || 0;
+  return { ok: 3, near: 2, sound: 2, no: 1 }[verdict] || 0;
 }
 
 /**
@@ -87,3 +88,17 @@ export function sameCardAsLeft(kept, card) {
 
 /** The text of a card as one string, to notice an edit. */
 export const faceOf = (card) => JSON.stringify([card.direction, card.hanzi, card.pinyin, card.english]);
+
+/**
+ * After the server answered about the queue: must the remembered tag be written down again?
+ * @param asked     the tag this page asked for: { id, name } (id 0: all cards)
+ * @param answered  the tag the server says is in force: { id, name } (id 0: none, the asked one is gone)
+ * @returns true only when the answer differs from the question: the tag is gone (deleted, or its
+ *          number now belongs to a tag with another name), or its name was not known or has changed.
+ * Writing it down after every answer would let two open tabs overwrite each other: an answer in
+ * the tab on "colours" would replace the choice made a moment ago in the tab on "food". The choice
+ * itself is written when it is made (chooseScope in views/review.js, reviewTag in ui/common.js).
+ */
+export function scopeChanged(asked, answered) {
+  return Boolean(asked.id) && (answered.id !== asked.id || answered.name !== asked.name);
+}

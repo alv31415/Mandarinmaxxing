@@ -13,8 +13,8 @@ import { exampleList } from '../ui/examples.js';
 import { grammarBox } from '../ui/grammar.js';
 import { compareBox } from '../ui/compare.js';
 import { applyRoles, treeWithRoles } from '../shared/tree-roles.js';
-import { checkTyped, compareTyped } from '../shared/pinyin.js';
-import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction, sameCardAsLeft, faceOf } from '../shared/review-logic.js';
+import { checkTyped, compareTyped, HAN } from '../shared/pinyin.js';
+import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction, sameCardAsLeft, faceOf, scopeChanged } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
 import { isSubmitEnter } from '../shared/keys.js';
@@ -37,7 +37,7 @@ export async function reviewView(ctx) {
   let elsewhere = 0;      // while reviewing one tag: cards that could be studied now outside it
   let listProblem = null; // set when today's list words could not be added (server.js, topUp)
   let flipped = false;   // is the answer side showing?
-  let verdict = null;    // result of checking a typed answer: 'ok' | 'near' | 'no' | null
+  let verdict = null;    // result of checking a typed answer: 'ok' | 'near' | 'sound' | 'no' | null
   let typedParts = null; // what was typed, cut into pieces marked right or wrong, to show beside the answer
   let draft = '';        // what is in the answer box, not yet checked
   let mixup = null;      // the word you gave instead, when a wrong typed answer was really another word
@@ -76,9 +76,12 @@ export async function reviewView(ctx) {
     // in another tab). The remembered choice is then dropped at once: left in place, it would later
     // point at whichever new tag is given the same id.
     // The same when the tag's number now belongs to another tag: the server compares the name.
-    scope = r.tag || 0;
-    scopeName = tags.find((t) => t.id === scope)?.name || ''; // also learns the name, if the tag was chosen without one
-    reviewScope.set(scope, scopeName);
+    const now = r.tag || 0;
+    const name = tags.find((t) => t.id === now)?.name || ''; // also learns the name, if the tag was chosen without one
+    // written down only when the answer differs from what this page asked for (see scopeChanged: two tabs must not overwrite each other)
+    if (scopeChanged({ id: scope, name: scopeName }, { id: now, name })) reviewScope.set(now, name);
+    scope = now;
+    scopeName = name;
   }
 
   /** `resume` true: this is the page being opened, so pick up the card you left if it is still the next one. */
@@ -142,20 +145,32 @@ export async function reviewView(ctx) {
     await load();
   });
 
-  function checkAnswer(typed) {
-    verdict = checkTyped(typed, card);
-    typedParts = verdict ? compareTyped(typed, card) : null;
+  const checking = oneAtATime(); // a typed answer is being checked: a second Enter must not check it again
+  const checkAnswer = (typed) => checking.run(async () => {
+    const shown = card;
+    let result = checkTyped(typed, card), parts = result ? compareTyped(typed, card) : null;
+    // By ear, 她 and 他 are the same word: other characters with the card's sound are a spelling to
+    // learn, not something you misheard. Only the server has the dictionary, so it is asked, and
+    // the answer is shown once it has said (a few thousandths of a second). If it cannot be
+    // reached, the answer stays "Not quite".
+    if (result === 'no' && card.direction === 'listen' && HAN.test(typed)) {
+      const same = await api('POST', '/review/sound', { noteId: card.note_id, typed }).then((r) => r.same === true, () => false);
+      if (card !== shown || flipped) return; // you moved on, or flipped the card, while it was asked
+      // the characters that differ are the right sound: marked like a syllable with the wrong tone, not crossed out
+      if (same) { result = 'sound'; parts = parts.map((p) => (p.mark === 'wrong' ? { ...p, mark: 'tone' } : p)); }
+    }
+    verdict = result;
+    typedParts = parts;
     flip();
-    if (verdict !== 'no') return;
+    if (verdict !== 'no' && verdict !== 'sound') return;
     // Wrong: was it another word? The server looks, and remembers the pair if so (lib/similar.js).
     // The answer is already on screen; the word arrives a moment later and is added to it.
-    const shown = card;
     api('POST', '/review/mixup', { noteId: shown.note_id, typed }).then((r) => {
       if (!r.mixup || card !== shown) return; // nothing found, or you have moved on to the next card
       mixup = r.mixup;
       render();
     }).catch(console.error); // the review goes on without it
-  }
+  });
 
   function toggleMode() {
     mode = mode === 'type' ? 'flip' : 'type';
@@ -305,8 +320,8 @@ export async function reviewView(ctx) {
     const chinese = (shown) => zh(card.hanzi, card.pinyin, { cls: size, showPinyin: shown, color: shown });
     const english = () => h('div', { class: 'en' + (card.english.length > 60 ? ' long' : '') }, card.english);
     const heard = () => h('div', { class: 'listen' },
-      speakButton(card.hanzi, { label: 'Play', shortcut: flipped ? 'p' : '↑', cls: 'loud' }),
-      flipped ? null : h('div', { class: 'hint' }, 'Listen, then type what you heard. Shift-click plays it slowly.'));
+      speakButton(card.hanzi, { label: 'Play', shortcut: flipped ? 'p' : '↑', cls: 'loud' }) || h('p', { class: 'problem small' }, 'This browser cannot play sound.'),
+      flipped ? null : h('div', { class: 'hint' }, 'Type what you hear. Press ↑ to hear it again, or shift + ↑ slowly. Enter on an empty box shows the answer.'));
     // A "what comes next" card of a text: the lines before it are the question.
     const cue = card.cue;
     const before = () => h('div', { class: 'cue' },
@@ -336,7 +351,7 @@ export async function reviewView(ctx) {
           : 'Type pinyin or characters, then Enter',
       onkeydown: (e) => {
         e.stopPropagation(); // keys typed here are text, not shortcuts
-        if (listen && e.key === 'ArrowUp') { e.preventDefault(); speak(card.hanzi, { slow: e.shiftKey }); return; } // hear it again without leaving the box
+        if (listen && e.key === 'ArrowUp') { e.preventDefault(); if (!e.repeat) speak(card.hanzi, { slow: e.shiftKey }); return; } // hear it again without leaving the box
         if (!isSubmitEnter(e)) return; // not the Enter that confirms characters on a Chinese keyboard
         e.preventDefault();
         checkAnswer(e.target.value);
@@ -348,7 +363,7 @@ export async function reviewView(ctx) {
     const confusable = !flipped ? [] : [...(mixup ? [{ ...mixup, times: 1, why: 'you just gave this one' }] : []),
       ...card.lookalikes.filter((l) => l.word !== mixup?.word)];
 
-    const verdictText = { ok: 'Correct.', near: 'Right syllables, but check the tones.', no: 'Not quite.' }[verdict];
+    const verdictText = { ok: 'Correct.', near: 'Right syllables, but check the tones.', sound: 'It sounds the same, but it is written differently.', no: 'Not quite.' }[verdict];
     const gradeButton = (g) => h('button', { class: 'btn' + (g === suggested ? ' suggested' : ''), onclick: () => grade(g) },
       h('b', {}, GRADE_NAMES[g], kbd(g)),
       h('span', {}, card.intervals[g])); // when the card would come back, e.g. "10m" or "4d"
@@ -366,7 +381,8 @@ export async function reviewView(ctx) {
         !flipped && !typing ? h('div', { class: 'hint' }, 'Recall it, then press space') : null),
       typing ? h('div', { class: 'typed' }, input) : null,
       // What you typed, under the answer, so the two can be compared. Each syllable or character
-      // is coloured: green right, amber right sound but wrong tone, red wrong.
+      // is marked: green right, amber and dotted right sound but wrong tone, red and crossed out
+      // wrong or one too many, a red "_" where one was left out. Never by colour alone.
       flipped && verdict ? h('div', { class: 'typed-back center mt12' },
         h('div', { title: 'What you typed' }, typedParts.map((part) => h('span', { class: 'part ' + (part.mark || '') }, part.text))),
         h('div', { class: `verdict ${verdict}` }, verdictText)) : null,
@@ -374,7 +390,7 @@ export async function reviewView(ctx) {
       confusable.length ? compareBox(card, confusable) : null,
       h('div', { class: 'row spread under' },
         h('div', { class: 'row' },
-          h('button', { class: 'btn quiet', onclick: toggleMode }, `Typing mode: ${mode === 'type' ? 'on' : 'off'}`, kbd('t')),
+          listen ? null : h('button', { class: 'btn quiet', onclick: toggleMode }, `Typing mode: ${mode === 'type' ? 'on' : 'off'}`, kbd('t')),
           h('button', { class: 'btn quiet', onclick: undo }, 'Undo', kbd('u'))),
         flipped ? h('div', { class: 'row' },
           h('button', { class: 'btn quiet', onclick: toggleTree }, tree ? 'Hide breakdown' : 'Break down', kbd('b')),
@@ -386,7 +402,7 @@ export async function reviewView(ctx) {
     ctx.onKey((e) => {
       const inTextBox = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName); // a menu takes letters and arrows too
       if ((e.key === ' ' || e.key === 'Enter') && !inTextBox) e.preventDefault(); // stop space from scrolling the page
-      const action = reviewKeyAction({ key: e.key, repeat: e.repeat, typing: inTextBox }, { flipped, suggested });
+      const action = reviewKeyAction({ key: e.key, repeat: e.repeat, typing: inTextBox }, { flipped, suggested, listen: card?.direction === 'listen' });
       if (!action) return;
       if (action.do === 'flip') flip();
       else if (action.do === 'grade') grade(action.rating);

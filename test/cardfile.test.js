@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './helpers.js'; // first: it points the app at a throwaway data folder
-import { openDb } from '../lib/db.js';
+import { openDb, setSettings } from '../lib/db.js';
 import { createNote, deleteNote, getNote } from '../lib/notes.js';
 import { counts } from '../lib/scheduler.js';
 import { readCards, previewFile, importFile, filePinyin, ASK_ABOVE, MAX_FILE } from '../lib/cardfile.js';
@@ -74,6 +74,7 @@ test('a file that is not a list of cards is refused with a reason', () => {
 });
 
 test('adding: every new card or none, as ordinary new cards of your own, with the tags', () => {
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   createNote({ hanzi: '你好', english: 'hello' }, db);
   try {
     const file = 'Word,Pinyin,Meaning,Notes,Tags\n苹果,píngguǒ,apple,red,fruit\n你好,,hi,,\n香蕉,,,,\n';
@@ -103,4 +104,40 @@ test('more new cards than ASK_ABOVE are added only when the page has asked', () 
     assert.equal(db.prepare('SELECT COUNT(*) n FROM notes').get().n, 0, 'refused whole');
     assert.equal(importFile(file, { sure: true }, db).added, ASK_ABOVE + 1);
   } finally { db.exec('DELETE FROM notes'); }
+});
+
+test('a quote that is never closed is refused with its line, instead of swallowing the rest of the file', () => {
+  tidy();
+  const file = 'Chinese,English\n你好,hello\n"谢谢,thanks\n西瓜,melon\n再见,bye';
+  assert.throws(() => readCards(file, db), (e) => e.status === 400 && /opened on line 3 is never closed/.test(e.message) && e.line === 3);
+  assert.throws(() => previewFile(file, db), (e) => e.status === 400);
+  assert.throws(() => importFile(file, {}, db), (e) => e.status === 400);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM notes').get().n, 0, 'nothing was added');
+  // lines are counted whichever way the file ends them, and a quoted field may run over several
+  assert.throws(() => readCards('Chinese,English\r\n你好,"good\r\nday"\r\n\r\n谢谢,"thanks', db), (e) => e.line === 5);
+  // a quote only wraps a field when it opens it: inside the text it is a quote, and need not be closed
+  assert.deepEqual(readCards('Chinese,English\n你好,say "hi\n寸,1" (an inch)\n谢谢, "thanks, a lot"', db).rows.map((r) => r.english), ['say "hi', '1" (an inch)', 'thanks, a lot']);
+});
+
+test('characters nobody can see are dropped before a card is stored, however it arrives', async () => {
+  tidy();
+  const { visible, tidyLine, tidyWord } = await import('../public/shared/tidy.js');
+  const ZW = '\u200B', SHY = '\u00AD', RLO = '\u202E', BOM = '\uFEFF', ZWJ = '\u200D';
+  assert.equal(tidyLine(` a${ZW}b${SHY}c\u00A0\u3000d${RLO}\u0007 \n`), 'abc d', 'and every kind of space becomes one ordinary space');
+  assert.equal(visible(`line one\nline${ZW} two\t`), 'line one\nline two\t', 'line breaks and tabs are not invisible characters');
+  assert.equal(visible(`👩${ZWJ}🚀`), `👩${ZWJ}🚀`, 'the joiner that holds an emoji together is kept…');
+  assert.equal(tidyWord(`你${ZWJ}好`), '你好', '…but not in Chinese or pinyin');
+  // typed or pasted into the Add form
+  const created = createNote({ hanzi: `你${ZW}好${RLO}`, pinyin: `nǐ${ZW} hǎo`, english: `hel${SHY}lo ${BOM}`, notes: `a${ZW}b\nc` }, db);
+  const made = getNote(created.id ?? created, db);
+  assert.deepEqual([made.hanzi, made.pinyin, made.english, made.notes], ['你好', 'nǐ hǎo', 'hello', 'ab\nc']);
+  // from a file: the row is seen as the card you have, and a new one is stored clean
+  const file = `Chinese,Pinyin,English,Notes,Tags\n你${ZW}好,,hello,,\n谢${ZW}谢${SHY},xiè${ZW} xie,than${ZW}ks,no${SHY}te,gree${ZW}tings`;
+  const rows = readCards(file, db).rows;
+  assert.deepEqual(rows.map((r) => [r.hanzi, r.status]), [['你好', 'have'], ['谢谢', 'new']]);
+  importFile(file, {}, db);
+  const thanks = getNote(db.prepare("SELECT id FROM notes WHERE card_key = '谢谢'").get().id, db);
+  assert.deepEqual([thanks.hanzi, thanks.pinyin, thanks.english, thanks.notes, thanks.tags.map((t) => t.name ?? t)], ['谢谢', 'xiè xie', 'thanks', 'note', ['greetings']]);
+  for (const row of db.prepare('SELECT hanzi, pinyin, english, notes FROM notes').all()) assert.ok(!/[\u200B\u00AD\u202E\uFEFF]/.test(Object.values(row).join('')), JSON.stringify(row));
+  tidy();
 });

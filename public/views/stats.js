@@ -109,9 +109,10 @@ export async function statsView(ctx) {
       tile(t.notes, 'phrases'),
       tile(t.characters, 'unique characters'),
       tile(t.radicals, 'radicals met'),
-      tile(t.reviewsToday, 'reviews today'),
-      tile(t.minutesToday, t.minutesToday === 1 ? 'minute reviewing today' : 'minutes reviewing today'),
-      tile(t.reviews, 'reviews in total'),
+      tile(t.reviewsToday, t.reviewsToday === 1 ? 'review today' : 'reviews today'),
+      // whole minutes, so a few quick answers would read as 0: "<1" says there was something
+      tile(t.minutesToday || (t.reviewsToday ? '<1' : 0), t.minutesToday === 1 || (!t.minutesToday && t.reviewsToday) ? 'minute reviewing today' : 'minutes reviewing today'),
+      tile(t.reviews, t.reviews === 1 ? 'review in total' : 'reviews in total'),
       tile(t.retention == null ? '—' : percent(t.retention), 'recall on mature cards'),
       tile(t.streak, 'day streak')),
     h('p', { class: 'muted small mt12' },

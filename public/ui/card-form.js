@@ -1,7 +1,7 @@
 // The form for adding a card. There is one form and two places that show it: the Add page, and the
 // side panel when you press "Add as card" in a breakdown. Both call cardForm(), so a change made
 // here appears in both.
-import { h } from './dom.js';
+import { h, fill } from './dom.js';
 import { api } from './api.js';
 import { session, toast, formValues, saveOnEnter, escapeTo, deckChanged, askAi } from './common.js';
 import { tagEditor } from './tags.js';
@@ -50,7 +50,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     if (![...typed].some((c) => HAN.test(c))) {
       onBreakdown(null);
       status.textContent = '';
-      similar.replaceChildren();
+      fill(similar);
       saveButton.disabled = false;
       awaitingLookup = false;
       return;
@@ -64,7 +64,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     else if (r.exact) status.textContent = 'Filled from the dictionary.';
     else status.textContent = 'Dictionary guess, word by word — check it or use the Draft button.';
     saveButton.disabled = Boolean(r.noteId);
-    similar.replaceChildren(...(r.lookalikes.length
+    fill(similar, ...(r.lookalikes.length
       ? [compareBox({ hanzi: r.text }, r.lookalikes, { title: 'Easy to mix up with a card you have' })] : []));
     onBreakdown(r.tree);
   }
@@ -111,7 +111,7 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     edited = { pinyin: false, english: false };
     onBreakdown(null);
     status.textContent = '';
-    similar.replaceChildren();
+    fill(similar);
     fields.hanzi.focus();
   }
 

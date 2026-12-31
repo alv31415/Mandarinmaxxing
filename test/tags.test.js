@@ -3,11 +3,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DAY, MIN } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { setSettings } from '../lib/db.js';
 import { createNote, getNote } from '../lib/notes.js';
 import { nextCard, answer, counts } from '../lib/scheduler.js';
 import { stats } from '../lib/stats.js';
 
 test('tags: many per card, case-insensitive, review can be narrowed to one tag', async () => {
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   const { openDb } = await import('../lib/db.js');
   const { listTags, renameTag, deleteTag } = await import('../lib/tags.js');
   const { updateNote, listNotes, deleteNote } = await import('../lib/notes.js');
@@ -40,6 +42,7 @@ test('tags: many per card, case-insensitive, review can be narrowed to one tag',
 });
 
 test('tags: stats per tag, and a waiting suggestion follows a tag rename', async () => {
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   const { openDb } = await import('../lib/db.js');
   const { listTags, renameTag, deleteTag } = await import('../lib/tags.js');
   const { deleteNote } = await import('../lib/notes.js');
@@ -63,6 +66,7 @@ test('tags: stats per tag, and a waiting suggestion follows a tag rename', async
 
 test('stats count only the kinds of card you study', async () => {
   const { openDb, setSettings, getSettings } = await import('../lib/db.js');
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   const { deleteNote } = await import('../lib/notes.js');
   const db = openDb(), before = getSettings(db);
   const id = createNote({ hanzi: '方向', english: 'direction', tags: ['dir-test'] });

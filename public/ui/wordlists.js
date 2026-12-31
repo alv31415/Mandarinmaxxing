@@ -229,7 +229,7 @@ export function wordLists() {
       h('p', { class: 'muted small' },
         'Ready-made lists of useful words. Fetching one downloads its words; they then become cards a few each day, most common first, '
         + 'with a daily limit of their own so they do not crowd out your cards. Words you already have as cards just get the list’s tag. '
-        + 'Words and meanings: ', outsideLink('https://pandarin.me', 'Pandarin'), ', CC BY 4.0. '
+        + 'Words and meanings: ', outsideLink('https://pandarin.me', 'Pandarin'), ', CC BY 4.0, used as published: this app has not checked them word by word, so edit a card whose meaning looks wrong (your wording is then kept). '
         + 'Where two of your lists give a word different meanings, the card shows both.'),
       d.problem ? h('p', { class: 'problem small' }, d.problem) : null,
       have.length ? h('p', { class: 'muted small' },

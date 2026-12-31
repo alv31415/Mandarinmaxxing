@@ -29,7 +29,7 @@ function whyBox(text, offline) {
   // shows an answer; only the AI's can be judged (the dictionary's is not written to anyone's taste)
   const show = (r) => {
     body.textContent = r.why;
-    opinion.replaceChildren(...(r.source !== 'ai' ? [] : [opinionBar({
+    fill(opinion, ...(r.source !== 'ai' ? [] : [opinionBar({
       kind: 'why', text: r.why, context: text,
       rewrite: async (another) => {
         const next = await api('POST', '/why/rewrite', { text, current: r.why, again: another });
@@ -51,7 +51,7 @@ function whyBox(text, offline) {
     const offerButton = (why = offline) => {
       body.textContent = why || '';
       box.hidden = false;
-      opinion.replaceChildren(askButton);
+      fill(opinion, askButton);
     };
     if (session.settings.autoWhy) {
       // Asked at once. If that fails (no connection, a bad key), the button takes its place, and
@@ -75,7 +75,7 @@ const beginPanel = latestOnly(); // only the newest thing clicked may fill the p
 export function closePanel() {
   beginPanel(); // anything still loading for the panel is now out of date
   panel.hidden = true;
-  panel.replaceChildren();
+  fill(panel);
 }
 
 /** The top line of the panel: what is being shown, and the Close button. */
@@ -88,7 +88,7 @@ export async function openPanel(node) {
   const stillLatest = beginPanel();
   const text = node.text;
   panel.hidden = false;
-  panel.replaceChildren(panelHeader(node.type === 'char' ? 'character' : node.type));
+  fill(panel, panelHeader(node.type === 'char' ? 'character' : node.type));
 
   // Adding or opening a card happens here in the panel, so the page behind it (a review in
   // progress, say) is left alone. Afterwards the panel shows this same item again.
@@ -153,8 +153,7 @@ async function showAddForm(hanzi, { onSaved, onCancel }) {
   const stillLatest = beginPanel();
   const form = await cardForm({ text: hanzi, onSaved, onCancel });
   if (!stillLatest()) return;
-  panel.replaceChildren(
-    panelHeader('new card'),
+  fill(panel, panelHeader('new card'),
     form.el);
   form.focus();
 }
@@ -177,7 +176,7 @@ export async function openCardPanel(noteId, { back = closePanel, focus = false, 
   const editor = await cardEditor({ note, onSaved: back, onCancel: back, onDeleted: () => { onDeleted(note.id); closePanel(); } });
   if (!stillLatest()) return;
   panel.hidden = false;
-  // fill(), not replaceChildren(): the browser's own function writes the word "null" for a part that is absent
+  // fill(), never the browser's own function for this: that one writes the word "null" for a part that is absent (test/page.test.js keeps it out)
   fill(panel,
     panelHeader('your card'),
     h('div', { class: 'glyph' }, zh(note.hanzi, note.pinyin), speakButton(note.hanzi)),

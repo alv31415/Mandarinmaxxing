@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DAY, MIN, withNotes, quietDay } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { setSettings } from '../lib/db.js';
 import { nextCard, answer, undo, counts, readyNewNotes } from '../lib/scheduler.js';
 import { stats } from '../lib/stats.js';
 
@@ -18,6 +19,7 @@ test('one showing of a card can be answered only once', async () => {
 
 test('the new-card count never promises a card the queue will not give', async () => {
   const { setSettings, getSettings } = await import('../lib/db.js');
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   const before = getSettings().newPerDay;
   setSettings({ newPerDay: 500 });
   try {
@@ -120,6 +122,7 @@ test('undo takes back the latest answer, one at a time, and only answers given i
 
 test('the count of new cards leaves out a phrase whose other card is due now: answering that one will hold it', async () => {
   const { setSettings } = await import('../lib/db.js');
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   for (const mixUps of [true, false]) { // the count is worked out in two ways (lib/scheduler.js, showableNew): both must agree
     setSettings({ mixUps });
     await withNotes([['你好', 'hello'], ['谢谢', 'thank you']], ({ ids, db, cardOf }) => {
@@ -180,6 +183,7 @@ test('new cards come phrase by phrase in the order they were made, whichever poo
 });
 
 test('the numbers that explain why new cards wait can be left out while a card can still be shown', async () => {
+  setSettings({ listening: true }); // written for a word with three cards: listening cards are on here (they start off)
   await withNotes([['说明一', 'explain one'], ['说明二', 'explain two']], ({ ids, db, cardOf }) => {
     const now = quietDay();
     const all = counts(now, db), lazy = counts(now, db, null, { why: 'whenDone' }), bare = counts(now, db, null, { why: 'never' });

@@ -139,12 +139,15 @@ export async function settingsView(ctx) {
     checkBox(s.oneNewLimit, (e) => save({ oneNewLimit: e.target.checked }).then(drawLoad),
       'Use one limit for everything: word-list and text cards count inside “New cards per day”'),
     h('p', { class: 'muted small' }, 'Kept separate, your own cards, word lists and texts each get their own new cards every day, so none of them slows the others down. '
-      + 'With one limit, the oldest cards come first whatever they belong to. A word has up to three cards (Chinese → English, English → Chinese, listening) and meets one of them a day, '
-      + 'so 9 cards a day is about 3 new words a day; a line of a text has a fourth card, “what comes next”. “More now” on a word list adds to the day’s limit.'),
+      + 'With one limit, the oldest cards come first whatever they belong to. A word has two cards, Chinese → English and English → Chinese, and meets one of them a day, '
+      + 'so 12 cards a day is about 6 new words a day. A line of a text has a third, “what comes next”. Listening cards (below) add one more to each. “More now” on a word list adds to the day’s limit.'),
     load,
     h('label', {}, 'Directions to study'),
     h('select', { onchange: (e) => save({ directions: e.target.value }) }, options(DIRECTIONS, s.directions)),
     checkbox('listening', 'Also study listening cards: hear the Chinese, then type what you heard'),
+    h('p', { class: 'muted small mt6' }, 'On, every word and line you have, and each one you add, gets one more card. These count in the daily limits above and come oldest word first, '
+      + 'so if you have many cards, new words arrive more slowly until the old ones have had theirs. Switched off, the ones you have not studied are removed; the others keep their place for when you switch it on again. '
+      + 'They need a Chinese voice: ', speakButton('你好，我们开始学习吧', { label: 'Try it' })),
     h('label', {}, 'Target recall when a card comes due'),
     h('select', { onchange: (e) => save({ retention: Number(e.target.value) }) }, options(RETENTION, s.retention)),
     h('label', {}, 'A breakdown first opens showing (you can open more, or less, on the breakdown itself)'),

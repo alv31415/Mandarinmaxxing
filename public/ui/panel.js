@@ -1,7 +1,7 @@
 // The side panel: opens when you click something in a breakdown tree, and shows what it is, where
 // you have met it, and words that use it. Adding a card and opening one of your cards also happen
 // here, so that the page behind (a review in progress, say) is left as it is.
-import { $, h, add } from './dom.js';
+import { $, h, add, fill } from './dom.js';
 import { api, apiOrNull } from './api.js';
 import { session, zh, toast, plural, askAi } from './common.js';
 import { cardEditor, memoryTable } from './card-editor.js';
@@ -122,6 +122,9 @@ export async function openPanel(node) {
   add(panel,
     h('div', { class: 'glyph' }, text, HAN.test(text) ? speakButton(text) : null),
     h('p', {}, h('b', {}, d.pinyin.join(', ')), d.pinyin.length ? ' · ' : '', d.definition || noMeaning),
+    // a small word of grammar: what it does when it stands by itself in a sentence, which the line above (the character's own meaning) often hides
+    d.asWord?.length ? h('p', { class: 'asword' }, h('span', { class: 'muted small' }, 'By itself in a sentence: '),
+      d.asWord.map((r, i) => [i ? ' · ' : '', h('b', {}, r.pinyin), ' ', r.meaning])) : null,
     whyBox(text, d.why),
     h('div', { class: 'row' }, d.noteId ? openCard(d.noteId) : canBeCard ? addButton(text) : null),
     d.notes.length ? [
@@ -174,13 +177,13 @@ export async function openCardPanel(noteId, { back = closePanel, focus = false, 
   const editor = await cardEditor({ note, onSaved: back, onCancel: back, onDeleted: () => { onDeleted(note.id); closePanel(); } });
   if (!stillLatest()) return;
   panel.hidden = false;
-  panel.replaceChildren(
+  // fill(), not replaceChildren(): the browser's own function writes the word "null" for a part that is absent
+  fill(panel,
     panelHeader('your card'),
     h('div', { class: 'glyph' }, zh(note.hanzi, note.pinyin), speakButton(note.hanzi)),
     h('p', {}, note.english),
     lookalikes.length ? compareBox({ hanzi: note.hanzi }, lookalikes) : null,
-    h('h2', {}, 'In context'),
-    examplesBox(note.id, examples),
+    examplesBox(note, examples),
     h('h2', {}, 'Memory'),
     memoryTable(note),
     h('h2', {}, 'Edit'),

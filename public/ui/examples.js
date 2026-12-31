@@ -6,6 +6,7 @@ import { api } from './api.js';
 import { session, zh, toast, askAi } from './common.js';
 import { speakButton } from './speak.js';
 import { opinionBar } from './opinion.js';
+import { isSentence } from '../shared/limits.js';
 
 /** One sentence: Chinese with pinyin, a play button, the English, and what the word means here. */
 const sentence = (e) => h('div', { class: 'example' },
@@ -19,10 +20,16 @@ const sentence = (e) => h('div', { class: 'example' },
 export const exampleList = (examples) => (examples?.length ? h('div', { class: 'examples' }, examples.map(sentence)) : null);
 
 /**
- * The list plus, when an AI is set up, a button that asks for new sentences. The AI's sentences can
- * be judged as a set; what you say is told to it the next time it writes examples, for any card.
+ * The "In context" section of a card: its heading, the list and, when an AI is set up, a button
+ * that asks for new sentences. The AI's sentences can be judged as a set; what you say is told to
+ * it the next time it writes examples, for any card.
+ *
+ * A card that is a sentence already (isSentence) has no button, and no section at all unless
+ * something was found: a longer card or a line of a text that contains it. Null in that case.
  */
-export function examplesBox(noteId, examples) {
+export function examplesBox(note, examples) {
+  const noteId = note.id, canAsk = !isSentence(note.hanzi);
+  if (!canAsk && !examples?.length) return null;
   const box = h('div');
   const draw = (list) => {
     const ask = (e) => askAi(e.target, async () => {
@@ -33,7 +40,7 @@ export function examplesBox(noteId, examples) {
     fill(box,
       exampleList(list) || h('p', { class: 'muted small' },
         'No examples yet. Longer cards and lines of your texts that contain this word show up here by themselves.'),
-      session.ai ? h('div', { class: 'row mt12' },
+      session.ai && canAsk ? h('div', { class: 'row mt12' },
         h('button', { class: 'btn', onclick: ask, title: 'Three short sentences showing its different uses' },
           fromAi ? `Ask ${session.aiName} for different ones` : `Ask ${session.aiName} for examples`)) : null,
       fromAi ? opinionBar({
@@ -42,5 +49,5 @@ export function examplesBox(noteId, examples) {
       }) : null);
   };
   draw(examples || []);
-  return box;
+  return [h('h2', {}, 'In context'), box];
 }

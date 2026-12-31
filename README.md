@@ -114,7 +114,7 @@ You start with an empty deck. The welcome screen offers 16 example cards to try 
 
 ### Optional: AI features
 
-An AI can draft cards, suggest related words, explain why a character is built the way it is, explain how a sentence works, translate a whole text line by line, and write example sentences for a card. Without one the app still works fully and uses the dictionary instead. There are two ways to use it:
+An AI can draft cards, suggest related words, explain why a character is built the way it is, explain how a sentence works, translate a whole text line by line, and write example sentences for a card (for words and short phrases; a card of more than six characters is a sentence already, so it has no such button). Without one the app still works fully and uses the dictionary instead. For the small words of grammar (的, 了, 把, 就…) it uses short meanings written for learners, since a dictionary entry for those is a list of every use on record. There are two ways to use it:
 
 - **Any chatbot, no API key.** On the **Discover** page, press **Copy prompt**, paste it into ChatGPT, Claude, Gemini or any other chatbot, and paste its answer back. This covers word suggestions only. The prompt includes up to 150 of your cards.
 - **An API key**, which does everything in one click. You pay the provider for what you use; a ChatGPT or Claude subscription does not normally cover it. In **Settings → AI**, choose Claude, OpenAI or Gemini, paste your key and press **Save key**. It works at once, with no restart. You can save a key for each and switch between them, and change the model.

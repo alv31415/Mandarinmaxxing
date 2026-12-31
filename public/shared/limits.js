@@ -1,5 +1,8 @@
-// The two limits on adding many cards from a file. They live here, inside public/, because both the
-// page (which checks a file before reading it) and the server (lib/cardfile.js) need the same numbers.
+// Limits that the page and the server must agree on. They live here, inside public/, because both
+// sides need the same numbers: the page to decide what to offer, the server to decide what to accept.
+import { hanChars } from './pinyin.js';
+
+// ----- adding many cards from a file (the page checks a file before reading it; lib/cardfile.js) -----
 
 /** Above this many new cards the page asks once more before adding them. */
 export const ASK_ABOVE = 20000;
@@ -10,3 +13,18 @@ export const ASK_ABOVE = 20000;
  * 600,000 words. If you really have a larger list, raise this number.
  */
 export const MAX_FILE = 20 * 1024 * 1024;
+
+// ----- example sentences ("In context": public/ui/examples.js and lib/examples.js) -----
+
+/**
+ * A card with more Chinese characters than this is a sentence already, not a word to be shown in
+ * sentences. Words and set phrases reach four characters (不好意思) and now and then six; a card
+ * longer than that is something you say whole.
+ */
+export const WORD_MAX = 6;
+
+/**
+ * Is this card a sentence? The AI is not asked for examples of a sentence: a sentence that contains
+ * your whole sentence teaches little, and costs a request. Punctuation and spaces do not count.
+ */
+export const isSentence = (hanzi) => hanChars(String(hanzi ?? '')).length > WORD_MAX;

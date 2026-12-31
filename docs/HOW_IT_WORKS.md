@@ -46,6 +46,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `lib/fsrs.js` | The memory model behind spaced repetition |
 | `lib/scheduler.js` | Which card comes next; recording answers; undo |
 | `lib/dictionary.js` | Looking text up in the reference data: readings, meanings, splitting phrases into words |
+| `lib/small-words.js` | Hand-written meanings for the small words of grammar (的, 了, 把…), which the reference data explains badly |
 | `lib/breakdown.js` | What characters are made of, which cards share them, the breakdown tree, "why is it built like this?" |
 | `lib/lookup.js` | What the page asks about text that is not a card yet: its breakdown, a drafted card, "why is it built like this?" (dictionary plus the AI) |
 | `lib/notes.js` | Creating and editing cards; the kinds of card a note has |
@@ -97,7 +98,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/shared/review-logic.js` | What a key press means on the Review page, and other decisions with no drawing in them |
 | `public/shared/latest-only.js` | The "latest wins" guard for anything that waits on the server |
 | `public/shared/one-at-a-time.js` | The double-press guard: while a save, a delete, an answer or an "Add" is on its way, a second press does nothing |
-| `public/shared/limits.js` | The two limits on adding cards from a file, used by the page and the server |
+| `public/shared/limits.js` | Limits the page and the server must agree on: the two for adding cards from a file, and when a card counts as a sentence |
 | `public/shared/keys.js` | Which Enter presses mean "save" (not the one that confirms characters on a Chinese keyboard) |
 | `public/shared/text-split.js` | Cutting a pasted text into lines |
 | `public/shared/tree-roles.js` | Putting each word's role in the sentence into the tree |
@@ -187,6 +188,8 @@ Editing the note fixes all its cards at once. This is the same model Anki uses. 
 **Examples.** The sentences listed under "In context" come from two places. Longer cards and text lines that contain the word are found by a query each time (`instr(card_key, …)`), so nothing is stored for them and they can never go stale. Sentences written by the AI are saved in `examples`, so each word is paid for once; asking again replaces them. The AI's sentences are listed first, then the ones found in the deck: a review shows only the first four (`REVIEW_SHOWS`), and sentences you asked for should not be pushed out of sight because several cards happen to contain the word. A sentence that is both saved and a card of yours is listed once. A saved sentence is shown only while it still contains the card's word: if you change a card's characters to another word, the sentences written for the old word are hidden. They are not deleted, so changing the characters back brings them back.
 
 The AI is asked to build its sentences from words you know, so it is sent up to 150 short cards: the ones you have studied first (newest first), then cards you made or imported yourself and have not studied yet. A card made by a word list or a text that you have not studied is never sent. It is in the deck only because the list put it there, and a sentence built from it would be made of words you have not met.
+
+**Sentence cards (`isSentence()` in `public/shared/limits.js`).** A card of more than six Chinese characters is a sentence already. The AI is not asked for examples of it: a sentence that contains your whole sentence teaches little and costs a request. So its page has no "Ask for examples" button, and `generateExamples()` refuses such a request with a 409 (the page hiding the button is a courtesy; the server's refusal is the rule). What the deck holds is still shown, which for a sentence means a line of a text that contains it. When nothing is found, a sentence card has no "In context" section at all, where a word card shows the section with its button. The rule lives in `public/shared/` because the page and the server must give the same answer.
 
 **Why tags need two tables.** A note can have several tags, and a tag can be on many notes. A single `tag` column on `notes` could hold only one, and a comma-separated list in that column would be awkward to search and rename. The standard answer is a third table with one row per pairing: `note_tags` says "note 12 has tag 3". Finding a tag's cards, or a card's tags, is then one lookup in that table. Renaming a tag changes one row in `tags` and every card follows. The code is in `lib/tags.js`.
 
@@ -303,6 +306,16 @@ The AI's cut is trusted only as far as it can be checked:
 ### Choosing a reading
 
 Many characters have several readings (得 is `de`, `dé` or `děi`). Offline, the app uses the dictionary's reading for the word, a short table of preferred readings for characters standing alone, mostly grammar particles (`PREFERRED_READING`), and otherwise the most common reading of the character. This is a guess. The AI does better because it reads the whole phrase, which is why the Add page offers "Draft with the AI" and why `scripts/polish.js` was run once over your imported deck.
+
+**The small words of grammar (`lib/small-words.js`).** The reference data explains these badly for a learner. The character table gives a character's oldest meaning first, so 的 is "aim, goal", 和 is "harmony, peace" and 离 is "rare beast"; the dictionary lists every use on record, so 把 starts with "to hold; to grasp". In a sentence each of these does one plain job, and a table written by hand says what that job is: about 110 words, from 的 ("'s; links a description to the noun after it") to 一直 ("all along; always; straight on"). `lookupWord()` asks the table before the reference data, so the meaning shows wherever the app describes a word standing by itself: a word of a sentence in the breakdown tree, the meaning drafted when you add a card without AI or import a file without meanings, the words of a text, and the facts handed to the AI.
+
+Three rules keep it honest:
+
+- **Only for a word standing by itself.** A character inside a longer word keeps its meaning as a character: 的 in 目的 still shows "aim", because there it is not the particle. The breakdown tree applies the table to the words of a sentence, never to the characters under a word.
+- **The meaning goes with the reading.** 得 is "links a verb to how it is done" read `de`, "must" read `děi` and "to get" read `dé`. The table has one meaning per reading, and the tree picks by the card's own pinyin when the card has it, otherwise by the usual reading. A reading the table does not list falls back to the reference data.
+- **Nothing is overwritten.** The side panel of a character still shows the character's own meaning and the full dictionary entries; it adds a line "By itself in a sentence" with the table's meanings.
+
+The part of an entry before the first ";" or "," is what stands for the word in a word-by-word draft (我的书 becomes "I · 's · book", where it used to be "I · aim · book"), so it is kept short. `test/smallwords.test.js` checks every entry: the word is in the dictionary, each reading is one the dictionary knows, the usual reading has a meaning, and no meaning is longer than the tree has room for.
 
 ### The breakdown tree
 
@@ -616,6 +629,8 @@ All styling is in `public/style.css`: the page code only names classes. The one 
 | Change learning steps or intervals | `STEPS` and `schedule()` in `lib/fsrs.js` |
 | Change the order cards appear | `nextCard()` in `lib/scheduler.js` |
 | Fix a wrong reading for a character on its own | `PREFERRED_READING` in `lib/dictionary.js` |
+| Change or add the meaning of a small word (的, 就, 一下…) | `SMALL_WORDS` in `lib/small-words.js` |
+| Change when a card counts as a sentence (no AI examples) | `WORD_MAX` in `public/shared/limits.js` |
 | Change what the AI is asked | The `system` texts in `lib/prompts.js` (for suggestions, also on the Discover page) |
 | Let another kind of AI answer be judged | Add the kind to `KINDS` and `WHAT` in `lib/opinions.js`, pass `opinionSection(kind)` as `extra` where it is requested, and put an `opinionBar` under it on the page |
 | Change how offline suggestions are ranked | `offlineSuggestions()` in `lib/suggest.js` |

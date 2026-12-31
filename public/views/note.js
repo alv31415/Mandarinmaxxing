@@ -81,8 +81,7 @@ export async function noteView(ctx) {
     treeBox,
     grammar,
 
-    h('h2', {}, 'In context'),
-    examplesBox(note.id, examples),
+    examplesBox(note, examples),
 
     h('h2', {}, 'Memory'),
     memoryTable(note),

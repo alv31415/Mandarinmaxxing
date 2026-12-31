@@ -260,3 +260,33 @@ test('the AI is asked to build examples from words you know: studied first, and 
     assert.deepEqual(asked.deck, ['学过', '老词', '新词', '导入'], 'studied ones first, newest first; then your own unstudied ones; no unstudied list or text card, no long card, not the word itself');
   } finally { ids.forEach((n) => deleteNote(n)); }
 });
+
+test('a card that is a sentence is not sent to the AI for examples; what the deck holds of it is still found', async () => {
+  const { examplesFor, generateExamples } = await import('../lib/examples.js');
+  const { isSentence, WORD_MAX } = await import('../public/shared/limits.js');
+  // the rule counts Chinese characters only: six is still a phrase, seven a sentence
+  assert.equal(WORD_MAX, 6);
+  assert.deepEqual(['月亮', '不好意思', '今晚的月亮美', '今晚的月亮美。', '今晚的月亮真美', '今晚 的 月亮，真美！', '', null].map(isSentence),
+    [false, false, false, false, true, true, false, false]);
+  const sentence = createNote({ hanzi: '今晚的月亮真美', english: 'The moon is beautiful tonight' });
+  const phrase = createNote({ hanzi: '今晚的月亮美', english: 'six characters' });
+  let asked = 0;
+  const ask = async () => { asked++; return { ok: true, data: { examples: [{ hanzi: '今晚的月亮美吗', pinyin: '', english: 'x', sense: '' }] } }; };
+  try {
+    await assert.rejects(generateExamples(sentence, { ask }), (e) => e.status === 409 && /sentence already/.test(e.message));
+    assert.equal(asked, 0, 'refused before anything is sent');
+    assert.equal((await generateExamples(phrase, { ask })).ok, true);
+    assert.equal(asked, 1);
+    // nothing holds the sentence: no examples, so its page shows no section at all
+    assert.deepEqual(examplesFor(sentence), []);
+    // a text with a line that holds it: found by itself, as for a word
+    const text = createText({ title: '月夜', lines: [{ hanzi: '你看，今晚的月亮真美啊。', english: 'Look, the moon is beautiful tonight.' }] });
+    try {
+      assert.deepEqual(examplesFor(sentence).map((e) => [e.hanzi, e.source, e.title]), [['你看，今晚的月亮真美啊。', 'text', '月夜']]);
+    } finally { deleteText(text.id, { cards: true }); }
+    // a word card that had the AI's sentences and was then edited into a sentence: they are for the old word, and are not shown
+    const { updateNote } = await import('../lib/notes.js');
+    updateNote(phrase, { hanzi: '我们明天一起去看电影', pinyin: '', english: 'x', notes: '', tags: [] });
+    assert.deepEqual(examplesFor(phrase), []);
+  } finally { deleteNote(sentence); deleteNote(phrase); }
+});

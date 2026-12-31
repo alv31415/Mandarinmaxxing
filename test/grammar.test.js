@@ -77,12 +77,13 @@ test('with an AI: roles are matched to the words of the tree, and a failure fall
 
 test('the tree takes its readings from the card when the card has one syllable per character', () => {
   const de = (tree) => tree.children.find((n) => n.text === '得').pinyin;
-  assert.equal(de(breakdown(SENTENCE)), 'dé'); // the dictionary's commonest reading
+  assert.equal(de(breakdown(SENTENCE)), 'de'); // no card: the reading it usually has as a word of its own, as autoPinyin() gives it
+  assert.equal(de(breakdown(SENTENCE, undefined, 'tā huì shuō zhōng wén shuō dé hái tǐng hǎo')), 'dé'); // the card says otherwise: the card wins
   const tree = breakdown(SENTENCE, undefined, 'tā huì shuō zhōng wén shuō de hái tǐng hǎo');
   assert.equal(de(tree), 'de');
   const zhongwen = tree.children.find((n) => n.text === '中文');
   assert.deepEqual([zhongwen.pinyin, zhongwen.children.map((c) => c.pinyin)], ['zhōng wén', ['zhōng', 'wén']]);
-  assert.equal(de(breakdown(SENTENCE, undefined, 'tā huì shuō')), 'dé'); // pinyin that does not fit is ignored
+  assert.equal(de(breakdown(SENTENCE, undefined, 'tā huì shuō dé')), 'de'); // pinyin that does not fit is ignored
 });
 
 test("the AI's cut of a sentence is saved and becomes the cut of the tree", async () => {

@@ -503,3 +503,23 @@ test('a changed list updates a card that another list shares, in the merged mean
     assert.equal(db.prepare("SELECT english FROM notes WHERE hanzi = '只'").get().english, 'measure word for animals and birds; (zhǐ) only');
   } finally { tidyLists(); db.exec('DELETE FROM list_changes'); }
 });
+
+test('a download is read only up to a size limit, whatever the server announces', async () => {
+  const { readUpTo, MAX_DOWNLOAD } = await import('../lib/wordlists.js');
+  assert.equal(MAX_DOWNLOAD, 10 * 1024 * 1024);
+  const tooLarge = (e) => e.tooLarge === true && e.status === 502 && /larger than a word list should be \(over 1 MB\)/.test(e.message);
+  const MB = 1024 * 1024;
+  // within the limit: the text, Chinese included
+  assert.equal(await readUpTo(new Response('Word,Meaning\n你好,hello\n'), MB), 'Word,Meaning\n你好,hello\n');
+  assert.equal((await readUpTo(new Response('x'.repeat(MB)), MB)).length, MB, 'exactly the limit is allowed');
+  // announced as too large: refused before anything is read
+  await assert.rejects(readUpTo(new Response('small', { headers: { 'content-length': String(MB + 1) } }), MB), tooLarge);
+  // announces nothing, and keeps sending: given up as soon as the limit is passed, long before the end
+  let sent = 0, cancelled = false;
+  const endless = new ReadableStream({
+    pull(c) { sent++; c.enqueue(new Uint8Array(64 * 1024)); },
+    cancel() { cancelled = true; },
+  });
+  await assert.rejects(readUpTo(new Response(endless), MB), tooLarge);
+  assert.ok(cancelled && sent < 40, `stopped after ${sent} pieces of 64 KB`);
+});

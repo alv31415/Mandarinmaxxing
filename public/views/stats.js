@@ -110,6 +110,7 @@ export async function statsView(ctx) {
       tile(t.characters, 'unique characters'),
       tile(t.radicals, 'radicals met'),
       tile(t.reviewsToday, 'reviews today'),
+      tile(t.minutesToday, t.minutesToday === 1 ? 'minute reviewing today' : 'minutes reviewing today'),
       tile(t.reviews, 'reviews in total'),
       tile(t.retention == null ? '—' : percent(t.retention), 'recall on mature cards'),
       tile(t.streak, 'day streak')),

@@ -305,3 +305,25 @@ test('many cards from a file over the routes; only those routes accept a request
     for (const n of db.prepare("SELECT id FROM notes WHERE hanzi IN ('橙子', '柠檬')").all()) deleteNote(n.id, db);
   }
 }));
+
+test('the launcher tells the app from another program on its port', async () => {
+  const { isOurs } = await import('../scripts/launch.js');
+  const { createServer } = await import('node:http');
+  await withServer(async ({ base }) => {
+    assert.equal((await (await fetch(base + '/api/state')).json()).app, 'mandarinmaxxing');
+    assert.equal(await isOurs(base), true);
+  });
+  // another program answering on the port: a web page, some other JSON, another app of the same family
+  const other = async (answer, type = 'application/json') => {
+    const server = createServer((req, res) => { res.writeHead(200, { 'content-type': type }); res.end(answer); });
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    try { return await isOurs(`http://127.0.0.1:${server.address().port}`); } finally { await new Promise((done) => server.close(done)); }
+  };
+  assert.equal(await other('<html>hello</html>', 'text/html'), false);
+  assert.equal(await other('{"starterCount": 16}'), false, 'a sibling app has the same fields, but not our name');
+  assert.equal(await other('{"app": "spanishmaxxing"}'), false);
+  assert.equal(await other('null'), false);
+  // nothing answers at all, or it takes too long
+  assert.equal(await isOurs('http://127.0.0.1:1'), false);
+  assert.equal(await isOurs('http://x', { ask: () => new Promise((_, no) => setTimeout(() => no(new Error('timed out')), 20)) }), false);
+});

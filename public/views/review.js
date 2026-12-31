@@ -8,6 +8,7 @@ import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember, revi
 import { treeView } from '../ui/tree.js';
 import { openCardPanel } from '../ui/panel.js';
 import { speak, speakButton } from '../ui/speak.js';
+import { REVIEW_SHOWS } from '../shared/limits.js';
 import { exampleList } from '../ui/examples.js';
 import { grammarBox } from '../ui/grammar.js';
 import { compareBox } from '../ui/compare.js';
@@ -225,7 +226,8 @@ export async function reviewView(ctx) {
     takeNumbers(numbers);
     const { hanzi, pinyin, english, notes, needs_check } = data.note;
     const retexted = hanzi !== card.hanzi;
-    Object.assign(card, { hanzi, pinyin, english, notes, needs_check });
+    // the examples too: sentences the AI just wrote in the side panel, or a longer card just added there that contains this word
+    Object.assign(card, { hanzi, pinyin, english, notes, needs_check, examples: data.examples.slice(0, REVIEW_SHOWS) });
     // The Chinese itself was edited: the explanation and the word roles on screen describe the old
     // sentence, so they are dropped and the explanation is asked for again, for the new one.
     if (retexted) { roles = null; grammar = tree ? explain() : null; }

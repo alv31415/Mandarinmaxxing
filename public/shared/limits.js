@@ -17,6 +17,13 @@ export const MAX_FILE = 20 * 1024 * 1024;
 // ----- example sentences ("In context": public/ui/examples.js and lib/examples.js) -----
 
 /**
+ * How many examples go with a card in a review; a card's own page shows them all. Here because the
+ * server cuts the list for a new review card and the page cuts it again when the card on screen is
+ * brought up to date (examples written while you were looking at it).
+ */
+export const REVIEW_SHOWS = 4;
+
+/**
  * A card with more Chinese characters than this is a sentence already, not a word to be shown in
  * sentences. Words and set phrases reach four characters (不好意思) and now and then six; a card
  * longer than that is something you say whole.

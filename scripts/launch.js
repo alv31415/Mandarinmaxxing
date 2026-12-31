@@ -20,6 +20,18 @@ export function openCommand(url, platform = process.platform) {
 /** Is this Node new enough? The app needs the SQLite that is built into Node 24. */
 export const nodeOk = (version = process.versions.node) => Number(version.split('.')[0]) >= 24;
 
+/**
+ * Is it this app that answers at `url`, and not some other program that happens to use the port?
+ * The app's first answer names it (`app` in /api/state). Anything else counts as "not ours": no
+ * answer, an answer that is not JSON, another app, or a program that takes too long.
+ */
+export async function isOurs(url, { ask = fetch } = {}) {
+  try {
+    const state = await (await ask(url + '/api/state', { signal: AbortSignal.timeout(3000) })).json();
+    return state?.app === 'mandarinmaxxing';
+  } catch { return false; }
+}
+
 async function main() {
   if (!nodeOk()) {
     console.error(`Node.js 24 or newer is needed (you have ${process.versions.node}). Install it from https://nodejs.org and open the app again.`);
@@ -39,14 +51,20 @@ async function main() {
 
   const { start } = await import('../server.js');
   const port = Number(process.env.PORT) || 4747;
+  const url = `http://localhost:${port}`;
   let server;
   try {
-    server = await start(port); // fails with "address already in use" when the app is open already
+    server = await start(port); // fails with "address already in use" when something already uses the port
   } catch (e) {
     if (e.code !== 'EADDRINUSE') throw e;
+    // Usually that something is the app itself, opened earlier. But it could be any program, and
+    // opening its page as if it were the app would be confusing at best: so ask it who it is.
+    if (!(await isOurs(url))) {
+      console.error(`Another program is using port ${port}, so the app cannot start. Close that program and open the app again.`);
+      process.exit(1);
+    }
     console.log('The app was already open: showing it in the browser.');
   }
-  const url = `http://localhost:${port}`;
   if (!process.env.MANDARIN_NO_BROWSER) {
     const [program, args] = openCommand(url);
     spawn(program, args, { stdio: 'ignore', detached: true, windowsVerbatimArguments: process.platform === 'win32' }).on('error', () => {

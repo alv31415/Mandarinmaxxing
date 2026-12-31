@@ -104,7 +104,11 @@ export async function textsView(ctx) {
     try {
       const r = await api('POST', '/texts', {
         title: title.value,
-        lines: lines.map((l) => ({ hanzi: l.hanzi, pinyin: l.pinyin, english: l.noteId ? l.english : l.input.value })),
+        // guessed: the box still holds the dictionary's word-by-word version, untouched, so the card is marked as one to check
+        lines: lines.map((l) => ({
+          hanzi: l.hanzi, pinyin: l.pinyin, english: l.noteId ? l.english : l.input.value,
+          guessed: !l.noteId && l.guessed === true && l.input.value.trim() === l.english.trim(),
+        })),
       });
       toast(`Saved: ${plural(r.created, 'new card')}`);
       // `saving` stays on: the text is saved, and a second press must not save it again.

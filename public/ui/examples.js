@@ -3,7 +3,7 @@
 // of a card being reviewed.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { session, zh, toast, askAi } from './common.js';
+import { session, zh, toast, askAi, deckChanged } from './common.js';
 import { speakButton } from './speak.js';
 import { opinionBar } from './opinion.js';
 import { isSentence } from '../shared/limits.js';
@@ -26,15 +26,19 @@ export const exampleList = (examples) => (examples?.length ? h('div', { class: '
  *
  * A card that is a sentence already (isSentence) has no button, and no section at all unless
  * something was found: a longer card or a line of a text that contains it. Null in that case.
+ *   onNew(list)  called with the new list after the AI has written sentences
  */
-export function examplesBox(note, examples) {
+export function examplesBox(note, examples, { onNew = () => {} } = {}) {
   const noteId = note.id, canAsk = !isSentence(note.hanzi);
   if (!canAsk && !examples?.length) return null;
   const box = h('div');
   const draw = (list) => {
     const ask = (e) => askAi(e.target, async () => {
       const r = await api('POST', `/notes/${noteId}/examples`).catch((err) => ({ ok: false, reason: err.message }));
-      if (r.ok) draw(r.examples); else toast(r.reason);
+      if (!r.ok) { toast(r.reason); return; }
+      draw(r.examples);
+      onNew(r.examples); // first tell whoever drew this box what it now shows,
+      deckChanged();     // then the page behind: a card being reviewed under the side panel shows these sentences too
     });
     const fromAi = list.some((e) => e.source === 'ai');
     fill(box,

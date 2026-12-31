@@ -230,3 +230,18 @@ test('the count of phrases in line for a new card: exact, by pool, and it stops 
     ids.forEach((id) => deleteNote(id));
   }
 });
+
+test('Stats says how long you reviewed today: the time on each answer, a card left open counting two minutes at most', async () => {
+  await withNotes([['午饭', 'lunch']], ({ ids, db, cardOf }) => {
+    const card = cardOf(ids[0], 'zh2en').id, noon = quietDay();
+    const log = db.prepare("INSERT INTO reviews(card_id, ts, rating, mode, duration_ms, prev) VALUES(?, ?, 3, 'flip', ?, '{}')");
+    assert.equal(stats(noon).totals.minutesToday, 0);
+    log.run(card, noon - DAY, 60000);            // yesterday: not counted
+    for (const ms of [40000, 50000, 30000]) log.run(card, noon, ms); // two minutes of answers
+    assert.equal(stats(noon + MIN).totals.minutesToday, 2);
+    log.run(card, noon, 45 * MIN);               // left open over lunch: counts as two minutes
+    log.run(card, noon, null);                   // an answer with no time recorded: nothing
+    assert.equal(stats(noon + MIN).totals.minutesToday, 4);
+    db.prepare('DELETE FROM reviews WHERE card_id = ?').run(card);
+  });
+});

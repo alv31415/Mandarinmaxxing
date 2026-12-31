@@ -290,3 +290,27 @@ test('a card that is a sentence is not sent to the AI for examples; what the dec
     assert.deepEqual(examplesFor(phrase), []);
   } finally { deleteNote(sentence); deleteNote(phrase); }
 });
+
+test('a line saved with the dictionary\'s guess is marked "check"; one you wrote, or the AI wrote, is not', async () => {
+  const db = openDb();
+  const flag = (hanzi) => db.prepare('SELECT needs_check AS n FROM notes WHERE hanzi = ?').get(hanzi).n;
+  const preview = await previewText({ title: '问候', text: '再见\n我的书很好看\n明天见面吧\n谢谢你来' });
+  assert.deepEqual(preview.lines.map((l) => l.guessed), [true, true, true, true]);
+  // what the page sends: `guessed` is true only where the box still holds the guess, untouched
+  const lines = [
+    { hanzi: '再见', english: preview.lines[0].english, guessed: true },          // a dictionary entry by itself ("goodbye"): still nobody's translation
+    { hanzi: '我的书很好看', english: preview.lines[1].english, guessed: true },  // word by word, glosses joined by " · "
+    { hanzi: '明天见面吧', english: 'See you tomorrow, then', guessed: false },    // typed by you
+    { hanzi: '谢谢你来', english: '' },                                           // left empty: filled from the dictionary, flagged as for any card
+  ];
+  assert.ok(preview.lines[1].english.includes(' · '));
+  const text = createText({ title: '问候', lines });
+  try {
+    assert.deepEqual(lines.map((l) => flag(l.hanzi)), [1, 1, 0, 1]);
+    assert.deepEqual(getText(text.id).lines.map((l) => l.needs_check), [1, 1, 0, 1], 'the page of the text shows the "check" chip from this');
+    // `guessed` is a yes or nothing: anything but true leaves a written line unflagged
+    const other = createText({ title: '问候二', lines: [{ hanzi: '你吃了吗', english: 'Have you eaten?', guessed: 'yes' }] });
+    assert.equal(flag('你吃了吗'), 0);
+    deleteText(other.id, { cards: true });
+  } finally { deleteText(text.id, { cards: true }); }
+});

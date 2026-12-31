@@ -39,11 +39,19 @@ export async function noteView(ctx) {
   const savedText = (n) => JSON.stringify([n.hanzi, n.pinyin, n.english, n.notes, n.tags, n.needs_check]);
   const treeState = newTreeState(session.settings.breakdownDepth); // so a refresh keeps what you opened
   const treeBox = h('div', {}, treeView(tree, treeState));
+  // what the "In context" section shows now; the box says so itself when the AI writes new sentences, so that is not taken for a change from elsewhere
+  let shownExamples = examples;
+  const drawExamples = () => examplesBox(note, shownExamples, { onNew: (list) => { shownExamples = list; } });
+  const examplesHolder = h('div', {}, drawExamples());
   ctx.onDeckChanged(async () => {
     const fresh = await apiOrNull('/notes/' + id); // null: deleted from the panel
     if (!ctx.isCurrent()) return; // you already went to another page
     if (!fresh || savedText(fresh.note) !== savedText(note)) ctx.reload();
-    else { tree = fresh.tree; applyRoles(tree, roles); fill(treeBox, treeView(tree, treeState)); }
+    else {
+      tree = fresh.tree; applyRoles(tree, roles); fill(treeBox, treeView(tree, treeState));
+      // examples that changed somewhere else (asked for in the side panel, or a longer card added there): show them here too
+      if (JSON.stringify(fresh.examples) !== JSON.stringify(shownExamples)) { shownExamples = fresh.examples; fill(examplesHolder, drawExamples()); }
+    }
   });
   // When the AI's account of the sentence arrives, each word of the tree shows its job in this
   // sentence instead of its dictionary meaning. Kept in `roles` to put back after a refresh.
@@ -81,7 +89,7 @@ export async function noteView(ctx) {
     treeBox,
     grammar,
 
-    examplesBox(note, examples),
+    examplesHolder,
 
     h('h2', {}, 'Memory'),
     memoryTable(note),

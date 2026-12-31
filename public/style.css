@@ -380,8 +380,8 @@ input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API ke
 .settings { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 32px; align-items: start; }
 .settings .side { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 16px; }
 .settings .side a { padding: 7px 12px; border-radius: 8px; color: var(--muted); text-decoration: none; }
-.settings .side a:hover { color: var(--text); }
-.settings .side a.on { background: var(--line); color: var(--text); font-weight: 600; }
+.settings .side a:hover { color: var(--ink); }
+.settings .side a.on { background: var(--line); color: var(--ink); font-weight: 600; }
 .settings .pane > h2:first-child { margin-top: 0; }
 @media (max-width: 560px) {
   .settings { grid-template-columns: minmax(0, 1fr); gap: 16px; }

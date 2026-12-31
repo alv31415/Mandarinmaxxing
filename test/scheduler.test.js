@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DAY, MIN, withNotes, quietDay } from './helpers.js'; // first: it points the app at a throwaway data folder
-import { nextCard, answer, undo, counts } from '../lib/scheduler.js';
+import { nextCard, answer, undo, counts, readyNewNotes } from '../lib/scheduler.js';
 import { stats } from '../lib/stats.js';
 
 test('one showing of a card can be answered only once', async () => {
@@ -195,4 +195,38 @@ test('the numbers that explain why new cards wait can be left out while a card c
     assert.deepEqual(counts(now + 1000, db, null, { why: 'whenDone' }), after);
     assert.equal('newTotal' in counts(now + 1000, db, null, { why: 'never' }), false);
   });
+});
+
+test('the count of phrases in line for a new card: exact, by pool, and it stops at the number asked for', async () => {
+  const { createNote, deleteNote } = await import('../lib/notes.js');
+  const { createText, deleteText } = await import('../lib/texts.js');
+  const { openDb } = await import('../lib/db.js');
+  const db = openDb(), now = quietDay();
+  const ids = [
+    ...['桌子', '椅子', '窗户'].map((hanzi) => createNote({ hanzi, english: 'own' })),
+    ...['电脑', '手机', '钥匙', '雨伞'].map((hanzi) => createNote({ hanzi, english: 'list', source: 'list' })),
+  ];
+  const text = createText({ title: '数一数', lines: [{ hanzi: '一二三四五', english: 'x' }, { hanzi: '六七八九十', english: 'y' }] });
+  const inLine = (options) => readyNewNotes(now, db, options);
+  try {
+    // 3 of your own, 4 of a list, 2 lines of a text: a line counts once although it is read twice (its own cards, and its "what comes next" card)
+    assert.equal(inLine(), 9);
+    assert.equal(inLine({ listOnly: true }), 4);
+    // asked whether there are at least this many: the answer is exact below the number and stops at it
+    assert.deepEqual([0, 1, 4, 9, 20].map((atMost) => inLine({ atMost })), [0, 1, 4, 9, 9]);
+    assert.deepEqual([0, 3, 4, 5].map((atMost) => inLine({ listOnly: true, atMost })), [0, 3, 4, 4]);
+    // a list word met as a new card today has had its turn: it is no longer in line, though two of its cards are still new
+    answer(db.prepare("SELECT id FROM cards WHERE note_id = ? AND direction = 'zh2en'").get(ids[3]).id, 3, { now }, db);
+    assert.deepEqual([inLine(), inLine({ listOnly: true }), inLine({ listOnly: true, atMost: 4 })], [8, 3, 3]);
+    // a word that was only reviewed today (not met as new) still counts, or the list would send another in its place
+    db.prepare('UPDATE cards SET state = 2, reps = 3, stability = 5, difficulty = 5, due = ?, last_review = ? WHERE note_id = ? AND direction = ?').run(now - 1, now - DAY, ids[4], 'zh2en');
+    answer(db.prepare("SELECT id FROM cards WHERE note_id = ? AND direction = 'zh2en'").get(ids[4]).id, 3, { now }, db);
+    assert.equal(inLine({ listOnly: true }), 3);
+    // a word with no new card left is not in line
+    db.prepare('UPDATE cards SET state = 2, due = ? WHERE note_id = ?').run(now + DAY, ids[5]);
+    assert.equal(inLine({ listOnly: true }), 2);
+  } finally {
+    deleteText(text.id, { cards: true });
+    ids.forEach((id) => deleteNote(id));
+  }
 });

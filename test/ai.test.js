@@ -221,7 +221,7 @@ test('a large deck is not sent whole: your own and least explored cards go first
   };
   const study = (id) => db.prepare('UPDATE cards SET state = 2 WHERE note_id = ?').run(id);
   // three cards around 学, two of them studied; one card alone in its corner; two list cards, one studied
-  const ids = { 学生: make('学生'), 学校: make('学校'), 大学: make('大学'), 猫: make('猫'), 你好: make('你好', 'list'), 谢谢: make('谢谢', 'list') };
+  const ids = { 学生: make('学生'), 学校: make('学校'), 大学: make('大学'), 猫: make('猫'), 你好: make('你好', 'list'), 谢谢: make('谢谢', 'list'), 床前: make('床前', 'text') };
   for (const word of ['学生', '学校', '猫', '谢谢']) study(ids[word]);
   const sent = (options) => deckSelection(options, db).cards.map((c) => c.hanzi);
   try {
@@ -232,8 +232,8 @@ test('a large deck is not sent whole: your own and least explored cards go first
     assert.ok(['学生', '学校'].includes(second(() => 0)[0]) && ['学生', '学校'].includes(second(() => 0.99)[0]));
     assert.deepEqual(sent({ budget: 3 }).sort(), ['学校', '学生', '猫'].sort(), 'then your other studied cards');
     assert.deepEqual(sent({ budget: 4 }).sort(), ['大学', '学校', '学生', '猫'].sort(), 'then your own cards not studied yet');
-    assert.deepEqual(sent({ budget: 50 }).sort(), ['大学', '学校', '学生', '猫', '谢谢'].sort(), 'a list card only once studied; 你好 never');
-    assert.equal(deckSelection({ budget: 1 }, db).total, 6);
+    assert.deepEqual(sent({ budget: 50 }).sort(), ['大学', '学校', '学生', '猫', '谢谢'].sort(), 'a list card only once studied; 你好 never, nor the unstudied line of a text');
+    assert.equal(deckSelection({ budget: 1 }, db).total, 7);
     assert.deepEqual(sent({ budget: 2, focusNoteId: ids.大学 }).sort(), ['大学', '学校'].sort(), 'a focus card first, with a card sharing a character');
     // a suggestion already hung on 猫 makes it explored: another corner goes first next time
     db.prepare("INSERT INTO suggestions(hanzi, related_to, source, created_at) VALUES('狗', '猫', 'ai', 0)").run();
@@ -252,8 +252,11 @@ test('a large deck is not sent whole: your own and least explored cards go first
     assert.deepEqual(await aiSuggestions({ ask }), { ok: true, added: 1 }, '狗 is waiting in the list');
     assert.deepEqual(request.lists, ['Test list 1']);
     assert.ok(!request.deck.some((c) => c.hanzi === '你好'), 'an unstudied list card is not sent');
+    assert.ok(!request.deck.some((c) => c.hanzi === '床前'), 'nor a line of a text you have not studied');
+    study(ids.床前);
+    assert.ok(sent({ budget: 50 }).includes('床前'), 'a studied line of a text is a card you know');
     const { system } = suggestRequest(request);
-    assert.ok(system.includes('Test list 1') && system.includes('You are shown 5 of the learner\'s 6 cards'));
+    assert.ok(system.includes('Test list 1') && system.includes('You are shown 5 of the learner\'s 7 cards'));
     assert.ok(!suggestRequest({ deck: [{ hanzi: '猫', english: 'cat' }], exclude: [] }).system.includes('You are shown'), 'a whole deck is not called a selection');
   } finally {
     db.exec("DELETE FROM suggestions; DELETE FROM word_lists WHERE id = 't-1'");

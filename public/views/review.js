@@ -309,6 +309,9 @@ export async function reviewView(ctx) {
     const cue = card.cue;
     const before = () => h('div', { class: 'cue' },
       h('div', { class: 'muted small' }, `${cue.title} · line ${cue.line} of ${cue.of}`),
+      // after a refrain the same lines come before different verses: an earlier line says which place this is
+      cue.since ? [zh(cue.since.hanzi, cue.since.pinyin, { cls: 'prev since', showPinyin: reveal, color: reveal }),
+        cue.since.skipped ? h('div', { class: 'muted small', title: `${plural(cue.since.skipped, 'line')} left out here` }, '⋯') : null] : null,
       cue.before.map((l) => zh(l.hanzi, l.pinyin, { cls: 'prev', showPinyin: reveal, color: reveal })),
       h('div', { class: 'ask' }, cue.before.length ? 'What comes next?' : 'How does it begin?'));
     let question = zh2en ? chinese(reveal) : english();

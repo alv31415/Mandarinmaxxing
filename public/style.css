@@ -251,6 +251,7 @@ h1.zh { font-family: var(--hanzi); }
 /* a "what comes next" card on the Review page */
 .cue { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .cue .zh.prev { font-size: 26px; line-height: 1.9; color: var(--muted); }
+.cue .zh.prev.since { font-size: 20px; } /* the earlier line that says which verse a refrain followed */
 .ask { font-size: 15px; color: var(--muted); margin-top: 6px; }
 .line ruby { margin: 0 3px; }
 

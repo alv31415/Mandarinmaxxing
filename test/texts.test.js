@@ -76,9 +76,9 @@ test('saving a text makes a card per line in order, tags them, and links them wi
   assert.deepEqual(listTexts().find((t) => t.id === id).lines, 4);
 
   // the cue of a "next" card: where it sits and the (at most two) lines before it
-  assert.deepEqual(cueFor(text.lines[0].note_id), { textId: id, title: '静夜思', line: 1, of: 4, before: [] });
+  assert.deepEqual(cueFor(text.lines[0].note_id), { textId: id, title: '静夜思', line: 1, of: 4, since: null, before: [] });
   const last = cueFor(text.lines[3].note_id);
-  assert.deepEqual([last.line, last.before.map((b) => b.hanzi)], [4, ['疑是地上霜。', '举头望明月']]);
+  assert.deepEqual([last.line, last.before.map((b) => b.hanzi), last.since], [4, ['疑是地上霜。', '举头望明月'], null]); // no line repeats: the two lines before are enough
   assert.equal(cueFor(createNote({ hanzi: '不在文中', english: 'not in a text' })), null);
 
   // the queue hands out "next" cards with their cue, whatever the direction settings say
@@ -161,7 +161,20 @@ test('examples: longer cards and text lines containing a word, plus saved senten
     await generateExamples(word, { ask: async () => ({ ok: true, data: { examples: [reply.data.examples[2]] } }) });
     const refused = await generateExamples(word, { ask: async () => ({ ok: false, reason: 'No API credits left this month.' }) });
     assert.equal(refused.reason, 'No API credits left this month.');
-    assert.deepEqual(examplesFor(word).filter((e) => e.source === 'ai').map((e) => e.hanzi), ['你看月亮！']);
+    // the AI's sentences come first, then the ones found in the deck
+    assert.deepEqual(examplesFor(word).map((e) => [e.hanzi, e.source]), [['你看月亮！', 'ai'], ['月亮很圆', 'card'], ['今晚的月亮真美。', 'text']]);
+    // one of the AI's sentences that you made a card of is listed once
+    const made = createNote({ hanzi: '你看月亮', english: 'look at the moon' });
+    assert.deepEqual(examplesFor(word).map((e) => e.hanzi), ['你看月亮！', '月亮很圆', '今晚的月亮真美。']);
+    deleteNote(made);
+    // the card becomes another word: the sentences written for the old one are hidden, and come back with it
+    const { updateNote } = await import('../lib/notes.js');
+    const as = (hanzi) => updateNote(word, { hanzi, pinyin: '', english: 'moon', notes: '', tags: [] });
+    as('太阳');
+    assert.deepEqual(examplesFor(word), []);
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM examples WHERE note_id = ?').get(word).n, 1, 'hidden, not deleted');
+    as('月亮');
+    assert.deepEqual(examplesFor(word).map((e) => e.hanzi), ['你看月亮！', '月亮很圆', '今晚的月亮真美。']);
 
     // the review queue carries them along, and they go when the card goes
     const settings = getSettings();
@@ -170,7 +183,13 @@ test('examples: longer cards and text lines containing a word, plus saved senten
       const far = Date.now() + 800 * 86400000;
       const tag = db.prepare("INSERT INTO tags(name) VALUES('ex-scope')").run().lastInsertRowid;
       db.prepare('INSERT INTO note_tags(note_id, tag_id) VALUES(?, ?)').run(word, tag);
-      assert.deepEqual(nextCard(far, db, Number(tag)).examples.map((e) => e.hanzi), ['月亮很圆', '今晚的月亮真美。', '你看月亮！']);
+      assert.deepEqual(nextCard(far, db, Number(tag)).examples.map((e) => e.hanzi), ['你看月亮！', '月亮很圆', '今晚的月亮真美。']);
+      // a review shows four: with many cards containing the word, the AI's sentence is still among them
+      const more = ['月亮真大', '月亮不见了', '我喜欢看月亮', '月亮上有人吗'].map((hanzi) => createNote({ hanzi, english: 'x' }));
+      try {
+        const shown = nextCard(far, db, Number(tag)).examples;
+        assert.deepEqual([shown.length, shown[0].hanzi, shown[0].source], [4, '你看月亮！', 'ai']);
+      } finally { more.forEach((n) => deleteNote(n)); }
     } finally { setSettings(settings); }
   } finally {
     deleteText(text.id, { cards: true });
@@ -192,4 +211,52 @@ test('a text keeps its tag when the tag is renamed, and only loses it when the t
     assert.equal(getText(id, db).tagId, null);
   } finally { deleteText(id, { cards: true }, db); }
   assert.equal(db.prepare("SELECT COUNT(*) n FROM notes WHERE hanzi IN ('春眠不觉晓', '处处闻啼鸟')").get().n, 0);
+});
+
+test('after a refrain, the cue names the last line the text has only once, so the place is clear', () => {
+  // verse, refrain (two lines), verse, the same refrain, verse
+  const lines = ['一去二三里', '啦啦啦', '啦啦', '烟村四五家', '啦啦啦', '啦啦', '亭台六七座'].map((hanzi) => ({ hanzi, english: 'x' }));
+  const { id } = createText({ title: '有副歌的歌', lines });
+  try {
+    const text = getText(id);
+    assert.equal(new Set(text.lines.map((l) => l.note_id)).size, 5, 'the refrain is two cards, used twice');
+    const cue = (i) => { const c = cueFor(text.lines[i].note_id); return [c.line, c.since ? `${c.since.hanzi} +${c.since.skipped}` : null, c.before.map((b) => b.hanzi)]; };
+    // 烟村四五家 and 亭台六七座 both follow the same two lines: each is told apart by the verse before the refrain
+    assert.deepEqual(cue(3), [4, '一去二三里 +0', ['啦啦啦', '啦啦']]); // right before the refrain: no line is left out
+    assert.deepEqual(cue(6), [7, '烟村四五家 +0', ['啦啦啦', '啦啦']]);
+    // a line whose lines before occur nowhere else needs no more: the first refrain line after the first verse
+    assert.deepEqual(cue(1), [2, null, ['一去二三里']]);
+    assert.deepEqual(cue(0), [1, null, []]);
+    // a longer refrain: the lines between the verse and the lines shown are counted
+    const long = createText({ title: '长副歌', lines: ['春眠不觉晓', '呀呀呀', '啦啦啦', '啦啦', '处处闻啼鸟', '呀呀呀', '啦啦啦', '啦啦', '夜来风雨声'].map((hanzi) => ({ hanzi, english: 'x' })) });
+    try {
+      const c = cueFor(getText(long.id).lines[8].note_id);
+      assert.deepEqual([c.since, c.before.map((b) => b.hanzi)], [{ hanzi: '处处闻啼鸟', pinyin: c.since.pinyin, skipped: 1 }, ['啦啦啦', '啦啦']]);
+    } finally { deleteText(long.id, { cards: true }); }
+    // the refrain's own second line comes after 啦啦啦 both times, and is the same card both times: nothing to tell apart
+    assert.deepEqual(cue(2).slice(0, 2), [3, null]);
+  } finally { deleteText(id, { cards: true }); }
+});
+
+test('the AI is asked to build examples from words you know: studied first, and never an unstudied list or text card', async () => {
+  const { generateExamples } = await import('../lib/examples.js');
+  const db = openDb();
+  const t0 = Date.now();
+  const make = (hanzi, source, { studied = false, age = 0 } = {}) => {
+    const n = createNote({ hanzi, english: 'x', source });
+    db.prepare('UPDATE notes SET created_at = ? WHERE id = ?').run(t0 - age * 86400000, n);
+    if (studied) db.prepare('UPDATE cards SET state = 2 WHERE note_id = ? AND direction = ?').run(n, 'zh2en');
+    return n;
+  };
+  const ids = [
+    make('目标', 'manual'),
+    make('老词', 'manual', { studied: true, age: 300 }), make('学过', 'list', { studied: true, age: 200 }),
+    make('新词', 'manual', { age: 1 }), make('导入', 'import', { age: 2 }),
+    make('表上', 'list', { age: 0 }), make('诗句', 'text', { age: 0 }), make('这是一个长句子', 'manual', { studied: true }),
+  ];
+  try {
+    let asked;
+    await generateExamples(ids[0], { ask: async (q) => { asked = q; return { ok: false, reason: 'stop here' }; } });
+    assert.deepEqual(asked.deck, ['学过', '老词', '新词', '导入'], 'studied ones first, newest first; then your own unstudied ones; no unstudied list or text card, no long card, not the word itself');
+  } finally { ids.forEach((n) => deleteNote(n)); }
 });

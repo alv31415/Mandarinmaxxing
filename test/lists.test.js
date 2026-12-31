@@ -8,9 +8,11 @@ import { openDb, setSettings } from '../lib/db.js';
 import { createNote, deleteNote, getNote } from '../lib/notes.js';
 import { nextCard, answer, counts } from '../lib/scheduler.js';
 import {
-  fetchList, removeList, updateList, feedLists, moreNow, checkWords, judgeWord, listLists, readList, parseCsv, mergeSenses,
+  repairReadings,
+  fetchList, removeList, updateList, feedLists, moreNow, checkWords, judgeWord, listLists, readList, mergeSenses,
   checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges,
 } from '../lib/wordlists.js';
+import { parseCsv } from '../lib/csv.js';
 
 const db = openDb();
 // What a download gives: the list's file, as text. Deliberately not in order of how common the words are,
@@ -63,6 +65,21 @@ test('reading a list file: quoted fields, a word listed twice, the reading of a 
   assert.equal(mergeSenses(words.find((w) => w.hanzi === '的').senses), "of, 's");
   assert.equal(mergeSenses(words.find((w) => w.hanzi === '苹果').senses), 'apple; an "apple" again');
   assert.equal(words.find((w) => w.hanzi === '我们').pinyin, 'wǒ men');           // our own pinyin, one syllable per character
+  // a word the list reads another way than the app would: the reading the list means is the one on the card
+  const READINGS = 'No.,Word,Pinyin,Meaning\n1,便宜,piányi,cheap\n2,重点,zhòngdiǎn,key point\n3,大夫,dàifu,doctor\n4,下调,xiàtiáo,to lower\n5,不要,búyào,do not\n6,东西,dōngxi,thing\n7,策略,cèlüè,strategy\n'
+    + '8,结果,jiéguǒ,result\n9,好处,hǎochù,benefit\n10,下载,xiàzài,to download\n11,一晃,yíhuàng,in a flash\n12,一半,yíbàn,half\n13,学生,xuéshēng,student\n14,欧洲,Ōuzhōu,Europe\n'
+    + '15,妻子,qīzi,wife\n16,告诉,gàosu,to tell\n17,地方,dìfang,place\n18,差不多,chàbuduō,almost\n19,嗯,ǹg,(agreement)\n20,闺女,guīnü,daughter\n';
+  assert.deepEqual(Object.fromEntries(readList(READINGS, db).map((w) => [w.hanzi, w.pinyin])), {
+    便宜: 'pián yi', 重点: 'zhòng diǎn', 大夫: 'dài fu', 下调: 'xià tiáo', // not "biàn yí" (convenient), "chóng diǎn" (to recount), "dà fū" (an official)
+    结果: 'jié guǒ', 好处: 'hǎo chù', 下载: 'xià zài', 欧洲: 'ōu zhōu',     // the same letters, but another reading of a character: the list's tone ("jiē guǒ" is to bear fruit)
+    一晃: 'yī huàng',                // …syllable by syllable: 晃 takes the list's tone, 一 keeps the tone it has alone
+    不要: 'bù yào', 一半: 'yī bàn', // 一 and 不 change tone in speech; the list writes how they are said, the app the character's own tone
+    差不多: 'chà bu duō',          // (where the app and the list agree, there is nothing to decide)
+    东西: 'dōng xi', 妻子: 'qī zi', 告诉: 'gào su', 地方: 'dì fang', // a syllable the list writes without a tone is said without one in this word ("dōng xī" is east and west)
+    学生: 'xué sheng',               // the other way round (the app without a tone, the list with one) the app's is kept
+    嗯: 'ǹg', 闺女: 'guī nü',        // a sound with no vowel, and no stray marks from the reference data
+    策略: 'cè lüè',                  // never the reference data's raw "lu:è"
+  });
   const zhi = readList(FILE_1B, db).find((w) => w.hanzi === '只');
   assert.deepEqual([zhi.hanzi, zhi.pinyin], ['只', 'zhī']);                       // the list says which reading is meant
   assert.equal(mergeSenses([{ reading: 'zhī', meaning: 'measure word for animals' }, { reading: 'zhǐ', meaning: 'only' }]), 'measure word for animals; (zhǐ) only');
@@ -526,4 +543,47 @@ test('a download is read only up to a size limit, whatever the server announces'
   });
   await assert.rejects(readUpTo(new Response(endless), MB), tooLarge);
   assert.ok(cancelled && sent < 40, `stopped after ${sent} pieces of 64 KB`);
+});
+
+test('lists fetched before 便宜 was read correctly are repaired once, and the repair is in the record', async () => {
+  const FILE_READINGS = 'No.,Word,Pinyin,Meaning\n1,便宜,piányi,cheap\n2,重点,zhòngdiǎn,key point\n3,大夫,dàifu,doctor\n4,苹果,píngguǒ,apple\n5,东西,dōngxi,thing\n6,嗯,ǹg,mm; uh-huh\n7,告诉,gàosu,to tell\n';
+  setSettings({ newPerDay: 12, listNewPerDay: 40, oneNewLimit: false, directions: 'both', listening: true });
+  await fetchList('hsk-1', { download: async () => FILE_READINGS }, db);
+  try {
+    feedLists(quietDay(), db);
+    // as an older version left them: the app's first choice of reading, on the list's copy and on the cards
+    // 东西, 嗯 and 告诉 are what the first repair (mark without a number) still left wrong
+    const old = { 便宜: 'biàn yí', 重点: 'chóng diǎn', 大夫: 'dà fū', 东西: 'dōng xī', 嗯: 'en', 告诉: 'gào sù' };
+    for (const [hanzi, pinyin] of Object.entries(old)) {
+      db.prepare('UPDATE list_words SET pinyin = ? WHERE hanzi = ?').run(pinyin, hanzi);
+      db.prepare('UPDATE notes SET pinyin = ? WHERE hanzi = ?').run(pinyin, hanzi);
+    }
+    db.prepare("UPDATE notes SET pinyin = 'dài fu (mine)' WHERE hanzi = '重点'").run(); // pinyin you edited yourself
+    db.prepare("UPDATE notes SET pinyin = 'gào sù' , english = 'to tell (my wording)' WHERE hanzi = '告诉'").run(); // your meaning, the lists' old pinyin
+    db.prepare("DELETE FROM settings WHERE key LIKE 'repaired:list-readings%'").run();
+    db.prepare("INSERT INTO settings(key, value) VALUES('repaired:list-readings', '1')").run(); // the first repair has run: this one must run all the same
+    const schedule = () => JSON.stringify(db.prepare('SELECT id, state, due, stability, difficulty, reps FROM cards ORDER BY id').all());
+    const scheduled = schedule();
+    assert.equal(repairReadings(Date.now(), db), 6);
+    assert.equal(schedule(), scheduled, 'only the pinyin changes: nothing about when a card is due');
+    const card = (hanzi) => db.prepare('SELECT pinyin FROM notes WHERE hanzi = ?').get(hanzi).pinyin;
+    assert.deepEqual([card('便宜'), card('大夫'), card('苹果')], ['pián yi', 'dài fu', 'píng guǒ']);
+    assert.deepEqual([card('东西'), card('嗯'), card('告诉')], ['dōng xi', 'ǹg', 'gào su'], 'an unedited card a list made follows, a single character too');
+    assert.equal(db.prepare("SELECT english FROM notes WHERE hanzi = '告诉'").get().english, 'to tell (my wording)', 'your meaning is not touched');
+    assert.equal(card('重点'), 'dài fu (mine)'); // left alone
+    assert.equal(db.prepare("SELECT pinyin FROM list_words WHERE hanzi = '重点'").get().pinyin, 'zhòng diǎn'); // the list's copy is right all the same
+    const record = listChanges('hsk-1', db);
+    assert.deepEqual(record.map((c) => [c.hanzi, c.card]).sort(), [['便宜', 'updated'], ['大夫', 'updated'], ['重点', 'edited'], ['东西', 'updated'], ['嗯', 'updated'], ['告诉', 'updated']].sort());
+    assert.match(record.find((c) => c.hanzi === '便宜').before, /biàn yí/);
+    assert.match(record.find((c) => c.hanzi === '便宜').after, /pián yi/);
+    assert.equal(repairReadings(Date.now(), db), 0); // once only
+    assert.equal(listChanges('hsk-1', db).length, 6);
+    assert.equal(getNote(db.prepare("SELECT id FROM notes WHERE hanzi = '便宜'").get().id, db).english, 'cheap');
+  } finally {
+    removeList('hsk-1', db);
+    for (const n of db.prepare('SELECT id FROM notes').all()) deleteNote(n.id, db);
+    db.exec('DELETE FROM list_changes');
+    db.prepare("DELETE FROM settings WHERE key LIKE 'repaired:list-readings%'").run();
+    setSettings({ newPerDay: 12, listNewPerDay: 9, oneNewLimit: false });
+  }
 });

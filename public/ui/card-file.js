@@ -1,27 +1,13 @@
 // "Add many from a file", on the Add page: choose or drop a CSV file, see what it holds, then add its cards.
 // The server does the reading (lib/cardfile.js). This file gets the file's text to it and shows the answer.
 import { h, fill } from './dom.js';
+import { textOf } from '../shared/text-of.js';
 import { api } from './api.js';
 import { toast, plural, withBusy, deckChanged, session } from './common.js';
 import { tagEditor } from './tags.js';
 import { ASK_ABOVE, MAX_FILE } from '../shared/limits.js';
 
 const megabytes = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
-
-/**
- * The text of a file, whatever way its characters were stored.
- * Text is stored as numbers, and there are several schemes ("encodings") for which numbers mean
- * which character. Nearly everything uses UTF-8 today, but a spreadsheet's "Unicode text" is
- * UTF-16 (it announces itself with two marker bytes at the start), and a plain "CSV" saved by a
- * Chinese-language Windows is GB18030. So: look for the marker, else try UTF-8 strictly (it fails
- * on bytes that are not UTF-8), else read it as GB18030.
- */
-async function textOf(file) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (bytes[0] === 0xFF && bytes[1] === 0xFE) return new TextDecoder('utf-16le').decode(bytes);
-  if (bytes[0] === 0xFE && bytes[1] === 0xFF) return new TextDecoder('utf-16be').decode(bytes);
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('gb18030').decode(bytes); }
-}
 
 const HAPPENS = { new: 'becomes a card', have: 'you already have this card', twice: 'repeated in the file: the first one counts' };
 
@@ -65,7 +51,7 @@ export function cardFile(allTags = []) {
     fill(result, h('p', { class: 'muted' }, `Reading ${file.name}…`));
     let text, seen;
     try {
-      text = await textOf(file);
+      text = textOf(new Uint8Array(await file.arrayBuffer())); // whatever way its characters were stored (shared/text-of.js)
       seen = await api('POST', '/notes/file/preview', { text });
     } catch (e) { if (mine === turn) problem(e.status === 413 ? `${file.name} is too large to read.` : e.message); return; }
     if (mine === turn) show(file, text, seen);

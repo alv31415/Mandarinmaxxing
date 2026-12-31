@@ -23,7 +23,7 @@ import { examplesFor, generateExamples } from './lib/examples.js';
 import { previewText, createText, listTexts, getText, deleteText } from './lib/texts.js';
 import {
   listLists, fetchList, updateList, removeList, moreNow, feedLists, checkWords, judgeWord,
-  checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges,
+  checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges, previewLink, addLink, forgetSite, repairReadings,
 } from './lib/wordlists.js';
 import { nextTone, practiceTone, answerTone, toneState } from './lib/tones.js';
 import { httpError } from './lib/errors.js';
@@ -256,12 +256,18 @@ const routes = [
   ['GET', '/api/lists', async () => { await listCheckDone(); topUp(); return { ...listLists(), problem: listProblem }; }],
   // how many lists have a change waiting, once the check that is under way has answered: the page asks this once when it is opened, for the dot on "Discover"
   ['GET', '/api/lists/waiting', async () => { await listCheckDone(); return { listUpdates: listUpdates() }; }],
+  // A word list from a link of your own: look first (nothing is stored), then add.
+  ['POST', '/api/lists/link/preview', async ({ body }) => previewLink(body.url, { trust: body.trust })],
+  ['POST', '/api/lists/link', async ({ body }) => addLink(body.url, { name: body.name, placement: body.placement === true, trust: body.trust, sure: body.sure === true })],
+  ['POST', '/api/lists/sites/forget', ({ body }) => forgetSite(typeof body.site === 'string' ? body.site : '')],
   ['POST', '/api/lists/:id/fetch', async ({ params, body }) => fetchList(params.id, { placement: body.placement === true })],
   ['PUT', '/api/lists/:id', ({ params, body }) => updateList(params.id, body)],
   ['DELETE', '/api/lists/:id', done(({ params }) => removeList(params.id))],
   ['POST', '/api/lists/:id/more', ({ params }) => moreNow(params.id)],
   // When a list's source has changed: ask all sources now, see what the change would do, take it in or set it aside, and the record of all of it
-  ['POST', '/api/lists/check', async () => { await checkLists({ force: true }); return { ...listLists(), problem: listProblem }; }],
+  // "Check for changes now". If the background check is running, it is waited for first: only one check runs
+  // at a time, and asking while one runs would otherwise do nothing and still report "No changes found".
+  ['POST', '/api/lists/check', async () => { await listCheck; await checkLists({ force: true }); return { ...listLists(), problem: listProblem }; }],
   ['GET', '/api/lists/:id/update', ({ params }) => ({ update: listUpdate(params.id) })],
   ['POST', '/api/lists/:id/update', ({ params, body }) => (body.ignore === true ? ignoreListUpdate(params.id) : applyListUpdate(params.id))],
   ['GET', '/api/lists/:id/changes', ({ params }) => ({ changes: listChanges(params.id) })],
@@ -391,7 +397,7 @@ async function handle(req, res) {
     if (e.code === 'ECONNRESET' || e.message === 'aborted') { res.destroy(); return; }
     if (!e.status) console.error(e);
     try {
-      send(e.status || 500, { error: e.status ? e.message : 'Something went wrong on the server.', noteId: e.noteId });
+      send(e.status || 500, { error: e.status ? e.message : 'Something went wrong on the server.', noteId: e.noteId, askTrust: e.askTrust, askSure: e.askSure });
     } catch (failure) { console.error(failure); res.destroy(); } // e.g. the answer was already half sent: never let that stop the server
   }
 }
@@ -402,6 +408,8 @@ export function start(port = Number(process.env.PORT) || 4747) {
   // 127.0.0.1 = reachable from this computer only.
   return new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', () => { // error: e.g. the port is taken
     console.log(`Mandarinmaxxing → http://localhost:${server.address().port}`);
+    // once: lists fetched by an older version get the pinyin of a few words put right (便宜 is "pián yi"), each noted in the list's record
+    try { const repaired = repairReadings(); if (repaired) console.log(`Word lists: the pinyin of ${repaired} word${repaired === 1 ? '' : 's'} was corrected (see each list’s record of changes).`); } catch (e) { console.error(e); }
     // Without the dictionary the app still runs, but cannot fill in pinyin, breakdowns or suggestions.
     if (!db.prepare('SELECT 1 FROM ref.dict LIMIT 1').get()) {
       console.warn('\n⚠  The dictionary is empty. Stop the app (Ctrl+C), run `npm run setup`, then `npm start` again.\n');

@@ -60,6 +60,12 @@ export function helpView(ctx) {
       + 'A word you already have as a card is not duplicated; it just gets the tag. The lists and their meanings are by Pandarin (pandarin.me, CC BY 4.0). They are used as Pandarin publishes them: this app has not checked them word by word. If a meaning looks wrong, edit the card; a meaning you edited is left alone from then on.'),
     h('p', {}, 'Some words have a second meaning at a higher level: 只 is “measure word for animals” in HSK 1 and “only” in HSK 3. A card shows the meanings of the lists you have fetched. '
       + 'Fetching the higher list later adds its meaning to the card you already have, and the list’s box on Discover tells you which cards changed. A meaning you edited yourself is left alone.'),
+    h('p', {}, 'A list of your own: under the ready-made lists, “A list from a link” takes the address of a CSV file on the internet (a spreadsheet you published, a teacher’s list). '
+      + '“Look” shows what it holds before anything is kept. The first time you use a site the app asks whether you want lists from there, before it contacts the site: '
+      + 'the site then sees your internet address, as any site you visit does, and nothing about you or your cards is sent. '
+      + 'If that site passes the app on to another one, you are asked about that one too. The sites you said yes to are listed under the address box, each with “Forget”. '
+      + 'Only https addresses on the public internet are accepted, the file is read as text and never run, and a linked list never rewords a card you already have. '
+      + 'Its words become cards in the file’s own order. A word the file gives no meaning gets the dictionary’s, flagged “check”.'),
     h('p', {}, 'Your own cards, word lists and texts each have their own daily limit of new cards (Settings), so none of them slows the others down; one switch there puts everything under a single limit instead. '
       + 'The limit is a pace, not a cap: “More now” turns the next ten words into cards on the spot, as often as you like, and you can start another list at any time.'),
     h('p', {}, h('b', {}, 'Check what I already know first'), ' is an optional switch on each list. ', CHECK_EXPLAINED),

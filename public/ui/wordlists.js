@@ -3,6 +3,7 @@
 import { h, fill } from './dom.js';
 import { api } from './api.js';
 import { toast, withBusy, reviewTag, plural, checkBox, outsideLink } from './common.js';
+import { listLink } from './list-link.js';
 
 /** What the check is, in the same words wherever the switch appears. */
 export const CHECK_EXPLAINED = 'The check only asks about words you have probably met: words that appear inside one of your cards, '
@@ -16,7 +17,8 @@ export const CHECK_EXPLAINED = 'The check only asks about words you have probabl
 // Each as [for a change that is waiting, for one in the record].
 const CARD_EFFECT = {
   updated: ['your card would be updated', 'your card was updated'],
-  edited: ['your card would be kept: you reworded it', 'your card was kept: you had reworded it'],
+  // the card does not say what your lists give it: you reworded it, or it came from a list you have since removed
+  edited: ['your card would be kept: it is worded differently from the list', 'your card was kept: it was worded differently from the list'],
   own: ['your card would be kept: you made it yourself', 'your card was kept: you made it yourself'],
   kept: ['your card would be kept as it is', 'your card was kept as it was'],
   same: ['your card already says the same', 'your card already said the same'],
@@ -117,9 +119,18 @@ export function wordLists() {
     // Cards that gained a meaning when this list was fetched, because the word is also on a list you
     // already had. Shown until "Got it" is pressed.
     const SHOWN = 8;
+    // Two things can have happened to a card: it gained this list's meaning beside the one it had (two
+    // ready-made lists), or it now says what this list says (it came from a list from a link, and a
+    // ready-made list is the checked source).
+    const gained = f.merged.filter((m) => !m.replaced).length, replaced = f.merged.length - gained;
     const merged = !f.merged.length ? null : h('div', { class: 'merged' },
-      h('p', { class: 'small' }, h('b', {}, `${plural(f.merged.length, 'card')} you already had gained a meaning from this list. `),
-        'These words are on another of your lists with a different meaning, so the card now shows both:'),
+      h('p', { class: 'small' },
+        h('b', {}, !replaced ? `${plural(gained, 'card')} you already had gained a meaning from this list. `
+          : !gained ? `${plural(replaced, 'card')} you already had now ${replaced === 1 ? 'says' : 'say'} what this list says. `
+            : `${plural(f.merged.length, 'card')} you already had changed with this list. `),
+        !replaced ? 'These words are on another of your lists with a different meaning, so the card now shows both:'
+          : !gained ? 'These cards came from a list from a link, which nobody has checked; this list is the checked source, so its wording is used:'
+            : `${gained} gained this list’s meaning beside the one ${gained === 1 ? 'it' : 'they'} had; ${replaced} came from a list from a link and now ${replaced === 1 ? 'says' : 'say'} what this list says:`),
       h('ul', { class: 'small' }, f.merged.slice(0, SHOWN).map((m) => h('li', {},
         h('a', { href: '#/note/' + m.noteId, lang: 'zh-Hans' }, m.hanzi), ': ', h('span', { class: 'muted' }, m.before), ' → ', m.after))),
       f.merged.length > SHOWN ? h('p', { class: 'muted small' }, `…and ${f.merged.length - SHOWN} more.`) : null,
@@ -187,6 +198,8 @@ export function wordLists() {
     return h('div', { class: 'wordlist' },
       h('div', {},
         h('div', { class: 'row' }, h('b', {}, list.title), h('span', { class: 'chip tag', title: 'Every card of this list carries this tag' }, 'tag: ' + f.tag)),
+        // a list from a link of your own says where it comes from: the address is your choice, and the app has not checked it
+        list.link ? h('p', { class: 'muted small address' }, 'From a link of yours: ', outsideLink(list.sourceUrl, list.sourceUrl), '. Used as its author wrote it.') : null,
         h('div', { class: 'listbar', role: 'img', 'aria-label': `${f.solid} solid, ${f.cards - f.solid} more in your deck, ${f.waiting} waiting, of ${f.total}` },
           h('span', { class: 'solid', style: `width: ${percent(f.solid, f.total)}` }),
           h('span', { class: 'learning', style: `width: ${percent(f.cards - f.solid, f.total)}` })),
@@ -221,16 +234,24 @@ export function wordLists() {
     await draw(d);
   };
 
+  // "A list from a link": made once, so that what you typed stays while the lists are redrawn.
+  const link = listLink({ checkSwitch, added: async ({ name, placement, list }) => {
+    if (!box.isConnected) return;
+    if (placement && list.toCheck) { toast(`${name} added: ${plural(list.toCheck, 'word')} to check`); location.hash = '#/check/' + list.id; return; }
+    toast(placement ? `${name} added. None of its words look familiar from your cards, so there is nothing to check.` : `${name} added`);
+    await draw();
+  } });
+
   async function draw(given = null) {
     const d = given ?? await api('GET', '/lists');
     const have = d.lists.filter((l) => l.fetched), rest = d.lists.filter((l) => !l.fetched);
     const shown = showAll ? rest : rest.slice(0, 2);
     fill(box,
       h('p', { class: 'muted small' },
-        'Ready-made lists of useful words. Fetching one downloads its words; they then become cards a few each day, most common first, '
+        'Ready-made lists of useful words, and below them any list of your own from a link. Fetching one downloads its words; they then become cards a few each day, most common first, '
         + 'with a daily limit of their own so they do not crowd out your cards. Words you already have as cards just get the list’s tag. '
         + 'Words and meanings: ', outsideLink('https://pandarin.me', 'Pandarin'), ', CC BY 4.0, used as published: this app has not checked them word by word, so edit a card whose meaning looks wrong (your wording is then kept). '
-        + 'Where two of your lists give a word different meanings, the card shows both.'),
+        + 'Where two ready-made lists give a word different meanings, the card shows both; a list from a link never rewords a card you already have.'),
       d.problem ? h('p', { class: 'problem small' }, d.problem) : null,
       have.length ? h('p', { class: 'muted small' },
         'When the app is opened it asks each list’s source whether the list has changed. A change is shown here first, with the cards it would touch, and nothing is taken in until you say so.') : null,
@@ -238,7 +259,9 @@ export function wordLists() {
         h('button', { class: 'btn small', onclick: (e) => checkNow(e.target) }, 'Check for changes now'), h('span', { class: 'muted small' }, checkedNow)) : null,
       have.map((l) => mine(l, d)),
       shown.map(offer),
-      rest.length > shown.length ? h('button', { class: 'btn quiet', onclick: () => { showAll = true; draw(); } }, `Show ${plural(rest.length - shown.length, 'more list')}`) : null);
+      rest.length > shown.length ? h('button', { class: 'btn quiet', onclick: () => { showAll = true; draw(); } }, `Show ${plural(rest.length - shown.length, 'more list')}`) : null,
+      link.el);
+    link.sites(d.sites);
   }
 
   return { el: box, draw };

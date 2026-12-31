@@ -28,6 +28,36 @@ test('pinyin from a file is brought to one syllable per character, and kept only
   assert.deepEqual(p('', '苹果'), ['píng guǒ', null], 'none given');
 });
 
+test('a word read another way than its characters usually are keeps the reading the file gives', () => {
+  const p = (given, hanzi) => { const r = filePinyin(given, hanzi); return [r.pinyin, r.fits]; };
+  // the character table lists one reading for most characters (便 biàn, 大 dà, 地 de, 行 xíng); words use others
+  assert.deepEqual(p('piányi', '便宜'), ['pián yi', true]);
+  assert.deepEqual(p('dàifu', '大夫'), ['dài fu', true]);
+  assert.deepEqual(p('dìfang', '地方'), ['dì fang', true]);
+  assert.deepEqual(p('hángjia', '行家'), ['háng jia', true]);
+  assert.deepEqual(p('xiàtiáo', '下调'), ['xià tiáo', true]);
+  // readings the dictionary has for a character standing alone count as known too (的 is "de" in the table, also dì; 重 zhòng, also chóng)
+  assert.deepEqual(p('mùdìdì', '目的地'), ['mù dì dì', true]);
+  assert.deepEqual(p('chóngchóng', '重重'), ['chóng chóng', true]);
+  assert.deepEqual(p('fēiděi', '非得'), ['fēi děi', true]);
+  assert.deepEqual(p('gèháng-gèyè', '各行各业'), ['gè háng gè yè', true], 'a hyphen between the halves of an idiom');
+  assert.deepEqual(p('yìmú-yíyàng', '一模一样'), ['yì mú yí yàng', true], 'tones as they change in speech are kept as written');
+  assert.deepEqual(p('shéi/shuí', '谁'), ['shéi', true], 'two ways of saying it: the first');
+  assert.deepEqual(p('ǹg', '嗯'), ['ǹg', true], 'a sound with no vowel');
+  assert.deepEqual(p('nǚ’ér', '女儿'), ['nǚ ér', true]);
+  assert.deepEqual(p('cèlu:è', '策略'), ['cè lüè', true], 'ü written as u:');
+  // no tones written, and other sounds than the app's first choice: the dictionary knows the word read that way too
+  assert.deepEqual(p('pianyi', '便宜'), ['pián yi', true]);
+  assert.deepEqual(p('zhongdian', '重点'), ['zhòng diǎn', true]);
+  // still refused: pinyin of another word altogether, even with the right number of syllables
+  assert.deepEqual(p('xiāngjiāo', '苹果'), ['píng guǒ', false]);
+  assert.deepEqual(p('mǎshàng', '便宜')[1], false);
+  assert.deepEqual(p('piányihuò', '便宜')[1], false, 'a syllable too many');
+  // the app's own reading never shows the reference data's raw "u:"
+  assert.deepEqual(p('', '策略'), ['cè lüè', null]);
+  assert.deepEqual(p('', '略'), ['lüè', null]);
+});
+
 test('a file is read row by row: new, already yours, repeated, or not a card', () => {
   const mine = createNote({ hanzi: '你好', english: 'hello' }, db);
   try {

@@ -702,7 +702,7 @@ The five tone colours (`--t1` to `--t5`, the fifth being the neutral tone) are n
 | Offer another word list | An entry in `CATALOGUE` in `lib/wordlists.js` (its address, and a description); if the file is not a CSV with `Word`, `Pinyin` and `Meaning` columns, teach `readList()` to read it |
 | Change the example cards for new users | `STARTER` in `lib/starter.js` |
 | Add a statistic | Compute it in `lib/stats.js`, draw it in `public/views/stats.js` |
-| Add a setting | A default and a validity rule in `lib/db.js`, a control in `public/views/settings.js`. No database upgrade step is needed: settings are stored as key/value rows |
+| Add a setting | A default and a validity rule in `lib/db.js`, a control in `public/views/settings.js`, inside the group it belongs to (`PANES`: the page shows one group at a time, chosen from the menu at its side, and each group has an address such as `#/settings/ai`). No database upgrade step is needed: settings are stored as key/value rows |
 | Add a field to cards | The column in `lib/db.js` (see below), then `lib/notes.js`, then the forms in `ui/card-form.js` (adding: shown by the Add page and by the side panel) and `ui/card-editor.js` (editing: shown by the card's page and by the side panel) |
 | Add a new page | A file in `public/views/`, an entry in `VIEWS` in `public/app.js`, a link in `index.html` |
 

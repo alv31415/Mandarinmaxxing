@@ -43,7 +43,7 @@ const { answer } = await import('../lib/scheduler.js');
 
 // The example deck, one sentence card, and a short poem to learn by heart.
 addStarterDeck();
-setSettings({ autoSpeak: false });
+setSettings({ autoSpeak: false, listening: true }); // listening cards are off for a new deck; the tour shows one
 const SENTENCE = '他会说中文，说得还挺好';
 createNote({ hanzi: SENTENCE, pinyin: 'tā huì shuō zhōng wén shuō de hái tǐng hǎo', english: 'He can speak Chinese, and speaks it quite well' });
 createText({ title: '静夜思', lines: [
@@ -92,7 +92,7 @@ async function until(expression) {
 
 // ---------- things drawn on top of the app: captions, the pointer, title cards ----------
 function overlay() {
-  for (const k of ['review', 'cards', 'add', 'texts', 'discover', 'stats']) localStorage.setItem('hint:' + k, '1'); // hide first-visit hints
+  for (const k of ['review', 'cards', 'add', 'tones', 'discover']) localStorage.setItem('hint:' + k, '1'); // hide first-visit hints
   addEventListener('DOMContentLoaded', () => {
     const root = document.createElement('div');
     root.style.fontFamily = '-apple-system, BlinkMacSystemFont, sans-serif';
@@ -104,7 +104,7 @@ function overlay() {
       #dv-dot { position: fixed; left: 0; top: 0; width: 24px; height: 24px; margin: -12px; border-radius: 50%; background: #1c1b1944; border: 2px solid #1c1b19aa; z-index: 9998;
         transform: translate(480px, 640px); transition: transform .55s ease-in-out; pointer-events: none; }
       #dv-dot.press { background: #257de0aa; }
-      #dv-title { position: fixed; inset: 0; z-index: 10000; background: #fbfaf8; display: grid; place-content: center; text-align: center; transition: opacity .4s; pointer-events: none; }
+      #dv-title { position: fixed; inset: 0; z-index: 10000; background: #fbfaf8; color: #1c1b19; display: grid; place-content: center; text-align: center; transition: opacity .4s; pointer-events: none; }
       #dv-title b { font-size: 52px; letter-spacing: .02em; } #dv-title p { font-size: 21px; color: #6f6b64; margin: 12px 0 0; }
     </style><div id="dv-title"><b>Mandarin<i>maxxing</i></b><p></p></div><div id="dv-cap"></div><div id="dv-dot"></div>`;
     document.documentElement.append(root);
@@ -169,12 +169,12 @@ camera.catch(() => {}); // reported by the await below
 // ---------- the walkthrough ----------
 await sleep(2600);
 await title('');
-await caption('Add any phrase: pinyin and meaning fill themselves in');
+await caption('Add any phrase, and its pinyin and meaning are filled in');
 await click('.entry');
 await type('没关系');
 await until("document.querySelector('.tree')");
 await sleep(2600);
-await caption('Click a character to see what it is built from');
+await caption('Click a character to see what it’s built from');
 await click('.node.char', '没');
 await until("document.querySelector('#panel .glyph')");
 await park(430, 330);
@@ -184,7 +184,7 @@ await caption('Save it, and it becomes a card');
 await click('button', 'Save card');
 await sleep(1200);
 
-await caption('Review: cards return just before you would forget them');
+await caption('Review: cards come back just before you’d forget them');
 await click('#nav a', 'Review');
 await until("document.querySelector('.card .big')");
 await park(900, 330);
@@ -193,7 +193,7 @@ await press(' ');
 await until("document.querySelector('.grades')");
 await caption('Colours show the tones');
 await sleep(2800);
-await caption('Break a sentence down: every word, and the patterns that hold it together');
+await caption('Break a sentence down into its words and the patterns that hold it together');
 await press('b');
 await until("document.querySelector('.tree')");
 await until("document.querySelector('.pattern')");
@@ -239,12 +239,30 @@ await sleep(1000);
 await scroll("document.querySelector('.sugg').getBoundingClientRect().top + scrollY - 110");
 await sleep(3600);
 await scroll(0);
-await caption('Or ask Claude, ChatGPT or Gemini for ideas that fit your interests');
+await caption('Or ask any AI chatbot for ideas that fit your interests');
 await sleep(700);
 await click('summary', 'What are you interested in?');
 await click('#interests');
 await type('food and internet slang');
 await sleep(2600);
+
+await caption('Word lists: add an HSK level, or your own list from a link');
+await scroll("[...document.querySelectorAll('h2')].find((e) => e.textContent === 'Word lists').getBoundingClientRect().top + scrollY - 70");
+await park(900, 330);
+await sleep(3800);
+
+await caption('Choose your own colours, in light or dark');
+await click('#nav a', 'Settings');
+await until("document.querySelector('.settings .side')");
+await sleep(1200);
+await click('.settings .side a', 'Look');
+await until("document.querySelector('.look')");
+await sleep(900);
+await click('.look .swatch', 'Ocean');
+await sleep(1500);
+await click('.look .btn', 'Dark');
+await park(900, 330);
+await sleep(2400);
 await caption('');
 await title('Free, and runs on your own computer');
 await sleep(2800);

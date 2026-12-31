@@ -1,4 +1,7 @@
 // The Settings page. Each control saves as soon as it changes; only the API keys have a Save button.
+// The settings are in groups. A menu at the side names the groups, and the one you click is shown
+// beside it. Each group has an address of its own (#/settings/ai), so the back button and a reload
+// keep your place, and another page can link straight to a group.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
 import { session, toast, plural, checkBox, outsideLink } from '../ui/common.js';
@@ -11,9 +14,13 @@ import { AI_OFF } from '../shared/messages.js';
 const DIRECTIONS = [['both', 'Both directions'], ['zh2en', 'Chinese → English only'], ['en2zh', 'English → Chinese only']];
 const RETENTION = [[0.85, '85% — fewer reviews'], [0.9, '90% — balanced'], [0.95, '95% — more reviews']];
 const TONE_SAMPLES = [['mā', 1], ['má', 2], ['mǎ', 3], ['mà', 4], ['ma', 5]];
+// The groups, in the order of the menu: [the name in the address, the name you read].
+const GROUPS = [['study', 'Studying'], ['cards', 'Cards'], ['look', 'Look'], ['ai', 'AI'], ['backup', 'Backup']];
 
 export async function settingsView(ctx) {
   const s = session.settings; // fresh: route() reloads it on every navigation
+  // which group to show: the one in the address, or the first when there is none (or one that does not exist)
+  const group = GROUPS.some(([id]) => id === ctx.arg) ? ctx.arg : GROUPS[0][0];
 
   /** Saves one or more settings. The server validates them and replies with all settings as stored. */
   async function save(patch) {
@@ -100,7 +107,7 @@ export async function settingsView(ctx) {
           h('p', { class: 'muted small' }, `Sent whenever it writes this: ${KIND[t.kind]}`),
           h('pre', { class: 'told' }, t.text)])) : null);
   }
-  await drawOpinions();
+  if (group === 'ai') await drawOpinions(); // asked for only when it is going to be shown
 
   const options = (pairs, current) => pairs.map(([value, label]) => h('option', { value, selected: current === value }, label));
   const checkbox = (key, label) => checkBox(s[key], (e) => save({ [key]: e.target.checked }), label);
@@ -127,47 +134,62 @@ export async function settingsView(ctx) {
   }
   drawLoad();
 
+  // What each group holds. They are functions, so only the group that is shown gets built.
+  const PANES = {
+    study: () => [
+      h('label', {}, 'New cards per day (your own cards)'),
+      limitBox('newPerDay'),
+      h('label', {}, 'New cards per day (word lists)'),
+      limitBox('listNewPerDay'),
+      h('label', {}, 'New cards per day (texts)'),
+      limitBox('textNewPerDay'),
+      checkBox(s.oneNewLimit, (e) => save({ oneNewLimit: e.target.checked }).then(drawLoad),
+        'Use the first limit for everything'),
+      h('p', { class: 'muted small' }, '10 new cards is about 5 new words, since you learn each one in both directions.'),
+      load,
+      h('label', {}, 'Directions to study'),
+      h('select', { onchange: (e) => save({ directions: e.target.value }) }, options(DIRECTIONS, s.directions)),
+      checkbox('listening', 'Listening cards (hear the Chinese and type it)'),
+      h('p', { class: 'muted small mt6' }, 'You’ll get a listening card for every word and line in your deck, a few each day. If you turn this off, your progress is kept in case you come back to them.'),
+      h('label', {}, 'How likely you should be to remember a card when it comes back'),
+      h('select', { onchange: (e) => save({ retention: Number(e.target.value) }) }, options(RETENTION, s.retention)),
+      h('div', { class: 'spacer' }),
+      checkbox('mixUps', 'Point out words that are easy to mix up'),
+      h('p', { class: 'muted small mt6' }, 'Also introduces similar words, like 买 and 卖, on different days.'),
+    ],
+    cards: () => [
+      h('label', {}, 'When you open a breakdown, show'),
+      h('select', { onchange: (e) => save({ breakdownDepth: e.target.value }) },
+        options(DEPTHS.map(([depth, , longLabel]) => [depth, longLabel]), s.breakdownDepth)),
+      h('div', { class: 'spacer' }),
+      checkbox('showPinyinOnFront', 'Show pinyin on the question side of Chinese → English cards'),
+      checkbox('autoSpeak', 'Read the Chinese aloud when the answer is shown'),
+      h('p', { class: 'muted small mt6' }, speakButton('你好，我们开始学习吧', { label: 'Try the voice' })),
+    ],
+    look: () => [
+      lookBox(),
+      h('div', { class: 'spacer' }),
+      checkbox('toneColors', 'Colour characters and pinyin by tone'),
+      h('p', { class: 'zh tones tone-samples' },
+        TONE_SAMPLES.map(([syllable, tone]) => h('span', { class: 't' + tone }, syllable))),
+    ],
+    ai: () => [
+      aiBox,
+      checkbox('autoWhy', 'Explain characters and words automatically'),
+      h('p', { class: 'muted small' }, 'You’ll get an explanation as soon as you open a new character or word, but each one is a small paid request. If you leave this off, you can still ask with a button.'),
+      h('h2', {}, 'Your feedback to the AI'),
+      opinionsBox,
+    ],
+    backup: () => [backupBox()],
+  };
+
   fill(ctx.page,
     h('h1', {}, 'Settings'),
-    h('label', {}, 'New cards per day (your own cards)'),
-    limitBox('newPerDay'),
-    h('label', {}, 'New cards per day (word lists)'),
-    limitBox('listNewPerDay'),
-    h('label', {}, 'New cards per day (texts)'),
-    limitBox('textNewPerDay'),
-    checkBox(s.oneNewLimit, (e) => save({ oneNewLimit: e.target.checked }).then(drawLoad),
-      'Use the first limit for everything'),
-    h('p', { class: 'muted small' }, '10 new cards is about 5 new words, since you learn each one in both directions.'),
-    load,
-    h('label', {}, 'Directions to study'),
-    h('select', { onchange: (e) => save({ directions: e.target.value }) }, options(DIRECTIONS, s.directions)),
-    checkbox('listening', 'Listening cards (hear the Chinese and type it)'),
-    h('p', { class: 'muted small mt6' }, 'You’ll get a listening card for every word and line in your deck, a few each day. If you turn this off, your progress is kept in case you come back to them.'),
-    h('label', {}, 'How likely you should be to remember a card when it comes back'),
-    h('select', { onchange: (e) => save({ retention: Number(e.target.value) }) }, options(RETENTION, s.retention)),
-    h('label', {}, 'When you open a breakdown, show'),
-    h('select', { onchange: (e) => save({ breakdownDepth: e.target.value }) },
-      options(DEPTHS.map(([depth, , longLabel]) => [depth, longLabel]), s.breakdownDepth)),
-    h('div', { class: 'spacer' }),
-    checkbox('toneColors', 'Colour characters and pinyin by tone'),
-    checkbox('showPinyinOnFront', 'Show pinyin on the question side of Chinese → English cards'),
-    checkbox('autoSpeak', 'Read the Chinese aloud when the answer is shown'),
-    h('p', { class: 'muted small mt6' }, speakButton('你好，我们开始学习吧', { label: 'Try the voice' })),
-    checkbox('mixUps', 'Point out words that are easy to mix up'),
-    h('p', { class: 'muted small mt6' }, 'Also introduces similar words, like 买 and 卖, on different days.'),
-    h('h2', {}, 'AI (optional)'),
-    aiBox,
-    checkbox('autoWhy', 'Explain characters and words automatically'),
-    h('p', { class: 'muted small' }, 'You’ll get an explanation as soon as you open a new character or word, but each one is a small paid request. If you leave this off, you can still ask with a button.'),
-    h('h2', {}, 'Your feedback to the AI'),
-    opinionsBox,
-
-    h('h2', {}, 'Backup'),
-    backupBox(),
-
-    h('h2', {}, 'Look'),
-    lookBox(),
-    h('h2', {}, 'What the tone colours mean'),
-    h('p', { class: 'zh tones tone-samples' },
-      TONE_SAMPLES.map(([syllable, tone]) => h('span', { class: 't' + tone }, syllable))));
+    h('div', { class: 'settings' },
+      // the menu: ordinary links, so the keyboard, the back button and "open in a new tab" all work
+      h('nav', { class: 'side', 'aria-label': 'Settings' },
+        GROUPS.map(([id, name]) => h('a', { href: '#/settings/' + id, class: id === group ? 'on' : '', 'aria-current': id === group ? 'page' : null }, name))),
+      h('div', { class: 'pane' },
+        h('h2', {}, GROUPS.find(([id]) => id === group)[1]),
+        PANES[group]())));
 }

@@ -4,9 +4,9 @@
 
 A personal Mandarin flashcard app: spaced repetition, character breakdowns, statistics and suggestions for what to learn next. It runs entirely on your own computer.
 
-[![A one-minute tour: adding a phrase, looking inside a character, reviewing, listening, learning a text by heart and finding new words](docs/demo.gif)](docs/demo.mp4)
+[![A short tour: adding a phrase, looking inside a character, reviewing, listening, learning a text by heart, finding new words, word lists and choosing your colours](docs/demo.gif)](docs/demo.mp4)
 
-*A one-minute tour of Mandarinmaxxing. Click it for the sharper video.*
+*A short tour of Mandarinmaxxing. Click it for the sharper video.*
 
 ## Install
 
@@ -117,7 +117,7 @@ A free Gemini key only allows a few requests a day. If you reach the limit, try 
 
 Your keys are saved in the `.env` file in the app's folder. Don't share this file.
 
-The AI is only used when you press a button, and its answers are saved so you don't pay for them twice. To get explanations automatically, turn on **Settings → Explain characters and words automatically**.
+The AI is only used when you press a button, and its answers are saved so you don't pay for them twice. To get explanations automatically, turn on **Explain characters and words automatically** in **Settings → AI**.
 
 To get more relevant suggestions, add your interests under **What are you interested in?** on **Discover**.
 

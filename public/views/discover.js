@@ -143,7 +143,7 @@ export async function discoverView(ctx) {
         'Get suggestions based on your cards: opposites, related words and slang. ',
         session.ai ? null
           : session.aiOff ? `${AI_OFF} “Copy prompt” still works with any chatbot.` // a key may well be saved: do not ask for one
-            : ['Press “Copy prompt” to use any chatbot, or add an API key in ', h('a', { href: '#/settings' }, 'Settings'), '.']),
+            : ['Press “Copy prompt” to use any chatbot, or add an API key in ', h('a', { href: '#/settings/ai' }, 'Settings'), '.']),
       h('h2', {}, 'More words to learn'),
       h('p', { class: 'muted small' },
         'Common words made of characters you know, with at most one new one.'),

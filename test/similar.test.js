@@ -133,9 +133,10 @@ test('two look-alikes are not met for the first time on the same day, and the co
   answer(second.id, 3, { now: now + 1000 });
   const done = counts(now + 2000);
   assert.equal(done.new, 0);
-  assert.match(waitingNote(done), /^7 new cards held until tomorrow: 4 because you studied another card of the same phrase today.*; 3 because they look or sound like a word you met for the first time today/);
-  assert.match(waitingNote({ newTotal: 3, newHeld: 3, newHeldAlike: 3 }), /^3 new cards held until tomorrow: they look or sound like/, 'one reason only: no numbers apart');
-  assert.match(waitingNote({ newTotal: 1, newHeld: 1, newHeldAlike: 1 }), /^1 new card held until tomorrow: it looks or sounds like/);
+  assert.deepEqual([done.newHeld, done.newHeldAlike], [7, 3], '4 wait as the other cards of a phrase studied today, 3 as look-alikes');
+  assert.equal(waitingNote(done), '7 new cards are coming tomorrow, since they’re too similar to ones you’ve seen today.');
+  assert.equal(waitingNote({ newTotal: 3, newHeld: 3, newHeldAlike: 3 }), '3 new cards are coming tomorrow, since they’re too similar to ones you’ve seen today.');
+  assert.equal(waitingNote({ newTotal: 1, newHeld: 1, newHeldAlike: 1 }), '1 new card is coming tomorrow, since it’s too similar to one you’ve seen today.');
   // taking the answer back lets 卖 through again
   undo(); undo();
   assert.equal(counts(now).newHeldAlike, 0);

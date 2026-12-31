@@ -43,7 +43,7 @@ export function examplesBox(note, examples, { onNew = () => {} } = {}) {
     const fromAi = list.some((e) => e.source === 'ai');
     fill(box,
       exampleList(list) || h('p', { class: 'muted small' },
-        'No examples yet. Longer cards and lines of your texts that contain this word show up here by themselves.'),
+        'No examples yet. Sentences from your cards and texts will show up here.'),
       session.ai && canAsk ? h('div', { class: 'row mt12' },
         h('button', { class: 'btn', onclick: ask, title: 'Three short sentences showing its different uses' },
           fromAi ? `Ask ${session.aiName} for different ones` : `Ask ${session.aiName} for examples`)) : null,

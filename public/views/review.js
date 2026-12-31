@@ -19,6 +19,7 @@ import { latestOnly } from '../shared/latest-only.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
 import { isSubmitEnter } from '../shared/keys.js';
 import { newTreeState } from '../shared/tree-depth.js';
+import { AUTO_TRANSLATED } from '../shared/messages.js';
 
 const GRADE_NAMES = { 1: 'Again', 2: 'Hard', 3: 'Good', 4: 'Easy' };
 
@@ -272,16 +273,16 @@ export async function reviewView(ctx) {
     ctx.hint(null);
     fill(page, h('div', { class: 'welcome' },
       h('div', { class: 'zh' }, '你好'),
-      h('p', {}, 'Welcome. This is a flashcard app for learning Mandarin.'),
+      h('p', {}, 'Welcome to Mandarinmaxxing!'),
       h('ul', {},
-        h('li', {}, h('b', {}, 'Review. '), 'Cards come back just before you would forget them.'),
-        h('li', {}, h('b', {}, 'Break down. '), 'See the characters and components each word is built from.'),
-        h('li', {}, h('b', {}, 'Grow. '), 'Get suggestions that reuse the characters you already know.')),
+        h('li', {}, h('b', {}, 'Review. '), 'Cards come back just before you’d forget them.'),
+        h('li', {}, h('b', {}, 'Break down words. '), 'See the characters and components each word is built from.'),
+        h('li', {}, h('b', {}, 'Discover new words. '), 'Add an HSK word list, or get suggestions that reuse the characters you know.')),
       h('div', { class: 'row centered' },
         h('button', { class: 'btn primary', onclick: addStarter }, `Start with ${session.starterCount} example cards`),
         h('a', { class: 'btn', href: '#/add' }, 'Add my own first card')),
       h('p', { class: 'muted small mt16' },
-        'The examples are ordinary cards: you can edit or delete them later.')));
+        'You can edit or delete the examples later.')));
   }
 
   /** Nothing to study right now. */
@@ -321,7 +322,7 @@ export async function reviewView(ctx) {
     const english = () => h('div', { class: 'en' + (card.english.length > 60 ? ' long' : '') }, card.english);
     const heard = () => h('div', { class: 'listen' },
       speakButton(card.hanzi, { label: 'Play', shortcut: flipped ? 'p' : '↑', cls: 'loud' }) || h('p', { class: 'problem small' }, 'This browser cannot play sound.'),
-      flipped ? null : h('div', { class: 'hint' }, 'Type what you hear. Press ↑ to hear it again, or shift + ↑ slowly. Enter on an empty box shows the answer.'));
+      flipped ? null : h('div', { class: 'hint' }, 'Type what you hear. ↑ plays it again, shift + ↑ plays it slowly.'));
     // A "what comes next" card of a text: the lines before it are the question.
     const cue = card.cue;
     const before = () => h('div', { class: 'cue' },
@@ -340,7 +341,7 @@ export async function reviewView(ctx) {
       listen || card.direction === 'next' ? english() : null, // the two kinds whose question shows no meaning
       listen ? null : speakButton(card.hanzi, { shortcut: 'p' }),
       card.notes && h('div', { class: 'muted small' }, card.notes),
-      card.needs_check ? h('div', { class: 'chip flag' }, 'translation was auto-filled — check it') : null,
+      card.needs_check ? h('div', { class: 'chip flag' }, AUTO_TRANSLATED) : null,
     ];
 
     const input = !typing ? null : h('input', {
@@ -363,7 +364,7 @@ export async function reviewView(ctx) {
     const confusable = !flipped ? [] : [...(mixup ? [{ ...mixup, times: 1, why: 'you just gave this one' }] : []),
       ...card.lookalikes.filter((l) => l.word !== mixup?.word)];
 
-    const verdictText = { ok: 'Correct.', near: 'Right syllables, but check the tones.', sound: 'It sounds the same, but it is written differently.', no: 'Not quite.' }[verdict];
+    const verdictText = { ok: 'Correct.', near: 'Right syllables, but check the tones.', sound: 'Sounds the same, but it’s written differently.', no: 'Not quite.' }[verdict];
     const gradeButton = (g) => h('button', { class: 'btn' + (g === suggested ? ' suggested' : ''), onclick: () => grade(g) },
       h('b', {}, GRADE_NAMES[g], kbd(g)),
       h('span', {}, card.intervals[g])); // when the card would come back, e.g. "10m" or "4d"
@@ -384,7 +385,7 @@ export async function reviewView(ctx) {
       // is marked: green right, amber and dotted right sound but wrong tone, red and crossed out
       // wrong or one too many, a red "_" where one was left out. Never by colour alone.
       flipped && verdict ? h('div', { class: 'typed-back center mt12' },
-        h('div', { title: 'What you typed' }, typedParts.map((part) => h('span', { class: 'part ' + (part.mark || '') }, part.text))),
+        h('div', { title: 'Crossed-out parts are wrong, a dotted line means the wrong tone, and _ is a missing character or syllable.' }, typedParts.map((part) => h('span', { class: 'part ' + (part.mark || '') }, part.text))),
         h('div', { class: `verdict ${verdict}` }, verdictText)) : null,
       flipped ? h('div', { class: 'grades' }, [1, 2, 3, 4].map(gradeButton)) : null,
       confusable.length ? compareBox(card, confusable) : null,

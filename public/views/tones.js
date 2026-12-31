@@ -106,10 +106,11 @@ export async function tonesView(ctx) {
     };
     return h('details', { class: 'tone-table', open: !q },
       h('summary', {}, 'How well you hear each pair'),
-      h('p', { class: 'muted small' }, 'The share of answers that were right. A pair comes back sooner the more often you mishear it.'),
-      h('table', {},
+      h('p', { class: 'muted small' }, 'How often you got each pair right. Pairs you mishear come back sooner.'),
+      // five columns do not fit a phone: the table scrolls sideways inside its own box, and the page stays put
+      h('div', { class: 'wide' }, h('table', {},
         h('tr', {}, h('th', {}), TONES.map(([tone, mark, word]) => h('th', {}, `then ${tone} ${mark} ${word}`))),
-        TONES.slice(0, 4).map(([first, mark, word]) => h('tr', {}, h('th', {}, `${first} ${mark} ${word}`), TONES.map(([second]) => cell(first, second))))));
+        TONES.slice(0, 4).map(([first, mark, word]) => h('tr', {}, h('th', {}, `${first} ${mark} ${word}`), TONES.map(([second]) => cell(first, second)))))));
   }
 
   function draw() {
@@ -119,7 +120,7 @@ export async function tonesView(ctx) {
       h('span', {}, h('b', {}, state.doneToday), ' answered today'));
     const heading = [h('h1', {}, 'Tones'), counts];
     if (!canSpeak()) {
-      fill(ctx.page, heading, h('p', {}, 'This browser cannot read Chinese aloud, so there is nothing to listen to here. Try Safari or Chrome.'));
+      fill(ctx.page, heading, h('p', {}, 'This browser can’t read Chinese aloud. Try Safari or Chrome.'));
       return;
     }
     if (!q) {
@@ -131,7 +132,7 @@ export async function tonesView(ctx) {
         h('div', { class: 'row centered' },
           h('button', { class: 'btn primary', onclick: () => practise() }, 'Practise more'),
           h('a', { class: 'btn', href: '#/review' }, 'Review')),
-        h('p', { class: 'muted small center' }, 'Extra practice asks most about the pairs you get wrong. It counts in the table below but does not change when a pair comes back.'),
+        h('p', { class: 'muted small center' }, 'Extra practice focuses on the pairs you get wrong, and doesn’t affect your schedule.'),
         table());
       return;
     }
@@ -162,12 +163,12 @@ export async function tonesView(ctx) {
         w.note ? h('div', { class: 'muted small tone-note' }, w.note) : null,
         result.contrastNote ? h('div', { class: 'muted small tone-note' }, result.contrastNote) : null,
         result.contrast ? h('div', { class: 'tone-contrast' },
-          h('div', { class: 'muted small' }, `For comparison, this is ${pairLabel(result.contrast.spoken)}. Play the two one after the other:`),
+          h('div', { class: 'muted small' }, `For comparison, this is ${pairLabel(result.contrast.spoken)}. Play one after the other:`),
           shownWord(result.contrast)) : null,
         h('div', { class: 'row centered' },
           h('button', { class: 'btn primary', onclick: load }, 'Next', kbd('space')),
           w.noteId ? h('a', { class: 'btn quiet', href: '#/note/' + w.noteId }, 'One of your cards')
-            : h('button', { class: 'btn quiet', title: 'A common word that is not in your cards yet', onclick: () => goAdd(w.hanzi) }, 'Add as a card')));
+            : h('button', { class: 'btn quiet', title: 'A common word that isn’t in your cards yet', onclick: () => goAdd(w.hanzi) }, 'Add as a card')));
     }
     fill(ctx.page, heading,
       practising ? h('p', { class: 'muted small center' },

@@ -12,6 +12,7 @@ import { compareBox } from './compare.js';
 import { opinionBar, undoRewrite } from './opinion.js';
 import { HAN, cardKey } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
+import { IN_YOUR_CARDS, aiFailed, gone } from '../shared/messages.js';
 
 /**
  * "Why it is built this way": shows the dictionary's short answer at once, and the AI's fuller
@@ -25,7 +26,7 @@ function whyBox(text, offline) {
   const body = h('p', { class: 'why-text' }, offline || (session.ai ? '…' : ''));
   const opinion = h('div');
   const box = h('div', { class: 'why', hidden: !offline && !session.ai },
-    h('div', { class: 'why-label' }, 'Why it is built this way'), body, opinion);
+    h('div', { class: 'why-label' }, 'Why it’s built this way'), body, opinion);
   // shows an answer; only the AI's can be judged (the dictionary's is not written to anyone's taste)
   const show = (r) => {
     body.textContent = r.why;
@@ -33,7 +34,7 @@ function whyBox(text, offline) {
       kind: 'why', text: r.why, context: text,
       rewrite: async (another) => {
         const next = await api('POST', '/why/rewrite', { text, current: r.why, again: another });
-        if (next.source === 'ai') show(next); else toast(next.aiError || 'The AI could not write another one.');
+        if (next.source === 'ai') show(next); else toast(next.aiError || aiFailed(session.aiName));
       },
       // a rewrite just made: the one it replaced can be put back, and is then what is asked for again
       undo: r.undo ? async () => { await undoRewrite(r.undo); show(await api('GET', '/why?text=' + encodeURIComponent(text))); } : null,
@@ -43,9 +44,9 @@ function whyBox(text, offline) {
     const path = '/why?text=' + encodeURIComponent(text);
     // nothing to show at all; called with the error when a request failed, which goes to the console
     const giveUp = (e) => { if (e) console.error(e); if (!offline) box.hidden = true; };
-    const askButton = h('button', { class: 'btn quiet small', title: 'One small request to the AI; the answer is then kept', onclick: (e) => askAi(e.target, async () => {
+    const askButton = h('button', { class: 'btn quiet small', onclick: (e) => askAi(e.target, async () => {
       const r = await api('GET', path);
-      if (r.source === 'ai') show(r); else toast(r.aiError || 'The AI could not explain this one.');
+      if (r.source === 'ai') show(r); else toast(r.aiError || aiFailed(session.aiName));
     }).catch((err) => toast(err.message)) }, `Ask ${session.aiName} why`);
     /** The dictionary's answer (or nothing) with the button under it. */
     const offerButton = (why = offline) => {
@@ -117,7 +118,7 @@ export async function openPanel(node) {
   // a single character or component: ask the server for the details
   const d = await api('GET', '/char/' + encodeURIComponent(text));
   if (!stillLatest()) return; // something else was clicked, or the panel was closed, while this loaded
-  const noMeaning = h('span', { class: 'muted' }, 'A building block with no meaning of its own on record.');
+  const noMeaning = h('span', { class: 'muted' }, 'A building block with no meaning of its own.');
   const canBeCard = HAN.test(text) && d.definition;
   add(panel,
     h('div', { class: 'glyph' }, text, HAN.test(text) ? speakButton(text) : null),
@@ -143,7 +144,7 @@ export async function openPanel(node) {
         h('span', { class: 'zh' }, w.simp),
         h('span', { class: 'muted' }, `${w.pinyin} · ${w.meaning}`),
         w.known
-          ? h('span', { class: 'chip' }, 'have')
+          ? h('span', { class: 'chip' }, IN_YOUR_CARDS)
           : h('button', { class: 'btn quiet', title: 'Add', onclick: () => addHere(w.simp) }, '+'))),
     ] : null);
 }
@@ -168,7 +169,7 @@ export async function openCardPanel(noteId, { back = closePanel, focus = false, 
   const stillLatest = beginPanel();
   const data = await apiOrNull('/notes/' + noteId);
   if (!data) {
-    if (stillLatest()) toast('That card no longer exists.');
+    if (stillLatest()) toast(gone('card'));
     return;
   }
   const { note, examples, lookalikes } = data;

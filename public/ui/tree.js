@@ -4,6 +4,7 @@ import { h, fill } from './dom.js';
 import { session, pickChip } from './common.js';
 import { openPanel } from './panel.js';
 import { DEPTHS, newTreeState, isOpen, toggle, setDepth } from '../shared/tree-depth.js';
+import { IN_YOUR_CARDS } from '../shared/messages.js';
 
 /**
  * Draws a tree returned by breakdown() in lib/breakdown.js.
@@ -52,9 +53,9 @@ export function treeView(tree, state = newTreeState(session.settings.breakdownDe
       h('div', { class: 'forest' },
         roots.map((root, i) => h('div', { class: 'treewrap' }, h('ul', { class: 'tree' }, nodeEl(root, String(i)))))),
       h('div', { class: 'legend' },
-        h('span', {}, h('i'), 'already in your cards'),
+        h('span', {}, h('i'), IN_YOUR_CARDS),
         h('span', {}, h('i', { class: 'dash' }), 'new to you'),
-        h('span', {}, 'Click anything to look inside it; + and − open and close its parts.')));
+        h('span', {}, 'Click a word for details, or + and − to show and hide its parts.')));
   }
   draw();
   return box;

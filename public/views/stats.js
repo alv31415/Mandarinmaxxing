@@ -71,7 +71,7 @@ export async function statsView(ctx) {
   const byTag = !s.tags.length ? null : [
     h('h2', {}, 'By tag'),
     h('p', { class: 'muted small' },
-      'A card with several tags is counted under each of them. The columns after “Phrases” count cards: a phrase has one for each way of asking that you study (Settings), and a line of a text has one more, “what comes next”.'),
+      'Cards with several tags are counted under each one.'),
     h('table', {}, headerRow('Tag', 'Phrases', 'New', 'Learning', 'Long-term', 'Due now', 'Recalled'), s.tags.map(tagRow)),
   ];
 
@@ -92,7 +92,6 @@ export async function statsView(ctx) {
     h('td', {}, m.count));
   const mixups = !s.mixups.length ? null : [
     h('h2', {}, 'Words you mix up'),
-    h('p', { class: 'muted small' }, 'Typed answers in Review that were wrong, but were another word. The two are shown side by side from then on.'),
     h('table', {}, headerRow('Card', '', 'You answered', '', 'Times'), s.mixups.map(mixupRow)),
   ];
 

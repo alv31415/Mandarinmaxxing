@@ -6,6 +6,7 @@ import { api } from '../ui/api.js';
 import { session, toast, zh, plural, withBusy, dayLabel, askAi } from '../ui/common.js';
 import { oneSentencePerLine, linesOf } from '../shared/text-split.js';
 import { latestOnly } from '../shared/latest-only.js';
+import { IN_YOUR_CARDS } from '../shared/messages.js';
 
 export async function textsView(ctx) {
   const texts = await api('GET', '/texts');
@@ -66,7 +67,7 @@ export async function textsView(ctx) {
 
   /** Under a line you translated yourself, after the AI saw it: what the AI did with your wording, and a way back to it. */
   function verdictNote(line) {
-    if (line.verdict === 'kept') return h('div', { class: 'muted small line-note' }, `✓ ${session.aiName} read your translation and left it as it is.`);
+    if (line.verdict === 'kept') return h('div', { class: 'muted small line-note' }, `✓ ${session.aiName} kept your translation`);
     if (line.verdict !== 'changed') return null;
     const note = h('div', { class: 'muted small line-note' },
       h('b', {}, `${session.aiName} changed your translation`), line.why ? `: ${line.why}` : '.',
@@ -81,17 +82,17 @@ export async function textsView(ctx) {
       h('span', { class: 'n' }, i + 1),
       h('div', {},
         zh(line.hanzi, line.pinyin),
-        line.noteId ? h('div', { class: 'muted small' }, line.english, ' ', h('span', { class: 'chip' }, 'already a card')) : [line.input, verdictNote(line)]));
+        line.noteId ? h('div', { class: 'muted small' }, line.english, ' ', h('span', { class: 'chip' }, IN_YOUR_CARDS)) : [line.input, verdictNote(line)]));
     fill(previewBox,
       h('h2', {}, 'Preview'),
       guessed ? h('p', { class: 'muted small' },
-        `${plural(guessed, 'translation')} below ${guessed === 1 ? 'is' : 'are'} word-by-word from the dictionary. `,
-        session.ai ? `Ask ${session.aiName} for proper ones, or type your own.` : 'Type your own where it reads badly; you can also fix them later on each card.') : null,
+        `${plural(guessed, 'translation')} below ${guessed === 1 ? 'is' : 'are'} word-for-word from the dictionary. `,
+        session.ai ? `Edit any that sound wrong, or ask ${session.aiName} to translate.` : 'Edit any that sound wrong.') : null,
       lines.map(row),
       missing.length ? h('p', { class: 'muted small mt16' },
-        `${plural(missing.length, 'word')} in this text ${missing.length === 1 ? 'is' : 'are'} not in your cards yet. You can add them from the text’s page after saving.`) : null,
+        `${plural(missing.length, 'word')} in this text ${missing.length === 1 ? 'isn’t' : 'aren’t'} in your cards yet. You can add ${missing.length === 1 ? 'it' : 'them'} after saving.`) : null,
       session.ai ? h('p', { class: 'muted small mt16' },
-        `Translations you typed are sent to ${session.aiName} with the text. It keeps the ones that are right, corrects the ones that are not, and every line it changed says so, with your wording one click away.`) : null,
+        `${session.aiName} will also check the translations you’ve typed. If it changes one, you can switch back to yours.`) : null,
       h('div', { class: 'row mt16' },
         h('button', { class: 'btn primary', onclick: save }, 'Save text and make cards'),
         session.ai ? h('button', { class: 'btn', onclick: (e) => askAi(e.target, () => preview(true)) }, `Translate with ${session.aiName}`) : null));
@@ -132,7 +133,7 @@ export async function textsView(ctx) {
 
   fill(ctx.page,
     h('h1', {}, 'Texts'),
-    h('p', { class: 'muted' }, 'Learn a passage by heart: a poem, a song, a dialogue. Each line becomes a card, and “what comes next” cards link the lines together.'),
+    h('p', { class: 'muted' }, 'Learn a poem, song or dialogue by heart. Each line becomes a card, and “what comes next” cards link the lines together.'),
     texts.length ? h('div', { class: 'list' }, texts.map(item)) : null,
 
     h('h2', {}, 'New text'),

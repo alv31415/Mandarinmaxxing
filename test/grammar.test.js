@@ -68,7 +68,7 @@ test('with an AI: roles are matched to the words of the tree, and a failure fall
     assert.deepEqual(breakdown(SENTENCE).children.map((n) => n.text), words); // and the tree is as it was
     // no usable chunk at all: the offline notes, and the reason
     const useless = await sentenceNotes(SENTENCE, { ask: async () => reply(words, []) });
-    assert.deepEqual([useless.source, useless.patterns.length, useless.aiError], ['dictionary', 3, 'The AI returned no usable explanation.']);
+    assert.deepEqual([useless.source, useless.patterns.length, useless.aiError], ['dictionary', 3, 'Claude couldn’t answer. Please try again.']);
 
     const failed = await sentenceNotes(SENTENCE, { ask: async () => ({ ok: false, reason: 'No API credits left this month.' }) });
     assert.deepEqual([failed.source, failed.aiError, failed.patterns.length], ['dictionary', 'No API credits left this month.', 3]);

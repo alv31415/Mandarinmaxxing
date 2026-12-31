@@ -16,8 +16,8 @@ test('creating a card, answering it and undoing', () => {
   const note = getNote(id);
   assert.equal(note.pinyin, 'xiǎo xué');
   assert.deepEqual(note.cards.map((c) => c.direction), ['zh2en', 'en2zh', 'listen']);
-  assert.throws(() => createNote({ hanzi: '小学', english: 'x' }), /already exists/);
-  assert.throws(() => createNote({ hanzi: 'hello', english: 'x' }), /Chinese character/);
+  assert.throws(() => createNote({ hanzi: '小学', english: 'x' }), /You already have this card/);
+  assert.throws(() => createNote({ hanzi: 'hello', english: 'x' }), /Enter some Chinese first/);
 
   const card = nextCard();
   assert.equal(card.hanzi, '小学');

@@ -97,10 +97,10 @@ test('a file that is not a list of cards is refused with a reason', () => {
   refused('', /empty/);
   refused('\n\n', /empty/);
   refused('just some words\nand more\n', /no column of Chinese/);
-  refused('Word,Meaning\n', /holds no cards/);
+  refused('Word,Meaning\n', /has column names but no cards/);
   refused('Word\n\uFFFD\uFFFD\n', /CSV UTF-8/);
   refused(undefined, /No file/);
-  refused('好'.repeat(MAX_FILE / 3 + 1), /larger than 20 MB.*MAX_FILE/, 413);
+  refused('好'.repeat(MAX_FILE / 3 + 1), /too large\. The limit is 20 MB/, 413);
 });
 
 test('adding: every new card or none, as ordinary new cards of your own, with the tags', () => {
@@ -120,7 +120,7 @@ test('adding: every new card or none, as ordinary new cards of your own, with th
     assert.equal(db.prepare("SELECT COUNT(*) n FROM cards WHERE state = 0 AND note_id IN (?, ?)").get(apple.id, banana.id).n, 6, 'three new cards each');
     assert.ok(counts(Date.now(), db).new >= before.new, 'they join the new cards under your own daily limit');
     // again: nothing new, and it says so instead of doing nothing silently
-    assert.throws(() => importFile(file, {}, db), (e) => e.status === 409 && /no card you do not already have/.test(e.message));
+    assert.throws(() => importFile(file, {}, db), (e) => e.status === 409 && /You already have every card in this file/.test(e.message));
     assert.throws(() => importFile('Word\n梨\n', { tags: 'fruit' }, db), (e) => e.status === 400);
   } finally { tidy(); }
 });
@@ -139,7 +139,7 @@ test('more new cards than ASK_ABOVE are added only when the page has asked', () 
 test('a quote that is never closed is refused with its line, instead of swallowing the rest of the file', () => {
   tidy();
   const file = 'Chinese,English\n你好,hello\n"谢谢,thanks\n西瓜,melon\n再见,bye';
-  assert.throws(() => readCards(file, db), (e) => e.status === 400 && /opened on line 3 is never closed/.test(e.message) && e.line === 3);
+  assert.throws(() => readCards(file, db), (e) => e.status === 400 && /unclosed double quote on line 3/.test(e.message) && e.line === 3);
   assert.throws(() => previewFile(file, db), (e) => e.status === 400);
   assert.throws(() => importFile(file, {}, db), (e) => e.status === 400);
   assert.equal(db.prepare('SELECT count(*) AS n FROM notes').get().n, 0, 'nothing was added');

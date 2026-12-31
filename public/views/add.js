@@ -31,7 +31,7 @@ export async function addView(ctx) {
 
   fill(ctx.page,
     h('h1', {}, 'Add a phrase'),
-    h('p', { class: 'muted' }, 'Type or paste Chinese. You will see what it is made of and which parts you already know.'),
+    h('p', { class: 'muted' }, 'Type a word or phrase to see its meaning and how it’s built.'),
     form.el,
     treeBox,
     cardFile(await api('GET', '/tags')));

@@ -1,18 +1,42 @@
-/* Colours are defined once as variables; dark mode just swaps the values. */
-:root {
-  --bg: #fbfaf8; --surface: #ffffff; --ink: #1c1b19; --muted: #6f6b64; --faint: #a39f97;
-  --line: #e6e2da; --accent: #257de0; --accent-ink: #ffffff; --bar: #257de0; --danger: #c8322f;
-  --t1: #d03535; --t2: #c98500; --t3: #008f73; --t4: #6a4ce2; --t5: #8a867e;
-  --hanzi: "PingFang SC", "Hiragino Sans GB", "Songti SC", sans-serif;
-  color-scheme: light;
+/* Colours are defined once as variables. light-dark(a, b) holds a pair: a in the light look, b in the dark one.
+   Which look it is follows the computer, unless Settings says otherwise (theme.js puts that on <html>). */
+:root { color-scheme: light dark; }
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+/* The sets of colours you can choose from. [data-set] is on <html>, and on each set's dot in Settings, which so shows its own set. */
+:root, [data-set="paper"] {
+  --bg: light-dark(#fbfaf8, #171614); --surface: light-dark(#ffffff, #1f1e1b); --ink: light-dark(#1c1b19, #efece6);
+  --muted: light-dark(#6f6b64, #a6a199); --faint: light-dark(#a39f97, #76726b); --line: light-dark(#e6e2da, #33312d);
+  --accent: light-dark(#257de0, #338ced); --accent-ink: light-dark(#ffffff, #0d0d0c); --bar: light-dark(#257de0, #338ced);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #171614; --surface: #1f1e1b; --ink: #efece6; --muted: #a6a199; --faint: #76726b;
-    --line: #33312d; --accent: #338ced; --accent-ink: #0d0d0c; --bar: #338ced; --danger: #eb6263;
-    --t1: #eb6263; --t2: #c49a00; --t3: #00a888; --t4: #9887ef; --t5: #8d8981;
-    color-scheme: dark;
-  }
+[data-set="ocean"] {
+  --bg: light-dark(#f5f8fa, #10171d); --surface: light-dark(#ffffff, #172028); --ink: light-dark(#16212b, #e6edf2);
+  --muted: light-dark(#5d6b78, #9aa8b4); --faint: light-dark(#93a1ad, #66747f); --line: light-dark(#dbe4ea, #27333d);
+  --accent: light-dark(#0f766e, #2dd4bf); --accent-ink: light-dark(#ffffff, #0d0d0c); --bar: light-dark(#0f766e, #2dd4bf);
+}
+[data-set="forest"] {
+  --bg: light-dark(#f6f8f3, #131712); --surface: light-dark(#ffffff, #1a2019); --ink: light-dark(#1b2119, #e9eee4);
+  --muted: light-dark(#636c5e, #a1aa9b); --faint: light-dark(#9aa394, #6d7668); --line: light-dark(#dfe5d8, #2c342a);
+  --accent: light-dark(#2f7d4f, #5fcf8b); --accent-ink: light-dark(#ffffff, #0d0d0c); --bar: light-dark(#2f7d4f, #5fcf8b);
+}
+[data-set="lavender"] {
+  --bg: light-dark(#f8f6fc, #15131c); --surface: light-dark(#ffffff, #1d1a27); --ink: light-dark(#1f1b29, #ebe8f4);
+  --muted: light-dark(#69637a, #a7a1b8); --faint: light-dark(#a09aae, #716b82); --line: light-dark(#e4dff0, #302b40);
+  --accent: light-dark(#6d4fd8, #a996ff); --accent-ink: light-dark(#ffffff, #0d0d0c); --bar: light-dark(#6d4fd8, #a996ff);
+}
+[data-set="sunset"] {
+  --bg: light-dark(#fcf7f3, #1a1411); --surface: light-dark(#ffffff, #241b17); --ink: light-dark(#2a1d17, #f3e9e3);
+  --muted: light-dark(#786459, #b8a59a); --faint: light-dark(#ae9a8f, #826f64); --line: light-dark(#f0e2d8, #3d2f28);
+  --accent: light-dark(#c2410c, #ff9a62); --accent-ink: light-dark(#ffffff, #0d0d0c); --bar: light-dark(#c2410c, #ff9a62);
+}
+/* The colours that mean something: the five tones (the fifth is the neutral tone), and right, nearly right or wrong.
+   The same in every set. The tones can be chosen in Settings; --ok, --warn and --danger are fixed, and are variables of
+   their own so that another colour for a tone does not change what a correct answer looks like. */
+:root {
+  --t1: light-dark(#d03535, #eb6263); --t2: light-dark(#c98500, #c49a00); --t3: light-dark(#008f73, #00a888);
+  --t4: light-dark(#6a4ce2, #9887ef); --t5: light-dark(#8a867e, #8d8981);
+  --ok: light-dark(#008f73, #00a888); --warn: light-dark(#c98500, #c49a00); --danger: light-dark(#c8322f, #eb6263);
+  --hanzi: "PingFang SC", "Hiragino Sans GB", "Songti SC", sans-serif;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -74,7 +98,7 @@ ruby { ruby-position: over; } rt { font-size: .42em; font-family: -apple-system,
 .grades .btn.suggested { border-color: var(--accent); }
 .typed { margin-top: 16px; }
 .verdict { font-size: 14px; }
-.verdict.ok { color: var(--t3); } .verdict.near, .verdict.sound { color: var(--t2); } .verdict.no { color: var(--danger); }
+.verdict.ok { color: var(--ok); } .verdict.near, .verdict.sound { color: var(--warn); } .verdict.no { color: var(--danger); }
 .under { margin-top: 14px; min-height: 34px; }
 .done { text-align: center; padding: 72px 0; }
 .welcome { text-align: center; padding: 48px 0; }
@@ -99,7 +123,7 @@ a.item:hover { background: var(--surface); }
 .item .zh { font-size: 20px; }
 .item .sub { font-size: 13px; color: var(--muted); }
 .chip { font-size: 11px; border: 1px solid var(--line); border-radius: 99px; padding: 1px 8px; color: var(--muted); white-space: nowrap; }
-.chip.flag { color: var(--t2); border-color: var(--t2); }
+.chip.flag { color: var(--warn); border-color: var(--warn); }
 /* tags */
 .tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 12px 0 16px; }
 .chip.pick { background: none; cursor: pointer; font-size: 13px; padding: 3px 11px; }
@@ -161,12 +185,12 @@ select.scope { width: auto; background: none; border: 1px solid var(--line); bor
 .pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .pill { border: 1px solid var(--line); border-radius: 8px; padding: 2px 9px; font-family: var(--hanzi); cursor: pointer; background: none; text-decoration: none; font-size: 15px; }
 .pill:hover { border-color: var(--accent); }
-.compare { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--t2); border-radius: 10px; padding: 10px 14px; margin: 14px 0; text-align: left; }
+.compare { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 10px; padding: 10px 14px; margin: 14px 0; text-align: left; }
 .cmp { display: grid; grid-template-columns: minmax(70px, auto) 1fr auto; gap: 2px 14px; align-items: end; padding: 5px 0; font-size: 14px; }
 .cmp .zh { font-size: 22px; } .cmp .small { grid-column: 2; grid-row: 2; } .cmp .small:empty { display: none; }
 .cmp .speak { grid-column: 3; grid-row: 1; }
 .compare u { text-decoration-color: var(--ink); text-decoration-thickness: 3px; text-underline-offset: 5px; }
-nav a.news::after { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--t2); margin-left: 5px; vertical-align: 2px; }
+nav a.news::after { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 5px; vertical-align: 2px; }
 table.changes { font-size: 14px; margin: 8px 0; }
 table.changes td { vertical-align: top; }
 table.changes td.zh { font-size: 18px; white-space: nowrap; }
@@ -280,8 +304,8 @@ input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API ke
 
 /* ---------- what you typed, shown back after checking ---------- */
 .typed-back .part { font-size: 20px; margin: 0 4px; }
-.typed-back .part.ok { color: var(--t3); }
-.typed-back .part.tone { color: var(--t2); text-decoration: underline dotted; }
+.typed-back .part.ok { color: var(--ok); }
+.typed-back .part.tone { color: var(--warn); text-decoration: underline dotted; }
 .typed-back .part.wrong { color: var(--danger); text-decoration: line-through; }
 .typed-back .part.missing { color: var(--danger); font-weight: 700; } /* "_": a character or syllable left out */
 
@@ -313,12 +337,13 @@ input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API ke
 .tone-btn span { font-size: 12px; color: var(--muted); }
 .tone-btn.on { border-color: var(--accent); background: var(--line); opacity: 1; }
 .tone-verdict { font-size: 18px; font-weight: 600; }
-.tone-verdict.ok { color: var(--t3); } .tone-verdict.no { color: var(--danger); }
+.tone-verdict.ok { color: var(--ok); } .tone-verdict.no { color: var(--danger); }
 .tone-note { max-width: 46ch; }
 .tone-contrast { border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 6px; }
 .tone-contrast .zh, .tone-card .zh { font-size: 26px; line-height: 1.9; }
 .tone-card .zh.big { font-size: 52px; line-height: 1.7; }
 .tone-table { margin-top: 24px; }
+.tone-table .wide { overflow-x: auto; }
 .tone-table th { font-weight: 500; font-size: 12px; color: var(--muted); text-align: left; padding: 6px 4px; }
 .tone-table td { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: top; }
 .tone-table .btn { font-size: 13px; padding: 2px 4px; white-space: nowrap; }
@@ -340,3 +365,13 @@ input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API ke
 .listlink #link-list-name { max-width: 320px; }
 .listlink details { margin: 8px 0; }
 .wordlist .address { overflow-wrap: anywhere; }
+
+/* Settings: the look (ui/look.js) */
+.swatch { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border: 1px solid var(--line); border-radius: 99px; background: var(--surface); font-size: 14px; cursor: pointer; }
+.swatch.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.swatch i { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg, var(--bg) 50%, var(--accent) 50%); border: 1px solid var(--faint); }
+.owns { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 4px 16px; margin-bottom: 8px; }
+.own { display: flex; align-items: center; min-height: 40px; }
+.own label { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--ink); font-size: 15px; cursor: pointer; }
+.own input { width: 40px; height: 30px; padding: 2px; border: 1px solid var(--faint); border-radius: 8px; background: none; cursor: pointer; }
+.btn.plain { background: #ffffff; color: #1c1b19; border-color: #1c1b19; }   /* the way back: readable whatever colours you chose */

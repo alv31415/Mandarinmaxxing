@@ -17,7 +17,7 @@ test('MANDARIN_NO_AI switches the AI off even when a key is present', () => with
   assert.equal(process.env.MANDARIN_NO_AI, '1', 'test/helpers.js sets it for every test');
   assert.equal(aiState().ai, false, 'the page hides its AI buttons');
   // this phrase is not in any cache, so it would have to go to the AI; it must come straight back instead
-  assert.deepEqual(await draftCard('好好好好'), { ok: false, reason: 'The AI is switched off for this run.' });
+  assert.deepEqual(await draftCard('好好好好'), { ok: false, reason: 'AI is off because the app was started with --no-ai.' });
   process.env.MANDARIN_NO_AI = '0';
   assert.equal(aiState().ai, true, 'only the value 1 switches it off');
   delete process.env.MANDARIN_NO_AI;
@@ -100,9 +100,9 @@ test('what goes wrong is explained, and nothing bad is kept', () => withKeys({ O
   assert.equal(await outcome(failed(400, 'You exceeded your quota: insufficient_quota')), 'No OpenAI API credits left.');
   assert.equal(await outcome(failed(429, 'Slow down')), "OpenAI's limit was reached. Try again in a while.");
   assert.match(await outcome(failed(429, 'Generate content requests per day limit exceeded')), /daily limit for the model "gpt-6.2-sol".*another model in Settings/);
-  assert.equal(await outcome({ json: REPLY.openai('{"english": "dog"}') }), 'OpenAI returned something unreadable.', 'a field is missing');
-  assert.equal(await outcome({ json: REPLY.openai('{"cards": [{"id": "1", "pinyin": "a", "english": "b"}]}') }), 'OpenAI returned something unreadable.', 'not the card that was asked for');
-  assert.equal(await outcome({ json: REPLY.openai('Sorry!') }), 'OpenAI returned something unreadable.');
+  assert.equal(await outcome({ json: REPLY.openai('{"english": "dog"}') }), 'OpenAI couldn’t answer. Please try again.', 'a field is missing');
+  assert.equal(await outcome({ json: REPLY.openai('{"cards": [{"id": "1", "pinyin": "a", "english": "b"}]}') }), 'OpenAI couldn’t answer. Please try again.', 'not the card that was asked for');
+  assert.equal(await outcome({ json: REPLY.openai('Sorry!') }), 'OpenAI couldn’t answer. Please try again.');
 }));
 
 test('a saved answer: only a usable one is kept, and it is found again after a change of model or card', () => withKeys({ ANTHROPIC_API_KEY: fakeKey('a') }, async () => {
@@ -113,7 +113,7 @@ test('a saved answer: only a usable one is kept, and it is found again after a c
   try {
     // an answer with a line missing is refused and not kept, so asking again really asks again
     await withFakeAi(reply({ lines: [line, line] }), async (sent) => {
-      assert.deepEqual(await translateLines('诗', ['一', '二', '三']), { ok: false, reason: 'The AI returned a different number of lines.' });
+      assert.deepEqual(await translateLines('诗', ['一', '二', '三']), { ok: false, reason: 'Claude couldn’t answer. Please try again.' });
       assert.equal(saved(), 0);
       await translateLines('诗', ['一', '二', '三']);
       assert.equal(sent.length, 2);
@@ -141,7 +141,7 @@ test('a saved answer: only a usable one is kept, and it is found again after a c
       assert.equal((await explainSentence({ sentence: '你去', pinyin: '', english: '' })).ok, true);
     });
     await withFakeAi(reply({ ...explanation, steps: [] }), async () => {
-      assert.equal((await explainSentence({ sentence: '他去', pinyin: '', english: '' })).reason, 'The AI returned no usable explanation.');
+      assert.equal((await explainSentence({ sentence: '他去', pinyin: '', english: '' })).reason, 'Claude couldn’t answer. Please try again.');
       assert.equal((await explainSentence({ sentence: '他去', pinyin: '', english: '' }, { savedOnly: true })).unasked, true);
     });
     // two requests for the same thing at once are sent once
@@ -250,6 +250,10 @@ test('a large deck is not sent whole: your own and least explored cards go first
     const idea = (hanzi) => ({ hanzi, pinyin: 'x', english: 'x', relation: 'set', related_to: '猫', reason: 'r' });
     const ask = async (r) => { request = r; return { ok: true, data: { suggestions: [idea('狗'), idea('鸟')] } }; };
     assert.deepEqual(await aiSuggestions({ ask }), { ok: true, added: 1 }, '狗 is waiting in the list');
+    // a list from a link is yours: its name is not sent, but its waiting words are still not suggested
+    db.prepare("INSERT INTO word_lists(id, title, tag, added_at, url) VALUES('link-t', 'My teacher’s list', 'Teacher', 1, 'https://lists.example/t.csv')").run();
+    db.prepare("INSERT INTO list_words(list_id, position, key, hanzi) VALUES('link-t', 0, '鱼', '鱼')").run();
+    assert.deepEqual(await aiSuggestions({ ask: async (r) => { request = r; return { ok: true, data: { suggestions: [idea('鱼')] } }; } }), { ok: true, added: 0 });
     assert.deepEqual(request.lists, ['Test list 1']);
     assert.ok(!request.deck.some((c) => c.hanzi === '你好'), 'an unstudied list card is not sent');
     assert.ok(!request.deck.some((c) => c.hanzi === '床前'), 'nor a line of a text you have not studied');
@@ -259,7 +263,7 @@ test('a large deck is not sent whole: your own and least explored cards go first
     assert.ok(system.includes('Test list 1') && system.includes('You are shown 5 of the learner\'s 7 cards'));
     assert.ok(!suggestRequest({ deck: [{ hanzi: '猫', english: 'cat' }], exclude: [] }).system.includes('You are shown'), 'a whole deck is not called a selection');
   } finally {
-    db.exec("DELETE FROM suggestions; DELETE FROM word_lists WHERE id = 't-1'");
+    db.exec("DELETE FROM suggestions; DELETE FROM word_lists WHERE id IN ('t-1', 'link-t')");
     Object.values(ids).forEach((id) => deleteNote(id));
   }
 });

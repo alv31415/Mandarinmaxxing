@@ -35,7 +35,7 @@ export function opinionBar({ kind, text, context = '', question = 'Did this help
     if (!saved) return; // it failed, or this press was the second one and did nothing
     mine = saved;
     choosing = 0;
-    toast(`Saved: ${session.ai ? session.aiName : 'the AI'} will be told next time.`);
+    toast(`Thanks, ${session.ai ? session.aiName : 'the AI'} will take this into account`);
     draw();
     onSaved?.(verdict);
   }
@@ -59,7 +59,7 @@ export function opinionBar({ kind, text, context = '', question = 'Did this help
     }, face);
     const reason = h('input', {
       type: 'text', maxlength: 500, value: mine?.reason || '',
-      placeholder: choosing > 0 ? 'What is good about it? (optional)' : 'What is wrong with it? (optional, but it helps a lot)',
+      placeholder: choosing > 0 ? 'What did you like? (optional)' : 'What could be better? (optional)',
       // the page behind may listen for keys (space and 1–4 on the Review page): typing here is not for it
       onkeydown: (e) => {
         e.stopPropagation();

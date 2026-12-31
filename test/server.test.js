@@ -232,13 +232,13 @@ test('answering over HTTP: a bad grade, an unknown card and a card already answe
   const { id } = card();
   assert.deepEqual(await post('/api/review/answer', { cardId: id, rating: 5, reps: 0 }), { status: 400, error: 'rating must be 1-4' });
   assert.equal((await post('/api/review/answer', { cardId: id, reps: 0 })).status, 400, 'no grade at all');
-  assert.deepEqual(await post('/api/review/answer', { cardId: 999999, rating: 3 }), { status: 404, error: 'No such card.' });
+  assert.deepEqual(await post('/api/review/answer', { cardId: 999999, rating: 3 }), { status: 404, error: 'This card no longer exists.' });
   assert.equal(card().reps, 0, 'none of the refused answers changed the card');
 
   assert.deepEqual(await post('/api/review/answer', { cardId: id, rating: 3, reps: 0, mode: 'type', durationMs: 1200 }), { status: 200, ok: true });
   assert.equal(card().reps, 1);
   // the same press arriving twice (a double click, a second tab): the page saw the card at reps 0
-  assert.deepEqual(await post('/api/review/answer', { cardId: id, rating: 3, reps: 0 }), { status: 409, error: 'That card was already answered.' });
+  assert.deepEqual(await post('/api/review/answer', { cardId: id, rating: 3, reps: 0 }), { status: 409, error: 'You’ve already answered this.' });
   assert.equal(card().reps, 1, 'counted once');
   assert.equal(openDb().prepare('SELECT mode, duration_ms FROM reviews').get().mode, 'type');
 

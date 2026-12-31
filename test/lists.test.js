@@ -406,10 +406,10 @@ test('a change at the source is found without a download while there is none, an
     assert.equal(state().checkProblem, null, 'the background check says nothing when the source cannot be reached');
     assert.equal(state().checkedAt, now + 4 * HOUR, 'and the list does not count as checked');
     assert.equal(await checkLists({ download: offline, force: true }, db), 0);
-    assert.match(state().checkProblem, /could not be reached/, 'a check you asked for says so');
+    assert.match(state().checkProblem, /Couldn’t reach Pandarin\. Check your internet connection/, 'a check you asked for says so');
     assert.equal(await checkLists({ download: async () => ({ text: '<html>moved</html>', etag: '"x"' }), force: true }, db), 0);
     assert.equal(state().update, null);
-    assert.match(state().checkProblem, /no longer answers with a word list/);
+    assert.match(state().checkProblem, /This word list couldn’t be read\. Its format may have changed/);
     await checkLists({ download: pandarin.download, force: true }, db);
     assert.equal(state().checkProblem, null);
   } finally { tidyLists(); }
@@ -528,7 +528,7 @@ test('a changed list updates a card that another list shares, in the merged mean
 test('a download is read only up to a size limit, whatever the server announces', async () => {
   const { readUpTo, MAX_DOWNLOAD } = await import('../lib/wordlists.js');
   assert.equal(MAX_DOWNLOAD, 10 * 1024 * 1024);
-  const tooLarge = (e) => e.tooLarge === true && e.status === 502 && /larger than a word list should be \(over 1 MB\)/.test(e.message);
+  const tooLarge = (e) => e.tooLarge === true && e.status === 502 && /too large for a word list\. The limit is 1 MB/.test(e.message);
   const MB = 1024 * 1024;
   // within the limit: the text, Chinese included
   assert.equal(await readUpTo(new Response('Word,Meaning\n你好,hello\n'), MB), 'Word,Meaning\n你好,hello\n');

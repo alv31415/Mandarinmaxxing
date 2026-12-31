@@ -129,7 +129,7 @@ test('a line shared by two texts survives the deletion of one; bad input is refu
   assert.throws(() => createText({ title: '', lines: [{ hanzi: '你好' }] }), /title/);
   assert.throws(() => createText({ title: 'x', lines: [] }), /no lines/);
   assert.throws(() => createText({ title: 'x', lines: [{ hanzi: 'hello' }] }), /Chinese/);
-  assert.throws(() => deleteText(999999), /No such text/);
+  assert.throws(() => deleteText(999999), /This text no longer exists/);
   assert.equal(openDb().prepare("SELECT COUNT(*) n FROM texts WHERE title = 'x'").get().n, 0); // a refused text leaves nothing behind
 });
 

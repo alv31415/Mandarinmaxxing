@@ -14,6 +14,9 @@ export const ASK_ABOVE = 20000;
  */
 export const MAX_FILE = 20 * 1024 * 1024;
 
+/** The same kind of fuse for an uploaded backup. A deck of 8,000 words with years of reviews is a few tens of megabytes. */
+export const MAX_BACKUP = 300 * 1024 * 1024;
+
 // ----- example sentences ("In context": public/ui/examples.js and lib/examples.js) -----
 
 /**

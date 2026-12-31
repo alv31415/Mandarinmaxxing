@@ -8,6 +8,7 @@ import { session, toast, zh, goAdd, withBusy, copyText, plural, hskLevel } from 
 import { opinionBar } from '../ui/opinion.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
 import { wordLists } from '../ui/wordlists.js';
+import { AI_OFF } from '../shared/messages.js';
 
 export async function discoverView(ctx) {
   const box = h('div'), chatbot = h('div');
@@ -77,13 +78,13 @@ export async function discoverView(ctx) {
   });
   const customise = h('details', { class: 'customise' },
     h('summary', {}, 'What are you interested in?'),
-    h('label', { for: 'interests' }, 'The AI favours words that fit this. Leave it empty for no preference.'),
+    h('label', { for: 'interests' }, 'Suggestions will lean towards these topics.'),
     interests,
     h('details', {},
       h('summary', { class: 'muted small' }, 'Edit the full instructions'),
-      h('label', { for: 'instructions' }, 'What the AI is told a good suggestion is. The rules the app needs, such as the form of the answer, are always added.'),
+      h('label', { for: 'instructions' }, 'What makes a good suggestion? Edit this to change what the AI looks for.'),
       instructions,
-      h('button', { class: 'btn mt6', onclick: () => { instructions.value = standard; save({ suggestPrompt: '' }); } }, 'Back to the standard instructions')));
+      h('button', { class: 'btn mt6', onclick: () => { instructions.value = standard; save({ suggestPrompt: '' }); } }, 'Reset')));
   customise.open = Boolean(session.settings.interests);
 
   // ---------- the lists ----------
@@ -131,7 +132,7 @@ export async function discoverView(ctx) {
       }) : null),
     h('div', { class: 'row top' },
       h('button', { class: 'btn', onclick: () => handling.run(() => addCard(s)) }, 'Add'),
-      h('button', { class: 'btn quiet', title: 'See what it is made of', onclick: () => goAdd(s.hanzi) }, 'Look'),
+      h('button', { class: 'btn quiet', title: 'See how it’s built', onclick: () => goAdd(s.hanzi) }, 'Look'),
       h('button', { class: 'btn quiet', title: 'Do not suggest again', onclick: () => handling.run(() => dismiss(s)) }, 'Dismiss')));
   }
 
@@ -139,13 +140,13 @@ export async function discoverView(ctx) {
     const d = await api('GET', '/suggestions');
     fill(box,
       d.connected.length ? d.connected.map(suggestion) : h('p', { class: 'muted' },
-        'An AI can suggest opposites, missing members of sets, and related slang based on your cards. ',
+        'Get suggestions based on your cards: opposites, related words and slang. ',
         session.ai ? null
-          : session.aiOff ? 'The AI is switched off for this run. “Copy prompt” still works with any chatbot.' // a key may well be saved: do not ask for one
-            : ['Press “Copy prompt” to use any chatbot, or add an API key in ', h('a', { href: '#/settings' }, 'Settings'), ' to do it in one click.']),
-      h('h2', {}, 'Based on your cards: one step from your characters'),
+          : session.aiOff ? `${AI_OFF} “Copy prompt” still works with any chatbot.` // a key may well be saved: do not ask for one
+            : ['Press “Copy prompt” to use any chatbot, or add an API key in ', h('a', { href: '#/settings' }, 'Settings'), '.']),
+      h('h2', {}, 'More words to learn'),
       h('p', { class: 'muted small' },
-        'Common words made of characters you already know plus at most one new one. Works offline.'),
+        'Common words made of characters you know, with at most one new one.'),
       d.offline.map(suggestion));
   }
 
@@ -154,7 +155,7 @@ export async function discoverView(ctx) {
     h('h1', {}, 'Discover'),
     h('h2', {}, 'Word lists'),
     lists.el,
-    h('h2', {}, 'Based on your cards: connected to what you know'),
+    h('h2', {}, 'AI suggestions'),
     h('div', { class: 'row' }, target, session.ai ? askButton : null,
       h('button', { class: 'btn', title: 'Ask any chatbot yourself, without an API key', onclick: copyPrompt }, 'Copy prompt')),
     customise,

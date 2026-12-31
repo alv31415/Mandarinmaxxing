@@ -25,8 +25,8 @@ test('suggested grade, the done-screen note, and "latest wins"', async () => {
   assert.deepEqual(['ok', 'near', 'no', null].map(suggestedGrade), [3, 2, 1, 0]);
 
   assert.equal(waitingNote({ newTotal: 0, newHeld: 0, limitReached: true }), '');
-  assert.match(waitingNote({ newTotal: 5, newHeld: 0, limitReached: true }), /^5 new cards waiting; today's limit/);
-  assert.match(waitingNote({ newTotal: 2, newHeld: 1, limitReached: false }), /^1 new card held until tomorrow/);
+  assert.match(waitingNote({ newTotal: 5, newHeld: 0, limitReached: true }), /^You’ve reached today’s limit, with 5 new cards still waiting\. You can change the limit in Settings\.$/);
+  assert.match(waitingNote({ newTotal: 2, newHeld: 1, limitReached: false }), /^1 new card is coming tomorrow, since it’s too similar to one you’ve seen today\.$/);
   assert.equal(waitingNote({ newTotal: 2, newHeld: 0, limitReached: false }), ''); // they are simply next in line
 
   const begin = latestOnly();

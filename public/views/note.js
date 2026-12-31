@@ -11,6 +11,7 @@ import { examplesBox } from '../ui/examples.js';
 import { grammarBox } from '../ui/grammar.js';
 import { compareBox } from '../ui/compare.js';
 import { applyRoles, treeWithRoles } from '../shared/tree-roles.js';
+import { AUTO_TRANSLATED, gone } from '../shared/messages.js';
 
 export async function noteView(ctx) {
   const id = ctx.arg;
@@ -18,7 +19,7 @@ export async function noteView(ctx) {
   // thrown, so the router shows the real error.
   const data = await apiOrNull('/notes/' + id);
   if (!data) {
-    fill(ctx.page, h('p', {}, 'That card no longer exists. ', h('a', { href: '#/cards' }, 'Back to cards')));
+    fill(ctx.page, h('p', {}, gone('card'), ' ', h('a', { href: '#/cards' }, 'Back to cards')));
     return;
   }
   const { note, examples, lookalikes } = data;
@@ -81,7 +82,7 @@ export async function noteView(ctx) {
       ? h('p', { class: 'center tag-line' }, note.tags.map((t) => h('span', { class: 'chip tag' }, t)))
       : null,
     note.needs_check
-      ? h('p', { class: 'center' }, h('span', { class: 'chip flag' }, 'translation was auto-filled — edit or just save to confirm'))
+      ? h('p', { class: 'center' }, h('span', { class: 'chip flag' }, AUTO_TRANSLATED))
       : null,
     lookalikes.length ? compareBox({ hanzi: note.hanzi }, lookalikes) : null,
 

@@ -5,6 +5,8 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { openDb, getSettings, setSettings, backupFile, ROOT } from './lib/db.js';
+import { previewBackup, uploadBackup, earlierDecks, bringBack } from './lib/backup.js';
+import { MAX_BACKUP } from './public/shared/limits.js';
 import { createNote, updateNote, deleteNote, getNote, listNotes } from './lib/notes.js';
 import { nextCard, answer, undo, counts, nextDue } from './lib/scheduler.js';
 import { breakdown, charDetail } from './lib/breakdown.js';
@@ -23,10 +25,11 @@ import { examplesFor, generateExamples } from './lib/examples.js';
 import { previewText, createText, listTexts, getText, deleteText } from './lib/texts.js';
 import {
   listLists, fetchList, updateList, removeList, moreNow, feedLists, checkWords, judgeWord,
-  checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges, previewLink, addLink, forgetSite, repairReadings,
+  checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges, previewLink, addLink, forgetSite, allowSite, repairReadings,
 } from './lib/wordlists.js';
 import { nextTone, practiceTone, answerTone, toneState } from './lib/tones.js';
 import { httpError } from './lib/errors.js';
+import { SOMETHING_WRONG, gone } from './public/shared/messages.js';
 import { fileURLToPath } from 'node:url';
 import { readFileSync, realpathSync } from 'node:fs';
 
@@ -64,8 +67,18 @@ function topUp(now = Date.now()) {
     listProblem = null;
   } catch (e) {
     console.error('The word lists could not add today\'s words:', e);
-    listProblem = `Today's new words from your word lists could not be added, so no new list cards will appear. The cards you have are not affected. Please report this (Help → feedback) with this detail: ${e.message}`;
+    listProblem = `Today's new words from your word lists could not be added, so no new list cards will appear. The cards you have are not affected. Please report this (Help → Feedback) with this detail: ${e.message}`;
   }
+}
+
+/**
+ * Runs `replace`, which puts another deck in the place of yours (an uploaded backup, or an earlier deck
+ * brought back), and then forgets what this file remembered about the deck there was.
+ */
+function anotherDeck(replace) {
+  const result = replace();
+  listProblem = null; // it was about the lists of the other deck; the next page tops up again, and says so if that fails
+  return result;
 }
 
 /**
@@ -77,7 +90,7 @@ function topUp(now = Date.now()) {
  * mark, also the ones a link cannot reach: a second lock costs nothing here.
  */
 function onlyFromThePage(fromPage) {
-  if (!fromPage) throw httpError(403, 'This address can ask the AI, which costs credits, so it only answers the app\'s own pages. If you see this in the app itself, reload the page.');
+  if (!fromPage) throw httpError(403, SOMETHING_WRONG);
 }
 /** Wraps a route that always asks the AI, so that it answers only the app's own pages. */
 const fromPageOnly = (handler) => (request) => { onlyFromThePage(request.fromPage); return handler(request); };
@@ -184,7 +197,7 @@ const routes = [
   ['POST', '/api/notes/file', ({ body }) => importFile(body.text, { tags: body.tags ?? [], sure: body.sure === true }), { maxBody: 2 * MAX_FILE }],
   ['GET', '/api/notes/:id', ({ params }) => {
     const note = getNote(id(params.id));
-    if (!note) throw httpError(404, 'No such card.');
+    if (!note) throw httpError(404, gone('card'));
     return {
       note, tree: breakdown(note.hanzi, undefined, note.pinyin), examples: examplesFor(note.id),
       lookalikes: lookalikes(note.hanzi, { noteId: note.id, pinyin: note.pinyin }),
@@ -208,7 +221,7 @@ const routes = [
   ['POST', '/api/texts', ({ body }) => createText(body)],
   ['GET', '/api/texts/:id', ({ params }) => {
     const text = getText(id(params.id));
-    if (!text) throw httpError(404, 'No such text.');
+    if (!text) throw httpError(404, gone('text'));
     return text;
   }],
   // ?cards=1 also deletes the line cards this text created
@@ -252,6 +265,11 @@ const routes = [
   // Ready-made word lists (lib/wordlists.js). Fetching one downloads its words; they become cards a few a day.
   // the whole deck as one file, saved by the browser like any download (the button is in Settings)
   ['GET', '/api/backup', () => ({ download: `mandarinmaxxing-backup-${new Date().toLocaleDateString('sv')}.db`, data: backupFile() })],
+  // Putting one back (lib/backup.js): the file is sent as it is (`raw`), first to see what it holds, then to use it.
+  ['POST', '/api/backup/preview', ({ body }) => previewBackup(body), { maxBody: MAX_BACKUP, raw: true }],
+  ['POST', '/api/backup', ({ body }) => anotherDeck(() => uploadBackup(body)), { maxBody: MAX_BACKUP, raw: true }],
+  ['GET', '/api/backup/earlier', () => ({ decks: earlierDecks() })],
+  ['POST', '/api/backup/earlier/:at', ({ params }) => anotherDeck(() => bringBack(id(params.at)))],
   // the top-up first, so a list just fetched or un-paused shows today's words; and a check of the sources that is under way is waited for
   ['GET', '/api/lists', async () => { await listCheckDone(); topUp(); return { ...listLists(), problem: listProblem }; }],
   // how many lists have a change waiting, once the check that is under way has answered: the page asks this once when it is opened, for the dot on "Discover"
@@ -259,6 +277,7 @@ const routes = [
   // A word list from a link of your own: look first (nothing is stored), then add.
   ['POST', '/api/lists/link/preview', async ({ body }) => previewLink(body.url, { trust: body.trust })],
   ['POST', '/api/lists/link', async ({ body }) => addLink(body.url, { name: body.name, placement: body.placement === true, trust: body.trust, sure: body.sure === true })],
+  ['POST', '/api/lists/sites/allow', ({ body }) => allowSite(typeof body.site === 'string' ? body.site : '')], // your yes to the site of a linked list you have
   ['POST', '/api/lists/sites/forget', ({ body }) => forgetSite(typeof body.site === 'string' ? body.site : '')],
   ['POST', '/api/lists/:id/fetch', async ({ params, body }) => fetchList(params.id, { placement: body.placement === true })],
   ['PUT', '/api/lists/:id', ({ params, body }) => updateList(params.id, body)],
@@ -297,8 +316,8 @@ const routes = [
 ];
 
 // '/api/notes/:id' becomes a pattern that captures the id: /^\/api\/notes\/(?<id>[^/]+)$/
-const compiled = routes.map(([method, pattern, handler, { maxBody } = {}]) => ({
-  method, handler, maxBody,
+const compiled = routes.map(([method, pattern, handler, { maxBody, raw } = {}]) => ({
+  method, handler, maxBody, raw,
   regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'),
 }));
 
@@ -311,9 +330,9 @@ const MIME = {
 // or not allowed") so that they are not logged as a 500 ("the app has a bug"). That keeps the
 // terminal log meaningful when debugging.
 
-/** The JSON body of a request. Always an object, so handlers can read body.x without checking. */
 const MAX_BODY = 1e6; // bytes: far more than any ordinary request; a route that takes a whole file names its own limit
-async function readBody(req, max = MAX_BODY) {
+/** What a request carries, as bytes. */
+async function readBytes(req, max = MAX_BODY) {
   const chunks = [];
   let size = 0;
   for await (const c of req) {
@@ -321,9 +340,14 @@ async function readBody(req, max = MAX_BODY) {
     if (size > max) throw httpError(413, 'too large');
     chunks.push(c);
   }
-  if (!chunks.length) return {};
+  return Buffer.concat(chunks);
+}
+/** The JSON body of a request. Always an object, so handlers can read body.x without checking. */
+async function readBody(req, max) {
+  const bytes = await readBytes(req, max);
+  if (!bytes.length) return {};
   let data;
-  try { data = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw httpError(400, 'invalid JSON'); }
+  try { data = JSON.parse(bytes.toString('utf8')); } catch { throw httpError(400, 'invalid JSON'); }
   if (data === null || typeof data !== 'object' || Array.isArray(data)) throw httpError(400, 'the request body must be a JSON object');
   return data;
 }
@@ -372,7 +396,7 @@ async function handle(req, res) {
       for (const r of compiled) {
         const m = r.method === req.method && r.regex.exec(pathname);
         if (!m) continue;
-        const body = req.method === 'GET' ? {} : await readBody(req, r.maxBody);
+        const body = req.method === 'GET' ? {} : await (r.raw ? readBytes : readBody)(req, r.maxBody);
         const fromPage = req.headers['x-mandarinmaxxing'] === 'page';
         const result = await r.handler({ params: m.groups || {}, query: url.searchParams, body, fromPage });
         if (result?.download) { // a file for the browser to save, not JSON for the page (the backup)
@@ -397,7 +421,7 @@ async function handle(req, res) {
     if (e.code === 'ECONNRESET' || e.message === 'aborted') { res.destroy(); return; }
     if (!e.status) console.error(e);
     try {
-      send(e.status || 500, { error: e.status ? e.message : 'Something went wrong on the server.', noteId: e.noteId, askTrust: e.askTrust, askSure: e.askSure });
+      send(e.status || 500, { error: e.status ? e.message : SOMETHING_WRONG, noteId: e.noteId, askTrust: e.askTrust, askSure: e.askSure });
     } catch (failure) { console.error(failure); res.destroy(); } // e.g. the answer was already half sent: never let that stop the server
   }
 }

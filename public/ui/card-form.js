@@ -9,6 +9,7 @@ import { compareBox } from './compare.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
 import { HAN } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
+import { HAVE_CARD } from '../shared/messages.js';
 
 /**
  * Builds the form.
@@ -60,9 +61,9 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     awaitingLookup = false;
     if (!edited.pinyin) fields.pinyin.value = r.pinyin;
     if (!edited.english) fields.english.value = r.english;
-    if (r.noteId) status.textContent = 'You already have this card.';
+    if (r.noteId) status.textContent = HAVE_CARD;
     else if (r.exact) status.textContent = 'Filled from the dictionary.';
-    else status.textContent = 'Dictionary guess, word by word — check it or use the Draft button.';
+    else status.textContent = 'This is a guess from the dictionary, so check it.';
     saveButton.disabled = Boolean(r.noteId);
     fill(similar, ...(r.lookalikes.length
       ? [compareBox({ hanzi: r.text }, r.lookalikes, { title: 'Easy to mix up with a card you have' })] : []));

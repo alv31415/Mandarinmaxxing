@@ -6,6 +6,7 @@
 import { h, fill } from './dom.js';
 import { api } from './api.js';
 import { toast, plural, withBusy } from './common.js';
+import { AUTO_TRANSLATED, IN_YOUR_CARDS } from '../shared/messages.js';
 
 /** The first words of the list as a table: what each would say as a card. */
 function wordTable(words) {
@@ -13,15 +14,15 @@ function wordTable(words) {
     h('tr', {}, h('th', {}, 'Chinese'), h('th', {}, 'Pinyin'), h('th', {}, 'Meaning'), h('th', {}, '')),
     words.map((w) => h('tr', {},
       h('td', { class: 'zh', lang: 'zh-Hans' }, w.hanzi),
-      h('td', { class: 'small' }, w.pinyin, w.pinyinReplaced ? h('div', { class: 'muted' }, 'from the dictionary: the file’s did not fit') : null),
-      h('td', { class: 'small' }, w.english, w.guessed ? h('div', { class: 'muted' }, 'from the dictionary, flagged “check”') : null),
-      h('td', { class: 'muted small' }, w.have ? 'you already have this card' : ''))));
+      h('td', { class: 'small' }, w.pinyin, w.pinyinReplaced ? h('div', { class: 'muted' }, 'from the dictionary (the file’s didn’t fit)') : null),
+      h('td', { class: 'small' }, w.english, w.guessed ? h('div', { class: 'muted' }, AUTO_TRANSLATED) : null),
+      h('td', { class: 'muted small' }, w.have ? IN_YOUR_CARDS : ''))));
 }
 
 /** The rows of the file that would not be used, and why. */
 function leftOutTable(rows) {
   return h('table', { class: 'changes' },
-    h('tr', {}, h('th', {}, 'Row'), h('th', {}, 'Chinese'), h('th', {}, 'Meaning'), h('th', {}, 'Why')),
+    h('tr', {}, h('th', {}, 'Line'), h('th', {}, 'Chinese'), h('th', {}, 'Meaning'), h('th', {}, 'Why')),
     rows.map((r) => h('tr', { class: 'set-aside' },
       h('td', { class: 'muted small' }, r.row),
       h('td', { class: 'zh', lang: 'zh-Hans' }, r.hanzi),
@@ -29,10 +30,7 @@ function leftOutTable(rows) {
       h('td', { class: 'small' }, r.status === 'twice' ? 'repeated in the file: the first one counts' : r.why))));
 }
 
-const SITE_QUESTION = 'The site sees your internet (IP) address, as any site you visit does. Nothing about you or your cards is sent.\n\n'
-  + 'The app does not know this site and has not checked its list. The file is only read as text, never run. '
-  + 'If you keep the list, the app asks the same address again when it is opened, to see whether the list has changed.\n\n'
-  + 'You are asked this once per site.';
+const SITE_QUESTION = 'If you add the list, the app will check it for updates when you open it. Like any website you visit, the site will see your IP address.';
 
 /**
  * The whole part. Returns { el, sites }: its element, made once and kept (what you typed stays while the
@@ -44,8 +42,8 @@ export function listLink({ checkSwitch, added }) {
   // role and aria-live: a screen reader says what appears here (the preview, or why there is none) without being sent there
   const result = h('div', { role: 'status', 'aria-live': 'polite' });
   const known = h('div');
-  const address = h('input', { type: 'url', placeholder: 'https://…', autocomplete: 'off', spellcheck: false, 'aria-label': 'Address of a word list' });
-  const look = h('button', { class: 'btn', type: 'submit' }, 'Look');
+  const address = h('input', { type: 'url', placeholder: 'https://…', autocomplete: 'off', spellcheck: false, 'aria-label': 'Link to a word list' });
+  const look = h('button', { class: 'btn', type: 'submit' }, 'Preview');
   let turn = 0; // a second address looked at while the first is still downloading wins
   const say = (...what) => fill(result, h('p', { class: 'muted small' }, ...what));
   const problem = (message) => fill(result, h('p', { class: 'problem small' }, message));
@@ -62,9 +60,9 @@ export function listLink({ checkSwitch, added }) {
         const site = err.status === 409 ? err.data?.askTrust : null;
         if (!site || yes.includes(site)) throw err;
         const first = !yes.length;
-        if (!confirm(first ? `Take word lists from ${site}?\n\nTo look at the list, the app asks that site for the file. ${SITE_QUESTION}`
-          : `This address passes the app on to another site, ${site}, and the file is there.\n\nTake word lists from ${site} too? ${SITE_QUESTION}`)) {
-          say(first ? `Nothing was sent to ${site}, and nothing was added.` : `The app stopped there: nothing was sent to ${site}, and nothing was added.`);
+        if (!confirm(first ? `Get this list from ${site}?\n\n${SITE_QUESTION}`
+          : `This link redirects to ${site}. Get the list from there?\n\n${SITE_QUESTION}`)) {
+          say(`Nothing was sent to ${site}.`);
           return null;
         }
         yes = [...yes, site];
@@ -77,7 +75,7 @@ export function listLink({ checkSwitch, added }) {
     const mine = ++turn, url = address.value;
     fill(result);
     let seen;
-    try { seen = await withBusy(look, 'Looking…', () => withYourYes((trust) => api('POST', '/lists/link/preview', { url, trust }))); } catch (err) {
+    try { seen = await withBusy(look, 'Downloading…', () => withYourYes((trust) => api('POST', '/lists/link/preview', { url, trust }))); } catch (err) {
       if (mine === turn) problem(err.message);
       return;
     }
@@ -92,7 +90,7 @@ export function listLink({ checkSwitch, added }) {
     let placement = false;
 
     const add = async (button) => {
-      if (seen.askSure && !confirm(`This list has ${n.words.toLocaleString()} words, more than any ordinary word list. Add it anyway?`)) return;
+      if (seen.askSure && !confirm(`This list has ${n.words.toLocaleString()} words, which could slow the app down. Continue?`)) return;
       const send = (sure) => withYourYes((trust) => api('POST', '/lists/link', { url: seen.url, name: name.value, placement, trust, sure }));
       let list;
       try {
@@ -100,7 +98,7 @@ export function listLink({ checkSwitch, added }) {
           try { return await send(seen.askSure); } catch (err) {
             // the file has grown past the size that is asked about since you looked at it: asked now
             if (err.status !== 409 || !err.data?.askSure) throw err;
-            if (!confirm(`This list now has ${Number(err.data.askSure).toLocaleString()} words, more than any ordinary word list. Add it anyway?`)) return null;
+            if (!confirm(`This list now has ${Number(err.data.askSure).toLocaleString()} words, which could slow the app down. Continue?`)) return null;
             return send(true);
           }
         });
@@ -113,33 +111,29 @@ export function listLink({ checkSwitch, added }) {
     };
 
     fill(result,
-      h('p', {}, h('b', {}, seen.site), ` · ${plural(n.rows, 'row')}. `,
-        h('span', { class: 'muted' }, seen.headerless ? 'The first line is already a word, so the columns were taken by position: ' : 'Columns read: ',
+      h('p', {}, h('b', {}, `${plural(n.words, 'word')} from ${seen.site}. `),
+        h('span', { class: 'muted' }, seen.headerless ? 'No column names found, so the columns were read in this order: ' : 'Columns read: ',
           read.map(([what, from]) => `${from} as ${what}`).join(', '), '.')),
-      seen.from ? h('p', { class: 'small' }, `That address passes the app on to ${seen.from}, and the file came from there.`) : null,
-      h('p', {}, h('b', {}, `${plural(n.words, 'word')} would be in the list.`),
-        [n.have && ` ${n.have} you already have as ${n.have === 1 ? 'a card' : 'cards'}: ${n.have === 1 ? 'it gets' : 'they get'} the list’s tag, and ${n.have === 1 ? 'its' : 'their'} wording is not touched.`,
-          n.twice && ` ${n.twice} repeated in the file.`, n.bad && ` ${plural(n.bad, 'row')} cannot be a word.`].filter(Boolean)),
-      n.guessed ? h('p', { class: 'small' }, `${plural(n.guessed, 'word')} would get a meaning from the dictionary, because the file gives none. A dictionary meaning is a guess, so ${n.guessed === 1 ? 'its card is' : 'those cards are'} flagged “check”.`) : null,
-      n.pinyinReplaced ? h('p', { class: 'small' }, `${plural(n.pinyinReplaced, 'word')} would get pinyin from the dictionary, because the file’s did not fit the characters.`) : null,
+      seen.from ? h('p', { class: 'small' }, `The link redirects to ${seen.from}, which is where the file came from.`) : null,
+      n.have ? h('p', { class: 'small' }, `${n.have} of them ${n.have === 1 ? 'is' : 'are'} already in your cards, which won’t change.`) : null,
+      n.guessed ? h('p', { class: 'small' }, `${plural(n.guessed, 'word')} ${n.guessed === 1 ? 'has no meaning, so it’ll' : 'have no meaning, so they’ll'} use the dictionary’s translation. ${n.guessed === 1 ? 'It’ll' : 'They’ll'} be marked for you to check.`) : null,
+      n.pinyinReplaced ? h('p', { class: 'small' }, `${plural(n.pinyinReplaced, 'word')} will use the dictionary’s pinyin, since the file’s doesn’t fit the characters.`) : null,
       seen.flagged.length ? h('details', {},
-        h('summary', { class: 'small' }, `The ${plural(seen.flagged.length, 'word')} that would get something from the dictionary`),
+        h('summary', { class: 'small' }, `Words that use the dictionary (${seen.flagged.length})`),
         wordTable(seen.flagged),
         seen.flagged.length < n.guessed + n.pinyinReplaced ? h('p', { class: 'muted small' }, `The first ${seen.flagged.length} are shown.`) : null) : null,
       seen.notUsed.length ? h('details', {},
-        h('summary', { class: 'small' }, `The ${plural(n.twice + n.bad, 'row')} that would not be used`),
+        h('summary', { class: 'small' }, `What would not be added (${n.twice + n.bad})`),
         leftOutTable(seen.notUsed),
         seen.notUsed.length < n.twice + n.bad ? h('p', { class: 'muted small' }, `The first ${seen.notUsed.length} are shown.`) : null) : null,
-      h('p', { class: 'muted small' }, seen.sample.length < n.words ? `The first ${seen.sample.length} words, as the app read them:` : 'Every word, as the app read it:'),
+      h('p', { class: 'muted small' }, seen.sample.length < n.words ? `The first ${seen.sample.length} words:` : 'Every word:'),
       wordTable(seen.sample),
       seen.already
-        ? [h('p', { class: 'problem small' }, 'You already have the list at this address: it is among your lists above.'), h('div', { class: 'row' }, close('Close'))]
+        ? [h('p', { class: 'problem small' }, 'You already have this list.'), h('div', { class: 'row' }, close('Close'))]
         : [
-          h('label', { for: 'link-list-name' }, 'Name of the list'),
+          h('label', { for: 'link-list-name' }, 'Name (also becomes the tag of its cards)'),
           name,
-          h('p', { class: 'muted small' }, 'Every card of the list carries this name as its tag.'),
           checkSwitch(false, (e) => { placement = e.target.checked; }),
-          h('p', { class: 'muted small' }, `The words and meanings are as their author wrote them: the app has not checked them, and ${seen.site} is your choice, not the app’s.`),
           h('div', { class: 'row' },
             h('button', { class: 'btn primary', type: 'button', onclick: (e) => add(e.target) }, 'Add this list'), close('Cancel')),
         ]);
@@ -148,21 +142,20 @@ export function listLink({ checkSwitch, added }) {
   /** The sites you have said yes to, each with a way to take the yes back. */
   function sites(list = []) {
     const forget = async (site, button) => {
-      try { sites((await withBusy(button, 'Forgetting…', () => api('POST', '/lists/sites/forget', { site }))).sites); } catch (err) { toast(err.message); }
+      try { sites((await withBusy(button, 'Removing…', () => api('POST', '/lists/sites/forget', { site }))).sites); } catch (err) { toast(err.message); }
     };
     fill(known, !list.length ? null : h('details', {},
-      h('summary', { class: 'muted small' }, `Sites you take lists from (${list.length})`),
-      h('p', { class: 'muted small' }, 'You said yes to these, so the app asks them for a file without asking you again. Forgetting one brings the question back for the next list from there; the lists you already have from it stay, and are still checked for changes.'),
+      h('summary', { class: 'muted small' }, `Allowed sites (${list.length})`),
+      h('p', { class: 'muted small' }, 'If you remove a site, you’ll keep its lists, but they won’t be checked for updates.'),
       h('ul', { class: 'small' }, list.map((site) => h('li', {}, site, ' ',
-        h('button', { class: 'btn quiet small', type: 'button', onclick: (e) => forget(site, e.target) }, 'Forget'))))));
+        h('button', { class: 'btn quiet small', type: 'button', onclick: (e) => forget(site, e.target) }, 'Remove'))))));
   }
 
   const el = h('div', { class: 'listlink' },
-    h('h3', {}, 'A list from a link'),
+    h('h3', {}, 'Add a list from a link'),
     h('p', { class: 'muted small' },
-      'Any CSV file on the internet can be a word list: a spreadsheet you published, a teacher’s list, a textbook’s. It needs a column of Chinese words, '
-      + 'and if it has them, Pinyin and Meaning. Paste its address (it must start with https://). Nothing is kept until you have seen what the file holds. '
-      + 'Afterwards it behaves like the lists above: a few words a day in the file’s order, and when the app is opened it asks the address whether the list has changed.'),
+      'Paste a link to a Google Sheet or a CSV file with a column named ', h('b', {}, 'Word'), ' and, if possible, ones named ', h('b', {}, 'Pinyin'), ' and ', h('b', {}, 'Meaning'),
+      '. A Google Sheet has to be shared with anyone who has the link.'),
     h('form', { class: 'row', onsubmit: see }, address, look),
     result, known);
   return { el, sites };

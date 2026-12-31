@@ -7,10 +7,10 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { DAY, MIN, quietDay, withServer } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { openDb, getSettings, setSettings, migrate } from '../lib/db.js';
-import { deleteNote, createNote, getNote } from '../lib/notes.js';
+import { deleteNote, createNote, getNote, updateNote } from '../lib/notes.js';
 import { isPublicAddress, checkLink, download, ask, playNetwork } from '../lib/link.js';
 import {
-  readLinkList, previewLink, addLink, removeList, listLists, feedLists, checkLists, listUpdate, applyListUpdate, fetchList, forgetSite, moreNow,
+  readLinkList, previewLink, addLink, removeList, listLists, feedLists, checkLists, listUpdate, applyListUpdate, fetchList, forgetSite, allowSite, moreNow, judgeWord, updateList,
 } from '../lib/wordlists.js';
 
 const db = openDb();
@@ -43,7 +43,7 @@ test('only an https address without a password is accepted', () => {
   assert.equal(checkLink('https://example.com/w.csv?#top').href, 'https://example.com/w.csv');
   // an address that says by itself that it is inside: refused here already, with the reason
   for (const inside of ['https://127.0.0.1/w.csv', 'https://[::1]:4747/', 'https://192.168.1.1/', 'https://localhost:4747/api/export', 'https://app.localhost/', 'https://[::ffff:10.0.0.1]/']) {
-    assert.throws(() => checkLink(inside), (e) => e.status === 400 && e.inside === true && /home or company network/.test(e.message), inside);
+    assert.throws(() => checkLink(inside), (e) => e.status === 400 && e.inside === true && /your own computer or network/.test(e.message), inside);
   }
   assert.equal(checkLink('https://8.8.8.8/w.csv').hostname, '8.8.8.8');
   // "example.com." with the final dot is the same site, and so the same list and the same yes
@@ -87,19 +87,20 @@ test('a download connects to the address that was checked, and says nothing abou
   const sent = net.calls[0].headers;
   assert.deepEqual(Object.keys(sent).sort(), ['accept', 'accept-encoding', 'user-agent']); // no cookie, no referer, nothing else
   assert.equal(sent['accept-encoding'], 'identity');
+  assert.equal(sent['user-agent'], 'word list reader'); // says what is asking, and not which app
   assert.doesNotMatch(JSON.stringify(sent), /@|\/Users\//);
 });
 
 test('a name that stands for an address inside your network is refused before anything is asked', async () => {
   for (const inside of [['127.0.0.1'], ['192.168.1.1'], ['::1'], ['169.254.169.254'], [PUBLIC, '10.0.0.1']]) { // one inside address among public ones is enough
     const net = internet({ 'sneaky.example': inside }, { 'https://sneaky.example/w.csv': file('Word\n你好\n') });
-    await fails(() => download('https://sneaky.example/w.csv', { max: 1000, ...net }), 400, /this computer or on a home or company network/);
+    await fails(() => download('https://sneaky.example/w.csv', { max: 1000, ...net }), 400, /points to your own computer or network/);
     assert.equal(net.calls.length, 0, inside.join());
   }
   // and an address written as numbers, with no name to look up
   for (const url of ['https://127.0.0.1/w.csv', 'https://[::1]:4747/w.csv', 'https://192.168.0.10/w.csv', 'https://localhost.localdomain.example/']) {
     const net = internet({ 'localhost.localdomain.example': ['127.0.0.1'] }, {});
-    await fails(() => download(url, { max: 1000, ...net }), 400, /home or company network/);
+    await fails(() => download(url, { max: 1000, ...net }), 400, /your own computer or network/);
     assert.equal(net.calls.length, 0, url);
   }
 });
@@ -124,7 +125,7 @@ test('a site with several addresses is tried at the next one when the first cann
   // an answer of any kind is an answer: "not found" at the first address is not a reason to try the second
   tried.length = 0;
   net.request = async (_url, to) => { tried.push(to.address); return { status: 404, headers: {}, body: Buffer.alloc(0) }; };
-  await fails(() => download('https://two.example/w.csv', { max: 1000, ...net }), 502, /not found/);
+  await fails(() => download('https://two.example/w.csv', { max: 1000, ...net }), 502, /There’s no file at this link/);
   assert.deepEqual(tried, [PUBLIC]);
   // the first never answers: it gets its share of the time, not all of it, and the second is still tried
   tried.length = 0;
@@ -135,7 +136,7 @@ test('a site with several addresses is tried at the next one when the first cann
   // none of them can be connected to
   tried.length = 0;
   net.request = async (_url, to) => { tried.push(to.address); throw new Error('ECONNREFUSED'); };
-  await fails(() => download('https://two.example/w.csv', { max: 1000, ...net }), 502, /could not be downloaded/);
+  await fails(() => download('https://two.example/w.csv', { max: 1000, ...net }), 502, /Couldn’t reach (two|a)\.example\. Check your internet connection/);
   assert.deepEqual(tried, [PUBLIC, OTHER]);
 });
 
@@ -157,7 +158,7 @@ test('every redirect is checked like the first address', async () => {
   assert.equal((await download('https://a.example/x/w', { max: 1000, ...net })).from, 'https://a.example/y/w.csv');
   // to a name that is inside your network: refused, and never connected to
   net = internet(book, { 'https://a.example/w': moved('https://inside.example/router') });
-  await fails(() => download('https://a.example/w', { max: 1000, mayGo: everywhere, ...net }), 400, /home or company network/);
+  await fails(() => download('https://a.example/w', { max: 1000, mayGo: everywhere, ...net }), 400, /your own computer or network/);
   assert.deepEqual(net.calls.map((c) => c.url), ['https://a.example/w']);
   // to an inside address written as numbers, to plain http, to an address with a password
   for (const to of ['https://127.0.0.1:4747/api/export', 'http://b.example/w.csv', 'https://me:pw@b.example/w.csv', 'file:///etc/passwd']) {
@@ -170,7 +171,7 @@ test('every redirect is checked like the first address', async () => {
   net = internet(book, { ...chain(5), 'https://a.example/5': file('Word\n你好\n') });
   assert.equal((await download('https://a.example/0', { max: 1000, ...net })).from, 'https://a.example/5');
   net = internet(book, { ...chain(6), 'https://a.example/6': file('Word\n你好\n') });
-  await fails(() => download('https://a.example/0', { max: 1000, ...net }), 502, /more than 5 times/);
+  await fails(() => download('https://a.example/0', { max: 1000, ...net }), 502, /redirects too many times/);
   assert.equal(net.calls.length, 6);
 });
 
@@ -185,15 +186,15 @@ test('the version you have is sent back, and "unchanged" comes with no file', as
 test('what goes wrong with a download is said in words, never thrown as a crash', async () => {
   const book = { 'a.example': [PUBLIC], 'empty.example': [] };
   const net = (sites) => internet(book, sites);
-  await fails(() => download('https://nowhere.example/w.csv', { max: 1000, ...net({}) }), 502, /No computer called nowhere\.example/);
-  await fails(() => download('https://empty.example/w.csv', { max: 1000, ...net({}) }), 502, /No computer called/);
-  await fails(() => download('https://a.example/gone.csv', { max: 1000, ...net({}) }), 502, /not found/);
+  await fails(() => download('https://nowhere.example/w.csv', { max: 1000, ...net({}) }), 502, /Couldn’t find nowhere\.example/);
+  await fails(() => download('https://empty.example/w.csv', { max: 1000, ...net({}) }), 502, /Couldn’t find empty\.example/);
+  await fails(() => download('https://a.example/gone.csv', { max: 1000, ...net({}) }), 502, /There’s no file at this link/);
   // a server that answered, only not with a file, is told apart from being offline: the change check reports the one and keeps quiet about the other
   await assert.rejects(() => download('https://a.example/gone.csv', { max: 1000, ...net({}) }), (e) => e.answered === true);
   await assert.rejects(() => download('https://nowhere.example/w.csv', { max: 1000, ...net({}) }), (e) => e.answered === undefined);
   await fails(() => download('https://a.example/w', { max: 1000, ...net({ 'https://a.example/w': { status: 403, headers: {}, body: Buffer.alloc(0) } }) }), 502, /sign in/);
-  await fails(() => download('https://a.example/w', { max: 1000, ...net({ 'https://a.example/w': { status: 500, headers: {}, body: Buffer.alloc(0) } }) }), 502, /server said 500/);
-  await fails(() => download('https://a.example/w', { max: 1000, ...net({ 'https://a.example/w': () => { throw new Error('ECONNRESET'); } }) }), 502, /could not be downloaded/);
+  await fails(() => download('https://a.example/w', { max: 1000, ...net({ 'https://a.example/w': { status: 500, headers: {}, body: Buffer.alloc(0) } }) }), 502, /a\.example didn’t send the file \(error 500\)/);
+  await fails(() => download('https://a.example/w', { max: 1000, ...net({ 'https://a.example/w': () => { throw new Error('ECONNRESET'); } }) }), 502, /Couldn’t reach (two|a)\.example\. Check your internet connection/);
   // a server that never answers: given up after the time limit
   const never = ({ signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
   await fails(() => download('https://a.example/w', { max: 1000, timeLimit: 30, ...net({ 'https://a.example/w': never }) }), 502, /took too long/);
@@ -201,7 +202,7 @@ test('what goes wrong with a download is said in words, never thrown as a crash'
   const stuck = { resolve: () => new Promise(() => {}), request: () => assert.fail('must not connect') };
   await fails(() => download('https://slow-name.example/w', { max: 1000, timeLimit: 30, ...stuck }), 502, /took too long/);
   // a redirect that names no address
-  await fails(() => download('https://a.example/w', { max: 1000, ...net({ 'https://a.example/w': moved('https://') }) }), 502, /not an address/);
+  await fails(() => download('https://a.example/w', { max: 1000, ...net({ 'https://a.example/w': moved('https://') }) }), 502, /redirects to something that isn’t a web address/);
 });
 
 test('a real connection goes to the checked address only, and gives up on a file larger than the limit', async () => {
@@ -231,7 +232,7 @@ test('a real connection goes to the checked address only, and gives up on a file
     assert.equal(seen[0].cookie, undefined);
     const moved = await get('/moved', 1000);
     assert.deepEqual([moved.status, moved.headers.location, moved.body.length], [302, 'https://elsewhere.example/', 0]);
-    await assert.rejects(() => get('/honest', 1000), (e) => e.status === 502 && e.tooLarge === true && /larger than a word list/.test(e.message));
+    await assert.rejects(() => get('/honest', 1000), (e) => e.status === 502 && e.tooLarge === true && /too large for a word list/.test(e.message));
     await assert.rejects(() => get('/endless', 100000), (e) => e.status === 502 && e.tooLarge === true);
     assert.equal((await get('/honest', 5000)).body.length, 5000); // exactly the limit is still fine
     // and download() passes the refusal on as it is
@@ -263,18 +264,18 @@ test('a file from a link is read like a file you import: its own order, missing 
 
 test('a web page, an unreadable file and an empty one are refused with a reason', () => {
   const refused = (text, pattern) => assert.throws(() => readLinkList(text), (e) => { assert.equal(e.status, 502); assert.match(e.message, pattern); return true; });
-  refused('<!DOCTYPE html><html><body>Sign in to continue</body></html>', /web page, not a file/);
-  refused('\n  <html lang="en">', /web page, not a file/);
-  refused('<!-- 你好 -->\n<div>你好,hello</div>', /web page, not a file/);
-  refused('\uFEFF<p>你好</p>', /web page, not a file/);
-  refused('{"words": [{"word": "你好", "meaning": "hello"}]}', /not a table of words/);
-  refused('[["你好","hello"],["谢谢","thanks"]]', /not a table of words/);
-  refused('# 我的词汇\n\n| 你好 | hello |\n', /not a table of words/);
-  refused('| 词 | 意思 |\n|---|---|\n| 你好 | hello |\n', /not a table of words/);
+  refused('<!DOCTYPE html><html><body>Sign in to continue</body></html>', /web page, not a CSV file/);
+  refused('\n  <html lang="en">', /web page, not a CSV file/);
+  refused('<!-- 你好 -->\n<div>你好,hello</div>', /web page, not a CSV file/);
+  refused('\uFEFF<p>你好</p>', /web page, not a CSV file/);
+  refused('{"words": [{"word": "你好", "meaning": "hello"}]}', /isn’t a CSV file/);
+  refused('[["你好","hello"],["谢谢","thanks"]]', /isn’t a CSV file/);
+  refused('# 我的词汇\n\n| 你好 | hello |\n', /isn’t a CSV file/);
+  refused('| 词 | 意思 |\n|---|---|\n| 你好 | hello |\n', /isn’t a CSV file/);
   assert.equal(readLinkList('#,Word,Meaning\n1,你好,hello\n').words.length, 1);       // "#" as the name of a numbering column is a table
   assert.equal(readLinkList('[你好],hello\n谢谢,thanks\n').words.length, 2);          // a bracket that is not JSON is just text
   assert.deepEqual(Object.values(readLinkList('词汇,拼音,释义\n你好,nǐ hǎo,hello\n').columns).slice(0, 3), ['词汇', '拼音', '释义']); // column names in Chinese
-  refused('Word\n' + '你好\n'.repeat(50001), /more than 50,000 lines/);
+  refused('Word\n' + '你好\n'.repeat(50001), /too long for a word list\. The limit is 50,000 lines/);
   // a meaning is kept whole up to the length a card may have; a longer one is refused with the reason, never cut silently
   const long = 'm'.repeat(450);
   assert.equal(readLinkList(`Word,Meaning\n你好,${long}\n`).words[0].senses[0].meaning, long);
@@ -283,13 +284,13 @@ test('a web page, an unreadable file and an empty one are refused with a reason'
   assert.match(readLinkList(`Word,Pinyin,Meaning\n好,${'a'.repeat(5000)}ǎ,good\n谢谢,xièxie,thanks\n`).notUsed[0].why, /pinyin is longer/);
   const stretched = readLinkList(`Word,Pinyin,Meaning\n好,${'a'.repeat(300)}ǎ,good\n`);
   assert.deepEqual([stretched.words[0].pinyin, stretched.counts.pinyinReplaced], ['hǎo', 1]);
-  refused('Word,Meaning\n"你好,hello\n再见,bye\n', /not a word list the app can read/); // a quote that is never closed
+  refused('Word,Meaning\n"你好,hello\n再见,bye\n', /unclosed double quote on line 2/); // a quote that is never closed
   refused('Word,Meaning\nhello,world\n', /no words the app can use|not a word list/);
-  refused('', /not a word list|no words/);
+  refused('', /file is empty/);
   // writing, not a list: lines of prose, or an error message that happens to hold Chinese among longer text
-  refused('今天天气很好，我们一起去公园散步，然后在附近的饭馆吃了一顿很丰盛的午饭，大家都很高兴，回家的时候已经很晚了。\n第二天早上起来的时候外面下着很大的雨，所以我们决定留在家里看电影，一直看到晚上才出去买东西吃。\n你好\n', /does not look like a word list/);
-  refused('Error 404: the requested document could not be found on this server, please check the address and try again later\nRequest id 8831-22\n页面不存在\n', /no column of Chinese|does not look like a word list/);
-  refused('春眠不觉晓，处处闻啼鸟。\n夜来风雨声，花落知多少。\n', /does not look like a word list.*Texts page/);
+  refused('今天天气很好，我们一起去公园散步，然后在附近的饭馆吃了一顿很丰盛的午饭，大家都很高兴，回家的时候已经很晚了。\n第二天早上起来的时候外面下着很大的雨，所以我们决定留在家里看电影，一直看到晚上才出去买东西吃。\n你好\n', /doesn’t look like a list of Chinese words/);
+  refused('Error 404: the requested document could not be found on this server, please check the address and try again later\nRequest id 8831-22\n页面不存在\n', /no column of Chinese|doesn’t look like a list of Chinese words/);
+  refused('春眠不觉晓，处处闻啼鸟。\n夜来风雨声，花落知多少。\n', /doesn’t look like a list of Chinese words.*name the columns/);
   // a plain list with no column names, and one bad line among many good ones, is still a list; so is a named column of phrases
   assert.equal(readLinkList('你好\n谢谢\n再见\nnot a word\n').words.length, 3);
   assert.equal(readLinkList('Word,Meaning\n你今天过得怎么样？,how was your day?\n我很好，谢谢。,fine thanks\n').words.length, 2);
@@ -315,7 +316,7 @@ test('the preview says what the list holds and stores nothing', () => clean(asyn
   await assert.rejects(() => previewLink(LINK, { download: () => assert.fail('must not download') }, db), (e) => e.status === 409 && e.askTrust === 'lists.example');
   assert.deepEqual(getSettings(db).linkHosts, []);
   // a yes to a site that then gives nothing (a mistyped name, a web page) is not remembered
-  await fails(() => previewLink(LINK, { trust: true, download: async () => { throw Object.assign(new Error('No computer called lists.example could be found.'), { status: 502 }); } }, db), 502, /No computer/);
+  await fails(() => previewLink(LINK, { trust: true, download: async () => { throw Object.assign(new Error('Couldn’t find lists.example. Check the link and your internet connection.'), { status: 502 }); } }, db), 502, /Couldn’t find lists\.example/);
   await fails(() => previewLink(LINK, { trust: ['lists.example'], download: play('<html>sign in</html>') }, db), 502, /web page/);
   assert.deepEqual(getSettings(db).linkHosts, []);
   const seen = await previewLink(`  ${LINK}#sheet `, { trust: ['lists.example'], download: play() }, db);
@@ -341,7 +342,7 @@ test('the preview says what the list holds and stores nothing', () => clean(asyn
   assert.equal(await nameOf('https://lists.example/'), 'lists.example');
   // a redirect to another site is followed only with a yes to that site too; both are then remembered
   const passedOn = async (_url, _etag, _modified, mayGo) => {
-    if (!mayGo('cdn.example')) throw Object.assign(new Error('passes the app on to cdn.example'), { status: 409, askTrust: 'cdn.example' });
+    if (!mayGo('cdn.example')) throw Object.assign(new Error('This link redirects to cdn.example, which you haven’t allowed.'), { status: 409, askTrust: 'cdn.example' });
     return { text: FILE, etag: '', modified: '', from: 'https://cdn.example/x.csv', sites: ['lists.example', 'cdn.example'] };
   };
   await assert.rejects(() => previewLink(LINK, { download: passedOn }, db), (e) => e.status === 409 && e.askTrust === 'cdn.example');
@@ -357,19 +358,40 @@ test('the preview says what the list holds and stores nothing', () => clean(asyn
   await fails(() => previewLink('http://lists.example/w.csv', { download: () => assert.fail('must not download') }, db), 400, /https/);
 }));
 
+test('the link of a Google Sheet, as copied from the browser, leads to the sheet as a CSV file', () => clean(async () => {
+  const id = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms', from = [];
+  const download = async (url, _etag, _modified, mayGo) => { from.push([url, mayGo('doc-08-4o-sheets.googleusercontent.com'), mayGo('evil.googleusercontent.com')]); return { text: FILE }; };
+  for (const [typed, file] of [
+    [`d/${id}/edit?usp=sharing`, `d/${id}/export?format=csv`], [`d/${id}/edit?gid=12#gid=12`, `d/${id}/export?format=csv&gid=12`],
+    ['d/e/2PACX-1v/pubhtml?gid=3&single=true', 'd/e/2PACX-1v/pub?output=csv&single=true&gid=3'], ['d/e/2PACX-1v/pub?output=csv', 'd/e/2PACX-1v/pub?output=csv'],
+  ]) {
+    const seen = await previewLink('https://docs.google.com/spreadsheets/' + typed, { trust: true, download }, db);
+    assert.equal(seen.url, 'https://docs.google.com/spreadsheets/' + file);
+    // Google sends the file from a second address of its own: the yes to Google Docs covers that one, and no other
+    assert.deepEqual(from.pop(), [seen.url, true, false]);
+  }
+  // the sheet is stored under the file's address, so the same sheet copied in two ways is one list
+  const added = await addLink(`https://docs.google.com/spreadsheets/d/${id}/edit?usp=sharing`, { name: 'Sheet', download: async () => ({ text: FILE, from: 'https://doc-08-4o-sheets.googleusercontent.com/export/x' }) }, db);
+  await fails(() => addLink(`https://docs.google.com/spreadsheets/d/${id}/view`, { name: 'Again', download }, db), 409, /already have/);
+  const row = listLists(quietDay(), db).lists.find((l) => l.id === added.id);
+  assert.deepEqual([row.sourceUrl, row.siteAgreed, row.askSite], [`https://docs.google.com/spreadsheets/d/${id}/export?format=csv`, true, null]);
+  assert.deepEqual(getSettings(db).linkHosts, ['docs.google.com']); // Google's second address is covered, not remembered
+}));
+
 test('adding asks once per site, and the list then behaves like a ready-made one', () => clean(async () => {
   const own = createNote({ hanzi: '的', english: 'my own wording' }, db);
   // a site you have not used: refused until you say so, and nothing is downloaded before that
-  await fails(() => addLink(LINK, { name: 'Class', download: () => assert.fail('must not download') }, db), 409, /not taken a list from lists\.example/);
+  await fails(() => addLink(LINK, { name: 'Class', download: () => assert.fail('must not download') }, db), 409, /You haven’t allowed lists\.example yet/);
   assert.deepEqual(getSettings(db).linkHosts, []);
   setSettings({ linkHosts: ['lists.example'] }); // what saying yes at "Look" does
   await fails(() => addLink(LINK, { name: '  ', trust: true, download: play() }, db), 400, /name/);
   await fails(() => addLink(LINK, { name: 7, trust: true, download: play() }, db), 400, /name/);
-  await fails(() => addLink(LINK, { name: 'hsk 1', trust: true, download: play() }, db), 409, /Another word list is called/); // a ready-made list's name, fetched or not
+  await fails(() => addLink(LINK, { name: 'hsk 1', trust: true, download: play() }, db), 409, /You already have a word list called/); // a ready-made list's name, fetched or not
 
   // a tag your own cards carry is not a name for a list: its cards would join your tag, and the tag could no longer be deleted
   const tagged = createNote({ hanzi: '动词', english: 'verb', tags: ['Verbs'] }, db);
-  await fails(() => addLink(LINK, { name: 'verbs', trust: true, download: () => assert.fail('must not download') }, db), 409, /already use the tag “verbs”/);
+  await fails(() => addLink(LINK, { name: 'verbs', trust: true, download: play() }, db), 409, /already use the tag “verbs”/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM word_lists').get().n, 0, 'refused, so nothing is stored');
   deleteNote(tagged.id ?? tagged, db);
   const added = await addLink(LINK, { name: '  Class\u200B  ', trust: true, download: play(FILE, { etag: '"v1"', modified: 'Mon' }) }, db);
   assert.equal(added.title, 'Class'); // the name as stored (tidied), for the page to say
@@ -388,12 +410,12 @@ test('adding asks once per site, and the list then behaves like a ready-made one
   assert.equal(shown.fetched.total, 5);
 
   // the same address twice, and the same name twice
-  await fails(() => addLink(LINK, { name: 'Other', download: play() }, db), 409, /already have the list at this address/);
+  await fails(() => addLink(LINK, { name: 'Other', download: play() }, db), 409, /You already have this list/);
   // the same address written another way is the same list: the part after # never reaches a server, and a bare ? asks nothing
   for (const same of [LINK + '#gid=0', LINK + '?', LINK + '?#x', LINK.replace('lists.example', 'LISTS.Example:443')]) {
-    await fails(() => addLink(same, { name: 'Other', download: play() }, db), 409, /already have the list at this address/);
+    await fails(() => addLink(same, { name: 'Other', download: play() }, db), 409, /You already have this list/);
   }
-  await fails(() => addLink('https://lists.example/second.csv', { name: 'class', download: play() }, db), 409, /Another word list is called/);
+  await fails(() => addLink('https://lists.example/second.csv', { name: 'class', download: play() }, db), 409, /You already have a word list called/);
   // a second list from the same site: no question this time
   const second = await addLink('https://lists.example/second.csv', { name: 'Second', download: play('Word,Meaning\n西瓜,watermelon\n') }, db);
   assert.equal(second.total, 1);
@@ -496,15 +518,15 @@ test('a linked list is asked for changes with whatever its server gives: a finge
   for (let i = 0; lines.length <= 20001; i++) lines.push(`${String.fromCodePoint(0x4e00 + Math.floor(i / 200))}${String.fromCodePoint(0x5000 + (i % 200))},word ${i}`);
   await checkLists({ download: async () => ({ text: lines.join('\n'), etag: '', modified: '' }), now: now + 6 * DAY }, db);
   const grown = listLists(now, db).lists.find((l) => l.id === bare.id).fetched;
-  assert.match(grown.checkProblem, /now has 20,001 words.*was not taken/);
+  assert.match(grown.checkProblem, /grown to 20,001 words.*update wasn’t offered/);
   assert.equal(grown.update.added, 1); // the change that was waiting before is still the one waiting
   // an address that has come to point inside your network: said on the list, your copy untouched
-  const refused = async () => { throw Object.assign(new Error('That address is on this computer or on a home or company network, not on the public internet, so the app will not go there.'), { status: 400, inside: true }); };
+  const refused = async () => { throw Object.assign(new Error('This link points to your own computer or network. The file has to be on the public internet.'), { status: 400, inside: true }); };
   await checkLists({ download: refused, now: now + 7 * DAY }, db);
-  assert.match(listLists(now, db).lists.find((l) => l.id === bare.id).fetched.checkProblem, /home or company network.*cannot be checked/);
+  assert.match(listLists(now, db).lists.find((l) => l.id === bare.id).fetched.checkProblem, /Couldn’t check for updates\. This link points to your own computer or network/);
   // a page where the file used to be
   await checkLists({ download: async () => ({ text: '<html>gone</html>', etag: '', modified: '' }), now: now + 9 * DAY }, db);
-  assert.match(listLists(now, db).lists.find((l) => l.id === bare.id).fetched.checkProblem, /address of this list no longer answers with a word list/);
+  assert.match(listLists(now, db).lists.find((l) => l.id === bare.id).fetched.checkProblem, /Couldn’t check for updates\. This link opens a web page, not a CSV file/);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM list_words WHERE list_id = ?').get(bare.id).n, 5);
 }));
 
@@ -531,11 +553,111 @@ test('a list from a link never rewords a card you already have', () => clean(asy
   await addLink('https://lists.example/second.csv', { name: 'Second', download: play('Word,Meaning\n香蕉,a yellow fruit\n的,possessive\n') }, db);
   assert.equal(card('香蕉').english, 'banana');
   assert.equal(card('的').english, 'of');
-  // a ready-made list fetched later is the checked source: its meaning replaces the linked list's, and the page says which cards changed
+  // a ready-made list fetched later leaves it alone too: the linked list gave a meaning of its own, and you may be learning it
   await fetchList('hsk-2', { download: async () => 'No.,Word,Pinyin,Meaning\n1,香蕉,xiāngjiāo,banana (HSK)\n' }, db);
-  assert.equal(card('香蕉').english, 'banana (HSK)');
-  // …and says so truthfully: the card did not "gain a meaning", it now says what the ready-made list says
-  assert.deepEqual(listLists(now, db).lists.find((l) => l.id === 'hsk-2').fetched.merged.map((m) => [m.hanzi, m.before, m.after, m.replaced]), [['香蕉', 'banana', 'banana (HSK)', true]]);
+  assert.equal(card('香蕉').english, 'banana');
+  assert.deepEqual(listLists(now, db).lists.find((l) => l.id === 'hsk-2').fetched.merged, []);
+}));
+
+test('a ready-made list replaces the dictionary’s guess on a card, and nothing else', () => clean(async () => {
+  const now = quietDay();
+  const card = (hanzi) => ({ ...db.prepare('SELECT english, needs_check AS flagged FROM notes WHERE hanzi = ?').get(hanzi) });
+  const hsk = (rows) => async () => ({ text: 'No.,Word,Pinyin,Meaning\n' + rows.map((r, i) => `${i + 1},${r}`).join('\n') + '\n', etag: `"${rows.length}"`, modified: '' });
+  const HSK1 = ['你好,nǐhǎo,hello (HSK)', '葡萄,pútao,grapes (HSK)', '香蕉,xiāngjiāo,banana (HSK)', '苹果,píngguǒ,apple (HSK)'];
+  // three words without a meaning (the dictionary's guess, marked "check") and one with its own
+  const first = await addLink(LINK, { name: 'Class', trust: true, download: play('Word,Meaning\n你好,\n葡萄,grape\n香蕉,\n西瓜,\n') }, db);
+  setSettings({ listNewPerDay: 40 });
+  feedLists(now, db);
+  assert.equal(card('你好').flagged, 1);
+  // saving a card by hand takes the "check" flag off, also with the meaning unchanged: it is no longer a guess
+  const banana = db.prepare("SELECT id, pinyin, english FROM notes WHERE hanzi = '香蕉'").get();
+  updateNote(banana.id, { hanzi: '香蕉', pinyin: banana.pinyin, english: banana.english }, db);
+  assert.deepEqual(card('香蕉'), { english: banana.english, flagged: 0 });
+  const melon = card('西瓜');
+  await fetchList('hsk-1', { download: hsk(HSK1) }, db);
+  assert.deepEqual([card('你好'), card('葡萄').english, card('香蕉').english, card('西瓜')], [{ english: 'hello (HSK)', flagged: 0 }, 'grape', banana.english, melon]);
+  // the page is told which cards were replaced
+  assert.deepEqual(listLists(now, db).lists.find((l) => l.id === 'hsk-1').fetched.merged.map((m) => [m.hanzi, m.after, m.replaced]), [['你好', 'hello (HSK)', true]]);
+  // a word that becomes a card only now takes the ready-made meaning from the start
+  await addLink('https://lists.example/late.csv', { name: 'Late', download: play('Word,Meaning\n苹果,\n') }, db);
+  feedLists(now, db);
+  assert.deepEqual(card('苹果'), { english: 'apple (HSK)', flagged: 0 });
+  // a ready-made list that gains the word later, in an update: the replacement is shown like any other change
+  await checkLists({ download: async (entry) => (entry.id === 'hsk-1' ? hsk([...HSK1, '西瓜,xīguā,watermelon (HSK)'])() : { unchanged: true }), now: now + DAY, force: true }, db);
+  assert.deepEqual(listUpdate('hsk-1', db).items.map((i) => [i.hanzi, i.card, i.cardAfter]), [['西瓜', 'updated', 'xī guā · watermelon (HSK)']]);
+  applyListUpdate('hsk-1', now + DAY, db);
+  assert.deepEqual(card('西瓜'), { english: 'watermelon (HSK)', flagged: 0 });
+  // the linked list later gives 你好 a meaning of its own: the card says what the ready-made list says, so it is kept
+  await checkLists({ download: async (entry) => (entry.url === LINK ? { text: 'Word,Meaning\n你好,hi there\n葡萄,grape\n香蕉,\n西瓜,\n', etag: '', modified: '' } : { unchanged: true }), now: now + 2 * DAY, force: true }, db);
+  assert.deepEqual(listUpdate(first.id, db).items.map((i) => [i.hanzi, i.card]), [['你好', 'kept']]);
+  applyListUpdate(first.id, now + 2 * DAY, db);
+  assert.equal(card('你好').english, 'hello (HSK)');
+}));
+
+test('a new card takes its wording from the list that makes it, however it is made', () => clean(async () => {
+  const now = quietDay();
+  const card = (hanzi) => ({ ...db.prepare('SELECT english, needs_check AS flagged FROM notes WHERE hanzi = ?').get(hanzi) });
+  // the ready-made list is added first, and has every word
+  await fetchList('hsk-1', { download: async () => 'No.,Word,Pinyin,Meaning\n1,葡萄,pútao,grape (HSK)\n2,香蕉,xiāngjiāo,banana (HSK)\n3,西瓜,xīguā,watermelon (HSK)\n4,苹果,píngguǒ,apple (HSK)\n5,草莓,cǎoméi,strawberry (HSK)\n' }, db);
+  updateList('hsk-1', { paused: true }, db); // so that every card below is made by the linked list
+  const TEACHER = 'Word,Meaning\n葡萄,grape (teacher)\n香蕉,banana (teacher)\n西瓜,watermelon (teacher)\n苹果,\n草莓,strawberry (teacher)\n';
+  const seen = await previewLink(LINK, { trust: true, download: play(TEACHER) }, db);
+  assert.equal(seen.sample[0].english, 'grape (teacher)');
+  const { id } = await addLink(LINK, { name: 'Class', trust: true, download: play(TEACHER) }, db);
+  // the check, both answers
+  judgeWord(id, '香蕉', true, now, db);
+  judgeWord(id, '西瓜', false, now, db);
+  assert.deepEqual([card('香蕉').english, card('西瓜').english], ['banana (teacher)', 'watermelon (teacher)']);
+  // "More now": the card says what the preview said, not what the list added earlier says
+  moreNow(id, now, db);
+  assert.equal(card('葡萄').english, 'grape (teacher)');
+  // the daily words: the word without a meaning takes the ready-made one, the other its own
+  db.exec('DELETE FROM notes');
+  updateList(id, { paused: false }, db);
+  setSettings({ listNewPerDay: 40 });
+  feedLists(now + DAY, db);
+  assert.deepEqual([card('葡萄'), card('苹果'), card('草莓').english], [{ english: 'grape (teacher)', flagged: 0 }, { english: 'apple (HSK)', flagged: 0 }, 'strawberry (teacher)']);
+  // and a card the ready-made list makes says what that list says
+  db.exec('DELETE FROM notes');
+  updateList(id, { paused: true }, db); updateList('hsk-1', { paused: false }, db);
+  feedLists(now + 2 * DAY, db);
+  assert.equal(card('葡萄').english, 'grape (HSK)');
+}));
+
+test('a card that follows a ready-made list keeps following it, whatever a linked list says later', () => clean(async () => {
+  const now = quietDay();
+  const card = () => ({ ...db.prepare("SELECT english, needs_check AS flagged FROM notes WHERE hanzi = '葡萄'").get() });
+  const hsk = (meaning, etag) => async (entry) => (entry.id === 'hsk-1' ? { text: `No.,Word,Pinyin,Meaning\n1,葡萄,pútao,${meaning}\n`, etag, modified: '' } : { unchanged: true });
+  const link = (meaning) => async (entry) => (entry.url === LINK ? { text: `Word,Meaning\n葡萄,${meaning}\n`, etag: '', modified: '' } : { unchanged: true });
+  // a linked list with no meaning makes the card; the ready-made list replaces the guess
+  const { id } = await addLink(LINK, { name: 'Class', trust: true, download: play('Word,Meaning\n葡萄,\n') }, db);
+  setSettings({ listNewPerDay: 40 });
+  feedLists(now, db);
+  assert.equal(card().flagged, 1);
+  await fetchList('hsk-1', { download: hsk('grape (HSK)', '"1"') }, db);
+  assert.deepEqual(card(), { english: 'grape (HSK)', flagged: 0 });
+  // the linked list gains a meaning of its own, and the update is taken in: the card says what HSK says, so it is kept
+  await checkLists({ download: link('grape (teacher)'), now: now + DAY, force: true }, db);
+  assert.deepEqual(listUpdate(id, db).items.map((i) => [i.hanzi, i.card]), [['葡萄', 'kept']]);
+  applyListUpdate(id, now + DAY, db);
+  assert.equal(card().english, 'grape (HSK)');
+  // the ready-made list corrects its meaning: the card was following it, so it takes the correction
+  await checkLists({ download: hsk('grape (HSK corrected)', '"2"'), now: now + 2 * DAY, force: true }, db);
+  assert.deepEqual(listUpdate('hsk-1', db).items.map((i) => [i.hanzi, i.card, i.cardAfter]), [['葡萄', 'updated', 'pú tao · grape (HSK corrected)']]);
+  applyListUpdate('hsk-1', now + 2 * DAY, db);
+  assert.deepEqual(card(), { english: 'grape (HSK corrected)', flagged: 0 });
+  // the other way round: a card saying what the linked list gave it follows that list, and not the ready-made one
+  db.exec('DELETE FROM notes');
+  updateList('hsk-1', { paused: true }, db);
+  feedLists(now + 3 * DAY, db);
+  assert.equal(card().english, 'grape (teacher)');
+  await checkLists({ download: hsk('grape (HSK again)', '"3"'), now: now + 4 * DAY, force: true }, db);
+  assert.deepEqual(listUpdate('hsk-1', db).items.map((i) => [i.hanzi, i.card]), [['葡萄', 'edited']]);
+  applyListUpdate('hsk-1', now + 4 * DAY, db);
+  await checkLists({ download: link('grape (new teacher)'), now: now + 5 * DAY, force: true }, db);
+  assert.deepEqual(listUpdate(id, db).items.map((i) => [i.hanzi, i.card]), [['葡萄', 'updated']]);
+  applyListUpdate(id, now + 5 * DAY, db);
+  assert.equal(card().english, 'grape (new teacher)');
 }));
 
 test('a word that leaves one linked list keeps its card, even if another linked list has the word', () => clean(async () => {
@@ -580,11 +702,11 @@ test('what is wrong with a list’s source is said on the list, and forgotten wi
   const old = () => db.prepare('UPDATE word_lists SET checked_at = ?').run(now - DAY);
   old();
   // the file is gone: a server answered "not found". That is not being offline, so the background check says it too
-  const gone = async () => { throw Object.assign(new Error('There is no file at that address (the server answered "not found").'), { status: 502, answered: true }); };
+  const gone = async () => { throw Object.assign(new Error('There’s no file at this link.'), { status: 502, answered: true }); };
   await checkLists({ download: gone, now }, db);
-  assert.match(state().checkProblem, /no file at that address.*cannot be checked/);
+  assert.match(state().checkProblem, /Couldn’t check for updates\. There’s no file at this link\./);
   // really offline: the background check stays quiet, a check you asked for says so
-  const offline = async () => { throw Object.assign(new Error('The list could not be downloaded from that address.'), { status: 502 }); };
+  const offline = async () => { throw Object.assign(new Error('Couldn’t reach lists.example. Check your internet connection and try again.'), { status: 502 }); };
   removeList(added.id, db);
   const again = await addLink(LINK, { name: 'Class', download: play(FILE, { etag: '"v1"' }) }, db);
   assert.equal(state().checkProblem, null); // the same address added again starts clean
@@ -592,15 +714,60 @@ test('what is wrong with a list’s source is said on the list, and forgotten wi
   await checkLists({ download: offline, now: now + HOUR }, db);
   assert.equal(state().checkProblem, null);
   await checkLists({ download: offline, now: now + HOUR, force: true }, db);
-  assert.match(state().checkProblem, /could not be reached/);
+  assert.match(state().checkProblem, /Couldn’t reach lists\.example\. Check your internet connection/);
   // the address now passes the app on to a site you never agreed to: not followed, and said
-  const passedOn = async () => { throw Object.assign(new Error('passes on'), { status: 409, askTrust: 'tracker.example' }); };
+  const passedOn = async () => { throw Object.assign(new Error('This link redirects to tracker.example, which you haven’t allowed.'), { status: 409, askTrust: 'tracker.example' }); };
   await checkLists({ download: passedOn, now: now + 2 * HOUR, force: true }, db);
-  assert.match(state().checkProblem, /passes the app on to tracker\.example.*did not follow/);
+  assert.match(state().checkProblem, /Couldn’t check for updates\. This link redirects to tracker\.example, which you haven’t allowed/);
   // a file that has become too long to be a list
   await checkLists({ download: async () => ({ text: 'Word\n' + '你好\n'.repeat(50001), etag: '', modified: '' }), now: now + 3 * HOUR, force: true }, db);
-  assert.match(state().checkProblem, /no longer answers with a word list.*more than 50,000 lines/);
+  assert.match(state().checkProblem, /Couldn’t check for updates\. This file is too long for a word list\. The limit is 50,000 lines/);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM list_words WHERE list_id = ?').get(again.id).n, 5); // your copy untouched throughout
+}));
+
+test('a list you removed can be added again under its name, though cards you already had carry its tag', () => clean(async () => {
+  setSettings({ linkHosts: ['lists.example'] });
+  const mine = createNote({ hanzi: '草莓', english: 'strawberry (my card)' }, db); // a card of your own for a word of the list
+  const first = await addLink(LINK, { name: 'Fruit', download: play() }, db);
+  const tagsOf = (id) => getNote(id.id ?? id, db).tags.map((t) => t.name ?? t);
+  assert.deepEqual(tagsOf(mine), ['Fruit'], 'your card joined the list, and so carries its tag');
+  removeList(first.id, db);
+  assert.deepEqual(tagsOf(mine), ['Fruit'], 'and keeps it when the list goes');
+  const again = await addLink(LINK, { name: 'Fruit', download: play() }, db);
+  assert.equal(again.title, 'Fruit');
+  // the name the preview proposes is not pushed away by those cards either
+  removeList(again.id, db);
+  const tagged = createNote({ hanzi: '苹果', english: 'apple', tags: ['my words'] }, db); // not on the list: a tag of yours
+  assert.equal((await previewLink(LINK, { download: play() }, db)).name, 'my words 2');
+  deleteNote(tagged.id ?? tagged, db);
+  deleteNote(mine.id ?? mine, db);
+}));
+
+test('a site whose name has an underscore, or is written in numbers, can be remembered', () => clean(async () => {
+  for (const [address, site] of [['https://my_files.example.org/w.csv', 'my_files.example.org'], ['https://[2606:4700:4700::1111]/w.csv', '[2606:4700:4700::1111]']]) {
+    const added = await addLink(address, { name: 'From ' + site.slice(0, 8), trust: true, download: play() }, db);
+    assert.ok(getSettings(db).linkHosts.includes(site), site);
+    assert.equal(listLists(Date.now(), db).lists.find((l) => l.id === added.id).siteAgreed, true);
+  }
+  assert.throws(() => setSettings({ linkHosts: ['a b'] }), { status: 400 });
+  assert.throws(() => setSettings({ linkHosts: ['https://x.example/'] }), { status: 400 });
+}));
+
+test('a linked list is asked about only at a site you allowed: forgetting the site stops the checks, “Allow” starts them again', () => clean(async () => {
+  const added = await addLink(LINK, { name: 'Class', trust: true, download: play(FILE, { etag: '"v1"' }) }, db);
+  const state = () => listLists(Date.now(), db).lists.find((l) => l.id === added.id);
+  let asked = 0;
+  const source = async () => { asked++; return { unchanged: true }; };
+  await checkLists({ download: source, force: true }, db);
+  assert.deepEqual([asked, state().siteAgreed], [1, true]);
+  forgetSite('lists.example', db);
+  await checkLists({ download: source, force: true }, db);
+  assert.deepEqual([asked, state().siteAgreed], [1, false], 'nothing is sent to a site you told the app to forget');
+  // only the site of a list you have can be allowed this way
+  assert.throws(() => allowSite('elsewhere.example', db), { status: 404 });
+  assert.deepEqual(allowSite('lists.example', db).sites, ['lists.example']);
+  await checkLists({ download: source, force: true }, db);
+  assert.deepEqual([asked, state().siteAgreed], [2, true]);
 }));
 
 test('two lists given the same name at the same moment: one is refused', () => clean(async () => {
@@ -611,7 +778,7 @@ test('two lists given the same name at the same moment: one is refused', () => c
     addLink('https://lists.example/two.csv', { name: 'same', download: slow('Word,Meaning\n香蕉,banana\n') }, db),
   ]);
   assert.deepEqual(both.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
-  assert.match(both.find((r) => r.status === 'rejected').reason.message, /Another word list is called/);
+  assert.match(both.find((r) => r.status === 'rejected').reason.message, /You already have a word list called/);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM word_lists').get().n, 1);
 }));
 

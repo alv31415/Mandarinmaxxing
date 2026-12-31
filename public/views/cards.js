@@ -49,14 +49,14 @@ export async function cardsView(ctx) {
     if (!tags.some((t) => t.id === tag)) tag = 0; // the selected tag was deleted
     if (!tags.length) {
       fill(tagBar, h('span', { class: 'muted small' },
-        'No tags yet. Open a card to give it one, for example “colours” or “top 100”.'));
+        'No tags yet. Open a card to add one, such as “food” or “travel”.'));
       return;
     }
     const chip = (id, label) => pickChip(id === tag, label, { onclick: () => selectTag(id) });
     const current = tags.find((t) => t.id === tag);
     const actions = !current ? null : h('span', { class: 'row tag-actions' },
       h('a', {
-        class: 'btn quiet', href: '#/discover?tag=' + current.id, title: 'Ask an AI for more cards that belong in this tag',
+        class: 'btn quiet', href: '#/discover?tag=' + current.id, title: 'Get AI suggestions for this tag',
       }, 'Suggest more'),
       h('button', { class: 'btn quiet', onclick: () => renameTag(current) }, 'Rename'),
       h('button', { class: 'btn quiet danger', onclick: () => deleteTag(current) }, 'Delete tag'));

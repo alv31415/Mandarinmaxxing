@@ -63,7 +63,7 @@ export function opinionBar({ kind, text, context = '', question = 'Did this help
       // the page behind may listen for keys (space and 1–4 on the Review page): typing here is not for it
       onkeydown: (e) => {
         e.stopPropagation();
-        if (isSubmitEnter(e) && !e.repeat) { e.preventDefault(); save(choosing, reason.value); } // not the Enter that confirms Chinese input
+        if (isSubmitEnter(e)) { e.preventDefault(); save(choosing, reason.value); } // not the Enter that confirms Chinese input
         if (e.key === 'Escape' && !composing(e)) { choosing = 0; draw(); }
       },
       onkeyup: (e) => e.stopPropagation(), onkeypress: (e) => e.stopPropagation(),

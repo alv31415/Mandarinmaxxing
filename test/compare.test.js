@@ -4,7 +4,7 @@
 // Run all tests with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -124,6 +124,16 @@ test('a recorded comparison whose commit no longer exists is ignored, not truste
   const r = compare({ here, there, nearly: [], design: ['lib/a.js'], mark: { here: start.here, sibling: '0'.repeat(40) } });
   assert.equal(r.since, null);
   assert.equal(r.changed.length, 1); // back to showing every file
+});
+
+test('comparing writes nothing in the other app, not even in its git folder', (t) => {
+  const { here, there } = twoApps(t, { 'lib/a.js': 'a' }, { 'lib/a.js': 'a' });
+  // the same text with a new date: an ordinary `git status` would note that in .git/index
+  utimesSync(path.join(there, 'lib/a.js'), new Date(2020, 0, 1), new Date(2020, 0, 1));
+  const index = () => readFileSync(path.join(there, '.git', 'index'));
+  const before = index();
+  compare({ here, there, nearly: [], design: ['lib/a.js'] });
+  assert.ok(index().equals(before));
 });
 
 test('a folder that is not a git repository still gets its nearly identical files compared', (t) => {

@@ -17,6 +17,9 @@ import { fetchList, addLink, listLists, checkLists, allowSite, listChanges, repa
 import { previewBackup, uploadBackup, earlierDecks, bringBack } from '../lib/backup.js';
 
 const db = openDb(), earlier = path.join(process.env.MANDARIN_DATA_DIR, 'earlier');
+// An upload is unpacked in the computer's temporary folder. Here that is this file's own throwaway folder: in the shared
+// one, the test that nothing is left behind would also see the uploads of test files running at the same time.
+process.env.TMPDIR = process.env.MANDARIN_DATA_DIR;
 afterEach(() => rmSync(earlier, { recursive: true, force: true }));
 
 /** Every row of every table, to compare whole decks. (The settings by name: the row with the sites you allowed is put back last, and order means nothing there.) */

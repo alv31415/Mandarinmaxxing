@@ -129,7 +129,9 @@ These live under `public/` because a browser can only load files from that folde
 | `public/shared/feedback.js` | Where the feedback buttons on the Help page lead: the repository's address, and the text a new issue starts with |
 | `.github/ISSUE_TEMPLATE/` | The two questionnaires GitHub offers when someone opens an issue there |
 | `scripts/polish.js` | Pinyin correction with the AI. Says how many cards it would send and asks first; only touches pinyin that is still the dictionary's guess; saves a copy of the deck before changing it; sends each card once, however often it is run |
-| `scripts/record-demo.js` | Films the tour shown in the README (`docs/demo.mp4` and `docs/demo.gif`) by clicking through the app on a throwaway example deck. It goes through the pages in the order of the menu. Needs ffmpeg, Chrome and the internet (it downloads the HSK 1 list as the app does); run it again after changing how the app looks |
+| `scripts/record-demo.js` | Films the tour shown in the README (`docs/demo.mp4` and `docs/demo.gif`) by clicking through the app on a throwaway example deck. It goes through the pages in the order of the menu. Needs ffmpeg, Chrome and the internet (it downloads the HSK 1 list as the app does) |
+| `scripts/check-pages.js` | `npm run check-pages`: opens every page in a real Chrome and reports what is wrong with it (see "Debugging") |
+| `scripts/browser.js` | How those two find Chrome and drive it |
 | `scripts/sandbox.js` | Running a safe test copy of the app |
 | `scripts/compare-sibling.js`, `scripts/shared-files.js` | `npm run compare`: what differs from the sibling app, Spanishmaxxing, in the files the two share (see "The sibling app" below). The second file is the list of those files |
 | `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |
@@ -759,6 +761,7 @@ When you have read the changes and carried over what needed it, `npm run compare
 - **See what the server returns** by opening an API address directly, for example <http://localhost:4747/api/stats>.
 - **Inspect the data** with `sqlite3 data/user.db`.
 - **Check you broke nothing** with `npm test`. The tests run against a temporary copy and never touch your cards, and the AI is switched off for them, so they cost nothing.
+- **Check the pages** with `npm run check-pages` after changing how one looks or works. The tests above never draw a page; this opens each one in a real Chrome, in light and dark, on a wide and a narrow window, and names those with an error, a failed request, text that was never filled in ("undefined") or something wider than the window. It finds the pages through the menus, so a new page is included by itself. One that no menu leads to has to be added at the end of `scripts/check-pages.js`.
 - **A message popped up at the bottom of the page**: that is a request the server refused or could not complete. The same message, with more detail, is in the browser console; if the terminal also printed an error, it is a bug on the server side.
 - **Find which file draws something** by its text: search the `public/` folder for the words you see on screen.
 - **After editing server code**, stop and restart `npm start`. Changes to files in `public/` only need a page reload.

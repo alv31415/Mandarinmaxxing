@@ -64,9 +64,13 @@ export function diffLines(here, there) {
   return out;
 }
 
-/** Runs git in a folder and gives back what it printed, or null if it failed (the folder is not a git repository, say). */
+/**
+ * Runs git in a folder and gives back what it printed, or null if it failed (the folder is not a git repository, say).
+ * `git status` normally also saves what it learnt in the repository's own index file. GIT_OPTIONAL_LOCKS=0
+ * tells it not to: the other app is only read, and a commit being made there at that moment is not disturbed.
+ */
 function git(dir, ...args) {
-  const r = spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+  const r = spawnSync('git', args, { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
   return r.status === 0 ? r.stdout.trim() : null;
 }
 

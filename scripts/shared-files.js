@@ -6,7 +6,8 @@
 // lists and shows where the two apps stand.
 //
 // This file is the same, letter for letter, in both apps. So it only names files that exist in
-// both, under the same path. A file that one app alone has (tones here, verbs there) is not listed.
+// both, under the same path. A file that one app alone has (lib/tones.js in Mandarinmaxxing,
+// lib/practice.js in Spanishmaxxing) is not listed.
 // When a file is added to both apps, add it to one of the lists: the comparison says so when a
 // file both apps have is in neither.
 
@@ -40,6 +41,8 @@ export const NEARLY_IDENTICAL = [
   'public/ui/tags.js',
   'public/ui/tree.js',
   'public/views/add.js',
+  'scripts/browser.js',
+  'scripts/check-pages.js',
   'scripts/compare-sibling.js',
   'scripts/download.js',
   'scripts/libraries.js',

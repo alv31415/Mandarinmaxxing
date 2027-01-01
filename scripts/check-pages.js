@@ -1,0 +1,187 @@
+// Opens every page of the app in a real browser and says what is wrong with any of them.
+//
+//   npm run check-pages
+//
+// Run it after changing how a page looks or works. It takes under a minute, and needs Chrome (see
+// browser.js). Each page is opened four times: light and dark, as wide as a computer and as narrow as a phone.
+// A page fails when
+//   - its code throws an error, or prints one in the browser's console
+//   - something it asks the server for fails. "Not found" is an ordinary answer from /api (a card
+//     that was deleted, say), but not for a file of the page itself
+//   - it shows text that was never filled in: "undefined", "NaN" or "[object Object]"
+//   - something is wider than the window
+// Then it is named, and the script ends with code 1. It looks at no colours and presses no buttons
+// that change anything, so a page that passes can still be wrong: this does not replace trying it.
+//
+// The deck is a throwaway one in a temporary folder, the AI is off and the word list is a pretend
+// one, so nothing is sent anywhere and your own cards are never touched.
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { findChrome, openBrowser, sleep, throwaway } from './browser.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DAY = 86_400_000;
+const LOOKS = [['light', 1100], ['dark', 1100], ['light', 390], ['dark', 390]]; // 390: a phone
+const chrome = findChrome();
+
+const tmp = throwaway('mandarin-pages-');
+
+// ---------- the app, with something to show on every page ----------
+Object.assign(process.env, {
+  MANDARIN_DATA_DIR: tmp, MANDARIN_REF_DB: path.join(ROOT, 'data', 'reference.db'), MANDARIN_ENV_FILE: path.join(tmp, 'none.env'),
+  MANDARIN_NO_AI: '1', MANDARIN_NO_BROWSER: '1', MANDARIN_NO_LIST_CHECK: '1',
+});
+const { start } = await import('../server.js'); // imported only now, so it sees the variables set above
+const { openDb, setSettings } = await import('../lib/db.js');
+const { addStarterDeck } = await import('../lib/starter.js');
+const { answer } = await import('../lib/scheduler.js');
+const { answerTone } = await import('../lib/tones.js');
+const { createText } = await import('../lib/texts.js');
+const { addLink } = await import('../lib/wordlists.js');
+const { playNetwork } = await import('../lib/link.js');
+
+addStarterDeck();
+// listening: listening cards are off for a new deck; with them on, their pages have something to show.
+// listNewPerDay: so few that most of the pretend list below is still waiting, and the second pass of its check (?rest=1) has words to ask about.
+setSettings({ autoSpeak: false, listening: true, listNewPerDay: 2 });
+const note = (hanzi) => openDb().prepare('SELECT id FROM notes WHERE hanzi = ?').get(hanzi).id;
+const card = (hanzi) => openDb().prepare("SELECT id FROM cards WHERE note_id = ? AND direction = 'zh2en'").get(note(hanzi)).id;
+answer(card('我说中文'), 4, { now: Date.now() - 45 * DAY }); // the longest overdue, so Review shows it first
+answer(card('中国'), 4, { now: Date.now() - 40 * DAY });
+answer(card('中国人'), 4, { now: Date.now() - DAY });
+answerTone({ pair: '2+4', heard: '2+4', word: '学校' }, { now: Date.now() - 40 * DAY });
+const text = createText({ title: '静夜思', lines: [
+  { hanzi: '床前明月光', pinyin: 'chuáng qián míng yuè guāng', english: 'Before my bed, the bright moonlight' },
+  { hanzi: '疑是地上霜', pinyin: 'yí shì dì shàng shuāng', english: 'I take it for frost on the ground' },
+] });
+// lib/link.js is given a pretend internet that answers every address with this list. 客气 and 西瓜
+// are in the deck inside longer cards, so the check of the list has something to ask about.
+const WORDS = 'Word,Pinyin,Meaning\n客气,kè qi,polite\n西瓜,xī guā,watermelon\n服务员,fú wù yuán,waiter\n账单,zhàng dān,bill\n'
+  + '小费,xiǎo fèi,tip\n甜点,tián diǎn,dessert\n菜单,cài dān,menu\n筷子,kuài zi,chopsticks\n勺子,sháo zi,spoon\n';
+playNetwork({ resolve: async () => [{ address: '93.184.216.34', family: 4 }], request: async () => ({ status: 200, headers: {}, body: Buffer.from(WORDS) }) });
+const list = await addLink('https://lists.example/words.csv', { name: 'My list', placement: true, trust: true });
+const server = await start(0); // 0: any free port, so it can run while the app is open
+const home = `http://localhost:${server.address().port}`;
+
+// ---------- the browser, and what it reports ----------
+const { send, run, until, press, on } = await openBrowser({ chrome, dir: path.join(tmp, 'chrome'), width: 1100, height: 900 });
+let found = new Set();      // what is wrong with the page being looked at
+const asked = new Map();    // requests that have no answer yet: id -> address
+let quietSince = Date.now(); // when the last request ended
+const ended = (id) => { asked.delete(id); quietSince = Date.now(); };
+const shortened = (url) => url.replace(home, '');
+on('Runtime.exceptionThrown', ({ exceptionDetails: e }) => found.add('error: ' + (e.exception?.description || e.text).split('\n')[0]));
+on('Runtime.consoleAPICalled', ({ type, args }) => { if (type === 'error') found.add('error in the console: ' + args.map((a) => a.description ?? a.value).join(' ').split('\n')[0]); });
+on('Network.requestWillBeSent', ({ requestId, request }) => asked.set(requestId, request.url));
+on('Network.responseReceived', ({ requestId, response: { status, url } }) => {
+  ended(requestId); // an answer has begun, which is enough: one whose text the page never reads is not reported as finished
+  if (status >= 500 || (status >= 400 && !shortened(url).startsWith('/api/'))) found.add(`${shortened(url)} answered ${status}`);
+});
+on('Network.loadingFailed', ({ requestId, errorText, canceled }) => {
+  if (!canceled) found.add(`no answer from ${shortened(asked.get(requestId) ?? 'the server')} (${errorText})`);
+  ended(requestId);
+});
+for (const part of ['Page', 'Runtime', 'Network']) await send(part + '.enable');
+
+/** Waits until the page has asked for nothing for a moment: then it has drawn what it is going to draw. */
+async function settled() {
+  const deadline = Date.now() + 10_000;
+  quietSince = Date.now();
+  while (asked.size || Date.now() - quietSince < 150) {
+    if (Date.now() > deadline) {
+      found.add('no answer after 10 seconds from ' + [...asked.values()].map(shortened).join(', '));
+      asked.clear(); // said once, for this page, and not again for every page after it
+      return;
+    }
+    await sleep(20);
+  }
+}
+
+/** Runs inside the page: opens what is collapsed. Returns how many it opened (one may hold another). */
+function openSections() {
+  const closed = [...document.querySelectorAll('details:not([open])')].filter((d) => d.offsetParent);
+  for (const d of closed) d.open = true;
+  return closed.length;
+}
+
+/** Runs inside the page: what is not filled in, and what is too wide. Returns a list of sentences. */
+function lookAt() {
+  const problems = [], width = document.documentElement.clientWidth;
+  const typed = [...document.querySelectorAll('input, textarea')].map((e) => `${e.value} ${e.placeholder}`);
+  const tips = [...document.querySelectorAll('[title], [data-tip], [aria-label]')].map((e) => `${e.title} ${e.dataset.tip ?? ''} ${e.ariaLabel ?? ''}`);
+  for (const text of [document.body.innerText, ...typed, ...tips]) {
+    const at = text.search(/\bundefined\b|\bNaN\b|\[object /);
+    if (at >= 0) problems.push('text not filled in: “' + text.slice(Math.max(0, at - 25), at + 25).replace(/\s+/g, ' ').trim() + '”');
+  }
+  const name = (e) => e.tagName.toLowerCase() + [...e.classList].map((c) => '.' + c).join('');
+  // A part that scrolls sideways by itself (a big tree, a wide table) may hold something wider than the window.
+  const scrolls = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== 'visible') return true; return false; };
+  const wide = [...document.body.querySelectorAll('*')].filter((e) => {
+    const box = e.getBoundingClientRect();
+    return box.width && box.height && (box.right > width + 1 || box.left < -1) && !scrolls(e);
+  });
+  if (wide.length) problems.push(`wider than the window (${width}): ${[...new Set(wide.map(name))].slice(0, 4).join(', ')}`);
+  else if (document.documentElement.scrollWidth > width) problems.push(`the page can be scrolled sideways (${document.documentElement.scrollWidth} in a window of ${width})`);
+  const panel = document.querySelector('#panel'); // the side panel scrolls up and down, so it is measured by itself
+  if (panel && panel.scrollWidth > panel.clientWidth) problems.push(`the side panel holds something wider than itself (${panel.scrollWidth} in ${panel.clientWidth})`);
+  return problems;
+}
+
+let looks = 0, failed = 0;
+/** Brings a page (or a state of one) on screen with `go`, then looks at it. */
+async function check(name, go) {
+  found = new Set();
+  try {
+    await go();
+    await settled();
+    while (await run(`(${openSections})()`)) await settled();
+    for (const problem of await run(`(${lookAt})()`)) found.add(problem);
+  } catch (e) { found.add(e.message.split('\n')[0]); }
+  looks++;
+  if (!found.size) return;
+  failed++;
+  console.log(`✖ ${name}`);
+  for (const problem of found) console.log(`    ${problem}`);
+}
+
+// ---------- every page, in every look ----------
+for (const [scheme, width] of LOOKS) {
+  const look = `(${scheme}, ${width} wide)`;
+  const visit = (address) => check(`${address} ${look}`, async () => {
+    // The app keeps the old page on screen until the new one is ready, and then puts a new <main> in its place.
+    // So the old one is marked, and the page has arrived when there is a <main> without the mark.
+    await run(`document.querySelector('main').dataset.old = '1'; location.hash = ${JSON.stringify(address)}`);
+    await until("document.querySelector('main:not([data-old])')");
+  });
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+
+  // Review comes first, opened afresh, so that the files of the app itself are asked for again each time.
+  await check(`#/review ${look}`, async () => {
+    await send('Page.navigate', { url: 'about:blank' });
+    await send('Page.navigate', { url: home + '/#/review' });
+    await until("document.querySelector('.card .big')");
+  });
+  await check(`#/review, with the answer and the breakdown ${look}`, async () => {
+    await press(' ');
+    await until("document.querySelector('.grades')");
+    await press('b');
+    await until("document.querySelector('.tree')");
+  });
+  await check(`#/review, with the side panel ${look}`, async () => {
+    await run("document.querySelector('.tree .node').click()");
+    await until("document.querySelector('#panel .glyph')");
+  });
+
+  // The addresses are read from the menus themselves, so a page added later is looked at too.
+  const links = (menu) => run(`[...document.querySelectorAll('${menu} a')].map((a) => a.getAttribute('href'))`);
+  for (const address of await links('#nav')) {
+    if (address !== '#/review') await visit(address);
+    if (address === '#/settings') for (const group of await links('.settings .side')) await visit(group);
+  }
+  // and the pages no menu leads to
+  for (const address of [`#/note/${note('中国')}`, `#/text/${text.id}`, `#/check/${list.id}`, `#/check/${list.id}?rest=1`]) await visit(address);
+}
+
+console.log(failed ? `${failed} of ${looks} looks at a page found something wrong.` : `Every page is fine: ${looks} looks, in light and dark, on a wide and a narrow window.`);
+process.exit(failed ? 1 : 0);

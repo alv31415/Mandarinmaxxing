@@ -214,6 +214,8 @@ The sandbox uses your real API keys, so AI requests cost money unless you add `-
 
 To run the tests, use `npm test`. You'll need to have started the app once, so the dictionary is there.
 
+To check how the pages look, use `npm run check-pages`. It opens every page in light and dark, on a wide and a narrow window, and tells you which ones have an error or don't fit. It takes less than a minute and needs Chrome.
+
 ## Troubleshooting
 
 - **No pinyin, breakdowns or suggestions.** The dictionary is missing. Stop the app, run `bash install.sh` in its folder and start it again.
@@ -251,7 +253,7 @@ Feel free to fork this project and make it your own, for another language, anoth
 - [How it works](docs/HOW_IT_WORKS.md) explains the code, and where to change what.
 - It's plain JavaScript, with no framework or build step.
 - [Spanishmaxxing](https://github.com/alv31415/Spanishmaxxing) started as a copy of this project. With both folders side by side, `npm run compare` shows where the two differ in the files they share.
-- Use `npm run sandbox` to try your changes and `npm test` to check them.
+- Use `npm run sandbox` to try your changes, and `npm test` and `npm run check-pages` to check them.
 - In your fork, change `REPO` in [public/shared/feedback.js](public/shared/feedback.js) so feedback goes to you.
 
 The [licence](LICENSE) allows all of this, as long as you keep the copyright notice and licence text.

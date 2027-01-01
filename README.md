@@ -146,7 +146,7 @@ Cards you already have are skipped, so it's safe to run twice. For cards from an
 
 | Page | What it's for |
 |---|---|
-| **Review** | Study the cards that are due. |
+| **Review** | Study the cards that are due. A review is there from 04:00 on the day it's due. |
 | **Cards** | Search, edit and tag your cards. |
 | **Add** | Add a word or phrase, or [import a file](#many-cards-from-a-file). |
 | **Texts** | Learn a poem, song or dialogue by heart, line by line. |
@@ -167,7 +167,7 @@ Word,Pinyin,Meaning
 ```
 
 - **Columns.** Only **Word** (or `Chinese`, `Hanzi`, `中文`) is required. **Pinyin**, **Meaning**, **Notes** and **Tags** (separated by `;`) are optional and can be in any order. If there are no column names, the app assumes Chinese, pinyin, meaning.
-- **Preview.** You'll see which cards will be added, and why any will be skipped, before you confirm.
+- **Preview.** You'll see which cards will be added, and why any will be skipped, before you confirm. It also points out rows with more fields than the file has columns. That usually means a meaning has a comma in it and needs double quotes around it, as in the third line above.
 - **Missing pinyin and meanings** come from the dictionary, and the meanings are marked for you to check.
 - **Pinyin** can be written as `píng guǒ`, `píngguǒ` or `ping2 guo3`. If it doesn't fit the characters, the dictionary's is used instead.
 
@@ -178,7 +178,7 @@ Files can be up to 20 MB.
 **Discover** has the word lists of the HSK syllabus (2025 edition), from HSK 1 to HSK 7–9: 11,000 words with short meanings by [Pandarin](https://pandarin.me). They haven't been checked word by word for this app, so edit a card if its meaning looks wrong.
 
 - **A few words a day.** You'll get new words from a list each day, starting with the most common: about 5 a day, which you can change in Settings. Press **More now** to add ten more.
-- **Tags.** Each card is tagged with its list, so you can review a list on its own.
+- **Tags.** Each card is tagged with its list, so you can review a list on its own. The tag belongs to the list: if you already use a tag called HSK 1 for other cards, rename it before adding that list.
 - **Meanings by level.** Some words gain a meaning at a higher level: 只 is "measure word for animals" in HSK 1 and "only" in HSK 3. When you add the higher list, its meaning joins the card you have, unless you've edited that card.
 - **Skip what you know.** With **Check what I already know first**, the app shows you words you've probably met. The ones you know are set aside, and come back once in about three weeks to make sure.
 - **Updates.** If a list is updated, you'll see what changed on **Discover** and can choose whether to accept it. Cards you made or edited never change.

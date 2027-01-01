@@ -32,7 +32,27 @@ const FIRST_LINE_USED = 'The first line was read as column names. If it’s a ca
  */
 export const firstLineDoubt = (seen) => (!seen.headerless && !seen.columns.meaning && HAN.test(seen.columns.word ?? '') ? FIRST_LINE_USED : '');
 
+const SEPARATORS = { ',': 'comma', ';': 'semicolon', '\t': 'tab' };
+const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : String(items[0]));
+/**
+ * In the same previews: some rows have more fields than the file has columns, so part of them was not read
+ * where it belongs. Returns the sentence that says which, or '' when there is no such row.
+ *   extra  what the server found: { count, rows, separator } (readTable in lib/csv.js)
+ *   unit   what the preview numbers its rows by, so that the sentence and the table say the same: 'line' or 'row'
+ */
+export function extraFields(extra, unit = 'line') {
+  if (!extra?.count) return '';
+  const mark = SEPARATORS[extra.separator] ?? 'comma', one = extra.count === 1;
+  const Unit = unit[0].toUpperCase() + unit.slice(1), more = 'more fields than the file has columns';
+  const which = one ? `${Unit} ${extra.rows[0]} has ${more}`
+    : extra.count > extra.rows.length ? `${extra.count.toLocaleString('en')} ${unit}s have ${more} (the first are ${unit}s ${listed(extra.rows)})`
+      : `${Unit}s ${listed(extra.rows)} have ${more}`;
+  return `${which}, so part of ${one ? 'it' : 'them'} may be missing or in the wrong place. If a field has a ${mark} in it, put double quotes around that field.`;
+}
+
 export const offline = (site) => `Couldn’t reach ${site}. Check your internet connection and try again.`;
+/** A ready-made list is not at its address any more. Only a newer version of the app can know where it went. */
+export const LIST_MOVED = 'This word list has moved. Check for an app update.';
 export const LIST_UNREADABLE = 'This word list couldn’t be read. Its format may have changed, so check for an app update.';
 /** A linked list whose site you haven't said yes to: nothing is asked of that site. The page puts an “Allow” button beside it. */
 export const notAllowed = (site) => `This list isn’t checked for updates, because you haven’t allowed ${site}.`;

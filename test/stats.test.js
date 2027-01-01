@@ -65,6 +65,12 @@ test('the Stats page counts what this deck holds, number by number', () => {
   assert.deepEqual(s.radicals.map((r) => [r.ch, r.count, r.chars]), [['木', 2, ['桌', '椅']], ['犭', 2, ['狗', '猫']], ['子', 1, ['子']]]);
   assert.deepEqual(s.components.slice(0, 2).map((c) => [c.ch, c.count]), [['一', 3], ['丨', 2]]);
   assert.ok(s.components.every((c, i, all) => i === 0 || all[i - 1].count >= c.count), 'the commonest component first');
+  // "Due" beside a tag counts a review for the whole of its day, as Review does, and a card being learnt from its minute
+  const dueIn = (name) => stats(now).tags.find((x) => x.name === name).due;
+  set(dog, 2, now + 3 * 3600000);
+  assert.equal(dueIn('动物'), 1, 'a review due at three this afternoon is due today');
+  set(dog, 1, now + 3 * 3600000);
+  assert.equal(dueIn('动物'), 0, 'a card being learnt is not due until then');
   // HSK: the four words are all on the lists, so four are known in all, out of thousands
   assert.equal(s.hsk[0].level, 1);
   assert.equal(s.hsk.reduce((sum, level) => sum + level.known, 0), 4);

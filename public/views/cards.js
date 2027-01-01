@@ -63,9 +63,9 @@ export async function cardsView(ctx) {
     fill(tagBar, chip(0, 'All'), tags.map((t) => chip(t.id, `${t.name} ${t.count}`)), actions);
   }
 
-  /** Where a note is in its life: never studied, partly studied, due, or the time until it is due. */
+  /** Where a note is in its life: never studied, partly studied, due, or the time until it is due. Only the cards you study count (Settings). */
   function status(note) {
-    if (note.max_state === 0) return 'new';        // none of its cards studied
+    if (!note.max_state) return 'new';             // none of its cards studied
     if (note.min_state === 0) return 'started';    // some of its cards studied, some still new
     return note.next_due <= Date.now() ? 'due' : fmtDue(note.next_due);
   }

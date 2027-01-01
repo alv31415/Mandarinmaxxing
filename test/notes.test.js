@@ -2,9 +2,11 @@
 // Run all tests with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withNotes } from './helpers.js'; // first: it points the app at a throwaway data folder
-import { createNote, getNote } from '../lib/notes.js';
-import { counts } from '../lib/scheduler.js';
+import { MIN, withNotes, quietDay } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { createNote, getNote, listNotes } from '../lib/notes.js';
+import { getSettings, setSettings, LOOKALIKE_MARK } from '../lib/db.js';
+import { checkTyped } from '../public/shared/pinyin.js';
+import { counts, dayStart } from '../lib/scheduler.js';
 import { offlineSuggestions } from '../lib/suggest.js';
 import { stats } from '../lib/stats.js';
 
@@ -63,7 +65,7 @@ test('look-alike cards kept from an older version can still be edited', async ()
   const db = openDb();
   const a = createNote({ hanzi: '双胞胎', english: 'twins' });
   // an older version allowed this second card; put it in the way it would have been stored
-  const b = Number(db.prepare("INSERT INTO notes(hanzi, card_key, pinyin, english, created_at) VALUES('双胞胎！', '双胞胎#legacy', 'x', 'twins!', 0)").run().lastInsertRowid);
+  const b = Number(db.prepare("INSERT INTO notes(hanzi, card_key, pinyin, english, created_at) VALUES('双胞胎！', ?, 'x', 'twins!', 0)").run('双胞胎' + LOOKALIKE_MARK + 'legacy').lastInsertRowid);
   try {
     assert.equal(updateNote(a, { english: 'a pair of twins' }).english, 'a pair of twins');
     assert.deepEqual(updateNote(b, { tags: ['legacy'] }).tags, ['legacy']);
@@ -131,4 +133,50 @@ test('search finds pinyin typed without tone marks, with tone numbers, or run to
     assert.ok(!found('123').includes('黄毛'));
     assert.ok(found('').includes('黄毛'));      // an empty search still lists every card
   } finally { ids.forEach((id) => deleteNote(id)); }
+});
+
+test('where a card is in its life goes by the directions you study, and a review counts from 04:00 on its day', async () => {
+  const before = getSettings();
+  try {
+    await withNotes([['小猫', 'kitten']], ({ ids, db, cardOf }) => {
+      const HOUR = 60 * MIN, noon = quietDay(), four = dayStart(noon);
+      // Chinese → English is in review, due at nine in the evening; the other cards were never studied
+      db.prepare('UPDATE cards SET state = 2, due = ?, stability = 5, difficulty = 5, reps = 1 WHERE id = ?').run(noon + 9 * HOUR, cardOf(ids[0], 'zh2en').id);
+      const life = () => { const [n] = listNotes('小猫'); return [n.min_state, n.max_state, n.next_due]; };
+      setSettings({ directions: 'both', listening: false });
+      assert.deepEqual(life(), [0, 2, four], 'one of the two studied: "started"');
+      setSettings({ directions: 'zh2en' });
+      assert.deepEqual(life(), [2, 2, four], 'the only card you study is in review: before, this said "started" for ever');
+      setSettings({ listening: true });
+      assert.deepEqual(life(), [0, 2, four], 'with listening cards on, its listening card is still to come');
+      setSettings({ directions: 'en2zh', listening: false });
+      assert.deepEqual(life(), [0, 0, null], 'the only card you study is new');
+      // the card's own page says when each card opens
+      const [read, say] = getNote(ids[0]).cards;
+      assert.deepEqual([read.direction, read.due, read.opens], ['zh2en', noon + 9 * HOUR, four]);
+      assert.equal(say.opens, say.due, 'a card that is not in review opens at the time saved with it');
+      // a card you are still learning, or learning again, is there at the minute its step ends, not from four in the morning
+      setSettings({ directions: 'both', listening: false });
+      db.prepare('UPDATE cards SET due = ? WHERE id = ?').run(noon + 5 * 24 * HOUR, read.id); // the review: days away
+      for (const state of [1, 3]) {
+        db.prepare('UPDATE cards SET state = ?, due = ? WHERE id = ?').run(state, noon + 30 * MIN, say.id);
+        assert.equal(life()[2], noon + 30 * MIN);
+      }
+    });
+  } finally { setSettings({ directions: before.directions, listening: before.listening }); }
+});
+
+test('a plus or a hash straight after a letter or a digit is part of a card; anywhere else it is punctuation', async () => {
+  const { cardKey } = await import('../public/shared/pinyin.js');
+  assert.deepEqual(['学C', '学C++', '学C#', '学 c＋＋', 'A+级', '3+个', '你好#12', '你好+', '#你好', '学C ++', '卡拉OK#12', 'C++'].map(cardKey),
+    ['学C', '学C++', '学C#', '学C++', 'A+级', '3+个', '你好12', '你好', '你好', '学C', '卡拉OK#12', '']);
+  await withNotes([['学C', 'to learn C']], ({ ids }) => {
+    // before, each of these was refused as "You already have this card."
+    const more = [createNote({ hanzi: '学C++', english: 'to learn C++' }), createNote({ hanzi: '学C#', english: 'to learn C#' })];
+    assert.equal(new Set([...ids, ...more]).size, 3);
+    for (const twin of ['学c++。', '学 C++', '学Ｃ＃', '学c']) assert.throws(() => createNote({ hanzi: twin }), (e) => e.status === 409, twin);
+    // and a typed answer: the plus signs are part of it
+    const card = { hanzi: '学C++', pinyin: 'xué C++' };
+    assert.deepEqual(['学C++', '学 c++。', '学C', '学C#'].map((typed) => checkTyped(typed, card)), ['ok', 'ok', 'no', 'no']);
+  });
 });

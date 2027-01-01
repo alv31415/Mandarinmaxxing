@@ -9,6 +9,8 @@ import { counts } from '../lib/scheduler.js';
 import { readCards, previewFile, importFile, ASK_ABOVE, MAX_FILE } from '../lib/cardfile.js';
 import { filePinyin } from '../lib/file-pinyin.js';
 import { readTable } from '../lib/csv.js';
+import { extraFields } from '../public/shared/messages.js';
+import { readLinkList } from '../lib/list-sources.js';
 
 const db = openDb();
 const tidy = () => { for (const n of db.prepare('SELECT id FROM notes').all()) deleteNote(n.id, db); };
@@ -99,6 +101,29 @@ test('other shapes of file: other column names, semicolons, tabs, no first line,
   assert.deepEqual(status('橘子\n梨\n'), [['橘子', 'new'], ['梨', 'new']]);
   // a sentence is a card too; a field too long to be one is not
   assert.deepEqual(status(`Word,Meaning\n我们去吃饭吧。,let us go and eat\n${'好'.repeat(201)},x\n好,${'x'.repeat(501)}\n`).map((r) => r[1]), ['new', 'bad', 'bad']);
+});
+
+test('a row with more fields than the file has columns is pointed out, by its number in the preview', () => {
+  const extra = (text) => readTable(text).extra;
+  // a comma inside a meaning, without quotes around it: "to play" is a third field, and the file has two columns
+  assert.deepEqual(extra('Word,Meaning\n打,to hit, to play\n苹果,apple\n"想念","to miss, to long for"\n'), { count: 1, rows: [2], separator: ',' });
+  assert.equal(extra('Word,Meaning\n苹果,apple,,\n').count, 0, 'empty fields at the end are not fields too many');
+  assert.equal(extra('Word,Number,Meaning\n苹果,1,apple\n').count, 0, 'a column the app does not read is still a column');
+  // without column names: most rows say how many fields a row has
+  assert.deepEqual(extra('苹果,apple\n打,to hit, to play\n香蕉,banana\n'), { count: 1, rows: [2], separator: ',' });
+  // many of them: all are counted, the first five are named
+  const many = extra('Word;Meaning\n' + Array.from({ length: 8 }, (_, i) => `${'一二三四五六七八'[i]};one;two`).join('\n'));
+  assert.deepEqual(many, { count: 8, rows: [2, 3, 4, 5, 6], separator: ';' });
+  // the number is the one the preview shows beside the row
+  const seen = previewFile('Word,Meaning\n苹果,apple\n\n打,to hit, to play\n', db);
+  assert.deepEqual([seen.extra.rows, seen.sample.find((r) => r.hanzi === '打').row], [[3], 3]);
+  assert.deepEqual(readLinkList('Word,Meaning\n苹果,apple\n打,to hit, to play\n').extra.rows, [3]);
+  // and the page says it in a sentence
+  assert.equal(extraFields({ count: 1, rows: [2], separator: ',' }, 'row'),
+    'Row 2 has more fields than the file has columns, so part of it may be missing or in the wrong place. If a field has a comma in it, put double quotes around that field.');
+  assert.match(extraFields({ count: 3, rows: [2, 5, 9], separator: '\t' }), /^Lines 2, 5 and 9 have more fields than the file has columns, so part of them .* has a tab in it/);
+  assert.match(extraFields(many, 'row'), /^8 rows have more fields than the file has columns \(the first are rows 2, 3, 4, 5 and 6\), so part of them .* has a semicolon in it/);
+  assert.equal(extraFields({ count: 0, rows: [], separator: ',' }), '');
 });
 
 test('a file that is not a list of cards is refused with a reason', () => {

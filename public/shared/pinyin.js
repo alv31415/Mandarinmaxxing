@@ -17,20 +17,45 @@ export const hanChars = (s) => [...s].filter((c) => HAN.test(c));
  */
 export const TONE_SOUNDS = { 1: 'high and level', 2: 'rising', 3: 'low', 4: 'falling', 5: 'light and short' };
 /**
+ * A text character by character, each with what it counts as in a card's key: [{ ch, key }], where key is ''
+ * for a character that does not count.
+ *   - a Chinese character counts as itself
+ *   - a letter or a digit counts, letters in capitals, and the wide ones of a Chinese keyboard ("Ｔ", "３") as
+ *     ordinary ones (that is what normalize('NFKC') does)
+ *   - a plus or a hash counts when it comes straight after a letter of our alphabet or a digit (or after another
+ *     plus or hash that counted): C, C++ and C# are three different things. Anywhere else it is punctuation
+ *   - punctuation and spaces do not count
+ */
+function countedChars(s) {
+  const out = [];
+  let last = ''; // what the character before this one counted as
+  for (const ch of String(s ?? '')) {
+    let key = ch;
+    if (!HAN.test(ch)) {
+      const plain = ch.normalize('NFKC');
+      key = (plain.match(/[\p{L}\p{N}]/gu) ?? []).join('').toUpperCase();
+      if (!key && /^[+#]$/.test(plain) && /[\p{Script=Latin}\p{N}+#]$/u.test(last)) key = plain;
+    }
+    out.push({ ch, key });
+    last = key;
+  }
+  return out;
+}
+
+/**
  * What makes a card "the same card": its characters, letters and digits, without punctuation or spaces.
- * So 你好 and 你好！ share a key, and so do T恤 and "t 恤"; but 3D打印 is not 打印, and 我叫Tom is not 我叫Tim.
- * Letters count in capitals, and the wide letters and digits of a Chinese keyboard ("Ｔ", "３") as ordinary
- * ones (that is what normalize('NFKC') does). Text without any Chinese has no key ('').
+ * So 你好 and 你好！ share a key, and so do T恤 and "t 恤"; but 3D打印 is not 打印, 我叫Tom is not 我叫Tim, and
+ * 学C++ is not 学C (see countedChars above for what counts). Text without any Chinese has no key ('').
  */
 export function cardKey(s) {
   const text = String(s ?? '');
   if (!HAN.test(text)) return '';
-  return [...text].map((ch) => (HAN.test(ch) ? ch : (ch.normalize('NFKC').match(/[\p{L}\p{N}]/gu) ?? []).join('').toUpperCase())).join('');
+  return countedChars(text).map((c) => c.key).join('');
 }
 
 /**
  * A text cut into the pieces a typed answer is compared by: [{ text, key }]. Each Chinese character is a
- * piece, and so is each run of letters or digits ("Tom", "3D"); punctuation and spaces are left out and end
+ * piece, and so is each run of letters or digits ("Tom", "3D", "C++"); punctuation and spaces are left out and end
  * a run. `text` is the piece as written, `key` as cardKey() counts it, so the keys joined are the card's key.
  * Empty when the text has no Chinese: that is pinyin, which is compared another way.
  */
@@ -38,8 +63,8 @@ function answerPieces(s) {
   const text = String(s ?? ''), pieces = [];
   if (!HAN.test(text)) return pieces;
   let run = null; // the run of letters and digits being read
-  for (const ch of text) {
-    const counted = HAN.test(ch) ? '' : (ch.normalize('NFKC').match(/[\p{L}\p{N}]/gu) ?? []).join('').toUpperCase();
+  for (const { ch, key } of countedChars(text)) {
+    const counted = HAN.test(ch) ? '' : key;
     if (!counted) run = null;
     if (HAN.test(ch)) pieces.push({ text: ch, key: ch });
     else if (counted && run) { run.text += ch; run.key += counted; }

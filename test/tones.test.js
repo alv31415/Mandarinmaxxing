@@ -1,9 +1,10 @@
 // The Tones page (lib/tones.js): which pair a word sounds like, what is asked next, and what an answer does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { quietDay, withServer } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { quietDay, withServer, inZone } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { openDb } from '../lib/db.js';
 import { createNote } from '../lib/notes.js';
+import { dayStart, shiftDay } from '../lib/scheduler.js';
 import { wordTones, nextTone, practiceTone, answerTone, toneState, PAIRS, describePair } from '../lib/tones.js';
 
 const MIN = 60000, DAY = 24 * 60 * MIN;
@@ -130,4 +131,34 @@ test('the Tones routes: a question, an answer, the state', () => withServer(asyn
   assert.equal(twice.status, 409);
   assert.equal((await get('/api/tones')).pairs[0].mistakenFor, '4+1');
   assert.equal((await get('/api/tones/practice?pair=' + encodeURIComponent('2+4'))).question.practice, true);
+}));
+
+test('a pair in review is due from 04:00 on its day, as a card is', () => {
+  // the day's own arithmetic, not sums of hours: on a day when the clocks change, noon is not eight hours after four
+  const db = openDb(), HOUR = 60 * 60 * 1000, noon = quietDay(), four = dayStart(noon), tomorrowAtFour = shiftDay(four, 1), pair = PAIRS[0];
+  const opening = nextTone({ now: noon, random: first });
+  answerTone({ pair, heard: pair, word: opening.question.word.hanzi, reps: 0 }, { now: noon });
+  const set = (state, due) => db.prepare('UPDATE tone_pairs SET state = ?, due = ? WHERE pair = ?').run(state, due, pair);
+  const dueOf = () => toneState(noon, db).pairs.find((p) => p.pair === pair).due;
+  set(2, tomorrowAtFour + 17 * HOUR); // nine tomorrow evening: it opens with tomorrow, at four in the morning
+  assert.deepEqual([toneState(noon, db).due, toneState(noon, db).nextDue, dueOf()], [0, tomorrowAtFour, tomorrowAtFour]);
+  set(2, noon + 9 * HOUR);  // nine tonight: due all of today, and the first pair asked
+  assert.deepEqual([toneState(noon, db).due, dueOf(), nextTone({ now: noon, random: first }).question.pair], [1, four, pair]);
+  assert.equal(toneState(four - 60000, db).due, 0, 'a minute before four it is still yesterday');
+  assert.equal(db.prepare('SELECT due FROM tone_pairs WHERE pair = ?').get(pair).due, noon + 9 * HOUR, 'the date saved with the pair is not touched');
+  set(3, noon + 9 * HOUR);  // misheard and being learnt again: that one keeps its hour
+  assert.deepEqual([toneState(noon, db).due, toneState(noon, db).nextDue], [0, noon + 9 * HOUR]);
+});
+
+test('a pair answered today is not due again today, even on the day the clocks go back', () => inZone('Europe/London', () => {
+  // the study day that starts on 24 October 2026 has 25 hours in London (see the same test for cards in scheduler.test.js)
+  const db = openDb(), now = new Date(2026, 9, 24, 4, 10).getTime(), tomorrow = shiftDay(dayStart(now), 1), pair = PAIRS[0];
+  const opening = nextTone({ now, random: first });
+  answerTone({ pair, heard: pair, word: opening.question.word.hanzi, reps: 0 }, { now });
+  // a pair misheard a few minutes ago and being learnt again: heard right now, it goes back to review, due in one day
+  db.prepare('UPDATE tone_pairs SET state = 3, due = ?, stability = 0.5, difficulty = 8, lapses = 1, last_review = ? WHERE pair = ?').run(now, now - 10 * 60000, pair);
+  assert.equal(toneState(now, db).due, 1);
+  answerTone({ pair, heard: pair, word: opening.question.word.hanzi }, { now });
+  const row = db.prepare('SELECT state, due FROM tone_pairs WHERE pair = ?').get(pair);
+  assert.deepEqual([row.state, row.due, toneState(now + 60000, db).due], [2, tomorrow, 0]);
 }));

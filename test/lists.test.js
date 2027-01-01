@@ -249,6 +249,35 @@ test('the tag of a fetched list can be renamed but not deleted', async () => {
   });
 });
 
+test('a list’s tag is its own: a ready-made list does not join a tag of yours or another list’s, and no tag can be renamed into a list’s', () => clean(async () => {
+  const { listTags, renameTag } = await import('../lib/tags.js');
+  const tagId = (name) => listTags(db).find((t) => t.name === name).id;
+  const tagsOf = (id) => getNote(id, db).tags.map((t) => t.name ?? t);
+  // a tag of yours called HSK 1, on a card that is not a word of the list: the list would mix its cards in with yours
+  const mine = createNote({ hanzi: '房子', english: 'house', tags: ['HSK 1'] }, db);
+  await fails(() => fetchList('hsk-1', { download }, db), 409, /^You already use the tag “HSK 1” for other cards\. Rename that tag on the Cards page, then add this list\.$/);
+  assert.equal(state(), null, 'nothing was stored');
+  renameTag(tagId('HSK 1'), 'home', db);
+  createNote({ hanzi: '苹果', english: 'apple', tags: ['HSK 1'] }, db); // a word of the list: its card would carry the tag anyway
+  await fetchList('hsk-1', { download }, db);
+  assert.deepEqual([state().tag, tagsOf(mine)], ['HSK 1', ['home']]);
+  // the tag of HSK 1 renamed to HSK 2, then the list HSK 2 added: two lists would share one tag
+  renameTag(tagId('HSK 1'), 'HSK 2', db);
+  await fails(() => fetchList('hsk-2', { download }, db), 409, /^The word list HSK 1 already uses the tag “HSK 2”\. Rename that tag on the Cards page, then add this list\.$/);
+  assert.equal(state('hsk-2'), null);
+  renameTag(tagId('HSK 2'), 'HSK 1', db);
+  await fetchList('hsk-2', { download }, db);
+  assert.deepEqual([state().tag, state('hsk-2').tag], ['HSK 1', 'HSK 2']);
+  // a tag of yours renamed to the name of a list that has made no card yet, so that its tag does not exist so far
+  await addLink(LINK, { name: 'Class', trust: true, download: play('Word,Meaning\n草莓,strawberry\n') }, db);
+  assert.equal(listTags(db).some((t) => t.name === 'Class'), false);
+  assert.throws(() => renameTag(tagId('home'), 'class', db), (e) => e.status === 409 && e.message === 'The word list Class uses that name for its cards. Choose another name.');
+  assert.throws(() => renameTag(tagId('home'), 'hsk 2', db), (e) => e.status === 409);
+  // a list's own tag can still be renamed, also to the same name in other capitals
+  assert.equal(renameTag(tagId('HSK 1'), 'hsk 1', db).name, 'hsk 1');
+  assert.equal(state().tag, 'hsk 1');
+}));
+
 test('removing a list keeps its cards and their tag', async () => {
   setSettings({ listNewPerDay: 2 });
   await fetchList('hsk-1', { download }, db);
@@ -281,6 +310,9 @@ test('the preview says what the list holds and stores nothing', () => clean(asyn
   assert.deepEqual(getSettings(db).linkHosts, ['lists.example']);
   assert.deepEqual(seen.flagged.map((w) => [w.hanzi, w.guessed, w.pinyinReplaced]), [['你好', true, false], ['香蕉', false, true]]); // every word that gets something from the dictionary
   assert.equal(seen.url, LINK);
+  // a row with a field too many reaches the preview, which says so above the words
+  const crowded = await previewLink(LINK, { download: play('Word,Meaning\n苹果,apple\n打,to hit, to play\n') }, db);
+  assert.deepEqual([seen.extra.count, crowded.extra], [0, { count: 1, rows: [3], separator: ',' }]);
   assert.deepEqual([seen.site, seen.from, seen.name, seen.already, seen.askSure], ['lists.example', null, 'my words', null, false]);
   assert.deepEqual(seen.counts, { rows: 7, words: 5, twice: 1, bad: 1, guessed: 1, pinyinReplaced: 1, have: 1 });
   assert.deepEqual(seen.sample.map((w) => [w.hanzi, w.have, w.guessed, w.pinyinReplaced]),

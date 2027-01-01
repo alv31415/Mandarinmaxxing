@@ -17,7 +17,7 @@ export function memoryTable(note) {
     h('td', {}, c.attempts),
     h('td', {}, c.failures),
     h('td', { 'data-tip': 'Days until you would have a 90% chance of recalling it' }, c.stability ? c.stability.toFixed(1) + ' d' : '—'),
-    h('td', {}, c.state === 0 ? '—' : fmtDue(c.due)));
+    h('td', {}, c.state === 0 ? '—' : fmtDue(c.opens)));
   return h('table', { class: 'memory' },
     h('tr', {}, ['Direction', 'State', 'Attempts', 'Forgot', 'Stability', 'Next'].map((title) => h('th', {}, title))),
     note.cards.map(row));

@@ -70,6 +70,25 @@ test('a download is read only up to a size limit, whatever the server announces'
   assert.ok(cancelled && sent < 40, `stopped after ${sent} pieces of 64 KB`);
 });
 
+test('a ready-made list that is no longer at its address says so, and is not taken for having no internet', async () => {
+  const { downloadList, CATALOGUE } = await import('../lib/list-sources.js');
+  const internet = globalThis.fetch; // the real one, put back at the end: in between, the test answers in its place
+  const answers = (status, body = null, headers = {}) => { globalThis.fetch = async () => new Response(body, { status, headers }); };
+  const entry = CATALOGUE[0];
+  const fails = (pattern, answered) => assert.rejects(() => downloadList(entry), (e) => { assert.equal(e.status, 502); assert.match(e.message, pattern); assert.equal(e.answered, answered); return true; });
+  try {
+    for (const status of [404, 410]) { answers(status); await fails(/^This word list has moved\. Check for an app update\.$/, true); }
+    answers(503);
+    await fails(/^Pandarin didn’t send the list \(error 503\)\. Please try again later\.$/, true);
+    globalThis.fetch = async () => { throw new TypeError('fetch failed'); }; // what fetch does without a connection
+    await fails(/^Couldn’t reach Pandarin\. Check your internet connection/, undefined);
+    answers(200, 'Word,Meaning\n你好,hello\n', { etag: '"v1"' });
+    assert.deepEqual(await downloadList(entry), { text: 'Word,Meaning\n你好,hello\n', etag: '"v1"' });
+    answers(304);
+    assert.deepEqual(await downloadList(entry, '"v1"'), { unchanged: true });
+  } finally { globalThis.fetch = internet; }
+});
+
 // ---------- the file of a list from a link ----------
 test('a file from a link is read like a file you import: its own order, missing parts filled in, the rest said', () => {
   const list = readLinkList(LINK_FILE);

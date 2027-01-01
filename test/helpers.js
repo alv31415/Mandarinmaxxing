@@ -81,6 +81,16 @@ export async function withNotes(list, fn) {
   try { await fn({ ids, db, cardOf }); } finally { ids.forEach((id) => deleteNote(id)); }
 }
 
+/**
+ * Runs the body as if this computer were in the time zone `zone` (such as 'Europe/London'), then puts the
+ * zone back. Node takes a new TZ at once, so dates made inside the body follow that zone's clock changes.
+ */
+export async function inZone(zone, fn) {
+  const before = process.env.TZ;
+  process.env.TZ = zone;
+  try { return await fn(); } finally { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; }
+}
+
 /** Noon on a day far in the future, a different one each call, so "today" holds no earlier reviews. */
 let week = 0;
 export function quietDay() {

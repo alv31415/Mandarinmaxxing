@@ -37,7 +37,8 @@ test('a deck from before letters and digits counted gets its keys worked out aga
     INSERT INTO mixups(note_id, word, last_at) VALUES(6, '恤', 0), (6, '打印', 0), (6, '你好', 0), (6, '西瓜', 0);
     PRAGMA user_version = 10;`);
   assert.equal(migrate(old), MIGRATIONS.length);
-  assert.deepEqual(old.prepare('SELECT card_key FROM notes ORDER BY id').all().map((r) => r.card_key), ['3D打印', 'T恤', '你好', '你好#4', '我叫TOM', '苹果']);
+  // (the look-alike's key has its mark changed by step 12, which the test below looks at)
+  assert.deepEqual(old.prepare('SELECT card_key FROM notes ORDER BY id').all().map((r) => r.card_key), ['3D打印', 'T恤', '你好', '你好|4', '我叫TOM', '苹果']);
   assert.deepEqual(old.prepare('SELECT key FROM list_words ORDER BY position').all().map((r) => r.key), ['T恤', '书'], 'a list word still finds its card');
   // a recorded mix-up follows its card to the new key; one that was a card's whole key, or no card's, stays
   assert.deepEqual(old.prepare('SELECT word FROM mixups ORDER BY rowid').all().map((r) => r.word), ['T恤', '3D打印', '你好', '西瓜']);
@@ -46,6 +47,36 @@ test('a deck from before letters and digits counted gets its keys worked out aga
   assert.throws(() => old.exec("INSERT INTO notes(hanzi, card_key) VALUES('t 恤', 'T恤')"), /UNIQUE/);
   assert.equal(migrate(old), MIGRATIONS.length, 'running again changes nothing');
   assert.equal(old.prepare('SELECT COUNT(*) n FROM notes').get().n, 8);
+  old.close();
+});
+
+test('a deck from before a plus or a hash counted gets its keys worked out again, and an old look-alike gets a mark no card can have', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { migrate, MIGRATIONS, LOOKALIKE_MARK } = await import('../lib/db.js');
+  const { cardKey } = await import('../public/shared/pinyin.js');
+  assert.equal(cardKey('你好' + LOOKALIKE_MARK + '12'), '你好12', 'the mark never counts, so no text gives a key with it');
+  // as step 11 left it: every key is the characters, letters and digits, and two look-alikes have keys of their own
+  const old = new DatabaseSync(':memory:');
+  old.exec(`
+    CREATE TABLE notes (id INTEGER PRIMARY KEY, hanzi TEXT NOT NULL, card_key TEXT NOT NULL UNIQUE);
+    INSERT INTO notes(hanzi, card_key) VALUES('学C++', '学C'), ('卡拉OK', '卡拉OK'), ('卡拉OK！', '卡拉OK#3'), ('你好', '你好'), ('你好。', '你好#5'), ('A#调', 'my own key'), ('苹果', '苹果'), ('调B#8', '调B#8');
+    CREATE TABLE list_words (list_id TEXT NOT NULL, position INTEGER NOT NULL, key TEXT NOT NULL, hanzi TEXT NOT NULL, PRIMARY KEY (list_id, key));
+    INSERT INTO list_words VALUES('mine', 0, '学C', '学C++'), ('mine', 1, '书', '书');
+    CREATE TABLE mixups (note_id INTEGER NOT NULL, word TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1, last_at INTEGER NOT NULL, PRIMARY KEY (note_id, word));
+    INSERT INTO mixups(note_id, word, last_at) VALUES(7, '学C', 0), (7, '你好', 0), (7, '西瓜', 0);
+    PRAGMA user_version = 11;`);
+  assert.equal(migrate(old), MIGRATIONS.length);
+  // a key that was not what the old rule gave is somebody's own, and is left alone
+  assert.deepEqual(old.prepare('SELECT card_key FROM notes ORDER BY id').all().map((r) => r.card_key), ['学C++', '卡拉OK', '卡拉OK|3', '你好', '你好|5', 'my own key', '苹果', '调B#8']);
+  // (the last one ends in "#" and its own number, 8, as a look-alike's key does. But it is the key its own text gives, so it is a real key and is left alone)
+  assert.deepEqual(old.prepare('SELECT key FROM list_words ORDER BY position').all().map((r) => r.key), ['学C++', '书'], 'a list word still finds its card');
+  // a recorded mix-up follows its card to the new key; one that is still a card's whole key, or no card's, stays
+  assert.deepEqual(old.prepare('SELECT word FROM mixups ORDER BY rowid').all().map((r) => r.word), ['学C++', '你好', '西瓜']);
+  // what could not be added before now can be: also a card whose own text ends in "#3", which would have had the look-alike's old key
+  old.exec("INSERT INTO notes(hanzi, card_key) VALUES('学C', '学C'), ('学C#', '学C#'), ('卡拉OK#3', '卡拉OK#3')");
+  assert.throws(() => old.exec("INSERT INTO notes(hanzi, card_key) VALUES('学 c++', '学C++')"), /UNIQUE/);
+  assert.equal(migrate(old), MIGRATIONS.length, 'running again changes nothing');
+  assert.equal(old.prepare('SELECT COUNT(*) n FROM notes').get().n, 11);
   old.close();
 });
 
@@ -76,7 +107,7 @@ test('an old database is upgraded step by step, once, and a new one needs no ste
   assert.equal(migrate(old), MIGRATIONS.length);
   assert.equal(old.prepare('SELECT tag FROM suggestions').get().tag, '');             // step 1: new column, old row kept
   assert.deepEqual(old.prepare('SELECT card_key FROM notes ORDER BY id').all().map((r) => r.card_key),
-    ['你好', '谢谢', '你好#3']);                                                       // step 2: the look-alike is kept under its own key
+    ['你好', '谢谢', '你好|3']);                                                       // step 2: the look-alike is kept under its own key (its mark is step 12's)
   assert.throws(() => old.exec("INSERT INTO notes(hanzi, card_key, created_at) VALUES('谢谢！', '谢谢', 0)"), /UNIQUE/);
   // step 3: each note gets a listening card, as a new card; the cards it had are untouched
   assert.deepEqual(old.prepare("SELECT note_id, state FROM cards WHERE direction = 'listen' ORDER BY note_id").all().map((c) => [c.note_id, c.state]),

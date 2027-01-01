@@ -9,6 +9,7 @@ import { openDb, setSettings } from '../lib/db.js';
 import { createNote, deleteNote, getNote } from '../lib/notes.js';
 import { nextCard, answer } from '../lib/scheduler.js';
 import { playNetwork } from '../lib/link.js';
+import { LIST_MOVED } from '../public/shared/messages.js';
 import { fetchList, removeList, feedLists, judgeWord, listLists, addLink } from '../lib/wordlists.js';
 import { repairReadings, checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges } from '../lib/list-updates.js';
 
@@ -353,6 +354,12 @@ test('what is wrong with a list’s source is said on the list, and forgotten wi
   await checkLists({ download: async () => ({ text: 'Word\n' + '你好\n'.repeat(50001), etag: '', modified: '' }), now: now + 3 * HOUR, force: true }, db);
   assert.match(state().checkProblem, /Couldn’t check for updates\. This file is too long for a word list\. The limit is 50,000 lines/);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM list_words WHERE list_id = ?').get(again.id).n, 5); // your copy untouched throughout
+  // a ready-made list that has moved says so on the list, also when the check ran by itself
+  removeList(again.id, db);
+  await fetchList('hsk-1', { download: source(V1, '"1"').download }, db);
+  old();
+  await checkLists({ download: async () => { throw Object.assign(new Error(LIST_MOVED), { status: 502, answered: true }); }, now: now + 4 * HOUR }, db);
+  assert.equal(listLists(now, db).lists.find((l) => l.id === 'hsk-1').fetched.checkProblem, `Couldn’t check for updates. ${LIST_MOVED}`);
 }));
 
 test('the "check" flag of a guessed meaning goes when the source gives a real one', () => clean(async () => {

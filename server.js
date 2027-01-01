@@ -95,7 +95,7 @@ function onlyFromThePage(fromPage) {
 const fromPageOnly = (handler) => (request) => { onlyFromThePage(request.fromPage); return handler(request); };
 
 /**
- * Asks the sources of your word lists whether they have changed (lib/wordlists.js, checkLists).
+ * Asks the sources of your word lists whether they have changed (lib/list-updates.js, checkLists).
  * Started whenever a page is opened or reloaded, and not waited for by that page: it gets its
  * answer at once. A list is asked at most once every ten minutes, and the question costs no
  * download while its file is unchanged. A changed list is only put aside for you to look at on

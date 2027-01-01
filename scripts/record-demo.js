@@ -3,8 +3,14 @@
 //
 //   node scripts/record-demo.js [output.mp4]
 //
-// Run it again after changing how the app looks. It uses a throwaway example deck in a temporary
-// folder, with the AI switched off, so your own cards and API keys can never appear in the video.
+// When to run it: at most once per release, and only when a new user would see a difference (a page
+// looks different, or something the tour shows has changed). Not after every change: each recording
+// adds about 13 MB to the repository's history for good, and whoever copies the project with git
+// downloads all of it. To try the script without replacing the recording, give it another file:
+//   node scripts/record-demo.js /tmp/demo.mp4
+//
+// It uses a throwaway example deck in a temporary folder, with the AI switched off, so your own
+// cards and API keys can never appear in the video.
 // It downloads the HSK 1 word list as the app does, so it needs the internet.
 // It needs two programs the app itself does not: ffmpeg, and Chrome or Playwright's headless Chromium
 // (set CHROME=/path/to/it if it is not found).
@@ -328,6 +334,10 @@ writeFileSync(path.join(tmp, 'list.txt'), list + `\nfile '${shots.at(-1).file}'\
 const made = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', path.join(tmp, 'list.txt'),
   '-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-crf', '21', '-preset', 'medium', '-movflags', '+faststart', OUT], { stdio: 'inherit' });
 if (made.status !== 0) { console.error('ffmpeg could not make the video.'); process.exit(1); }
+// The GIF is the larger of the two files (about 7.7 MB). At the next release recording, and not before
+// (a copy made only to save space adds to the history too), try a smaller one: 720 pixels wide first
+// (scale=720:-1), then fewer pictures per second (fps). The tone marks are what the tour is there to
+// show, so stop before they blur: sharpness comes before size, and 4 MB is a goal, not a limit.
 const GIF = OUT.replace(/(\.\w+)?$/, '.gif');
 const gif = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', OUT, '-vf',
   `fps=10,scale=${WIDTH}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`, GIF], { stdio: 'inherit' });

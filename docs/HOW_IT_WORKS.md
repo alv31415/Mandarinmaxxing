@@ -132,7 +132,7 @@ These live under `public/` because a browser can only load files from that folde
 | `public/shared/feedback.js` | Where the feedback buttons on the Help page lead: the repository's address, and the text a new issue starts with |
 | `.github/ISSUE_TEMPLATE/` | The two questionnaires GitHub offers when someone opens an issue there |
 | `scripts/polish.js` | Pinyin correction with the AI. Says how many cards it would send and asks first; only touches pinyin that is still the dictionary's guess; saves a copy of the deck before changing it; sends each card once, however often it is run |
-| `scripts/record-demo.js` | Films the tour shown in the README (`docs/demo.mp4` and `docs/demo.gif`) by clicking through the app on a throwaway example deck. It goes through the pages in the order of the menu. Needs ffmpeg, Chrome and the internet (it downloads the HSK 1 list as the app does) |
+| `scripts/record-demo.js` | Films the tour shown in the README (`docs/demo.mp4` and `docs/demo.gif`) by clicking through the app on a throwaway example deck. It goes through the pages in the order of the menu. Needs ffmpeg, Chrome and the internet (it downloads the HSK 1 list as the app does). When to run it is under "Recording the tour again" below |
 | `scripts/check-pages.js` | `npm run check-pages`: opens every page in a real Chrome and reports what is wrong with it (see "Debugging") |
 | `scripts/browser.js` | How those two find Chrome and drive it |
 | `scripts/sandbox.js` | Running a safe test copy of the app |
@@ -746,6 +746,15 @@ Three things about the tests are worth knowing:
 How it works: `lib/db.js` decides where the data lives from an environment variable, `MANDARIN_DATA_DIR`. [scripts/sandbox.js](../scripts/sandbox.js) sets that variable to `data/sandbox`, picks another port, and then starts the ordinary server. The same code runs; only the data folder differs. The page shows a "sandbox" label next to the title so you can tell the two apart. Page hints are remembered separately as well, because the browser stores them per address and the port is part of the address.
 
 The script looks before it wipes. `--reset` and `--copy` both begin by deleting `data/sandbox/`, and a sandbox that is already open is still using those files, so deleting them under it would break it. The script therefore first tries to take the port for a moment (`portFree()`). If the port is taken, it says a sandbox is probably open already, touches nothing, and stops. `MANDARIN_SANDBOX_DIR` moves the sandbox folder elsewhere; the tests use it so that they never touch your own sandbox.
+
+### Recording the tour again
+
+The tour in the README (`docs/demo.mp4` and `docs/demo.gif`) is filmed by `scripts/record-demo.js`. Git keeps every version of every file for good, and it cannot store a video as "what changed": each new recording adds its whole size, about 13 MB for the two files, to what anyone who copies the project with git has to download. So there is a rule:
+
+- **Record at most once per release, and only when a new user would see a difference**: a page looks different, or something the tour shows has changed. A fix inside the code, or a new setting the tour never opens, is no reason.
+- **To check that the script still works, film into another file**: `node scripts/record-demo.js /tmp/demo.mp4` leaves the recording in `docs/` alone.
+- **A smaller GIF waits for the next release recording.** The GIF is the larger file. A copy made only to save space would add to the history too, so it is tried when a recording is due anyway: 720 pixels wide first, then fewer pictures per second. Sharpness comes before size, because the tone marks are what the tour is there to show; 4 MB is a goal, not a limit.
+- **The old recordings are not cut out of the history.** That would give every commit a new name and break the copies people already have.
 
 ### The sibling app: a fix in one goes into the other
 

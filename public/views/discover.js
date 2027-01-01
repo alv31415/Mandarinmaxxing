@@ -7,6 +7,7 @@ import { api } from '../ui/api.js';
 import { session, toast, zh, goAdd, withBusy, copyText, plural, hskLevel } from '../ui/common.js';
 import { opinionBar } from '../ui/opinion.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
+import { latestOnly } from '../shared/latest-only.js';
 import { wordLists } from '../ui/wordlists.js';
 import { AI_OFF } from '../shared/messages.js';
 
@@ -136,8 +137,11 @@ export async function discoverView(ctx) {
       h('button', { class: 'btn quiet', title: 'Do not suggest again', onclick: () => handling.run(() => dismiss(s)) }, 'Dismiss')));
   }
 
+  const beginDraw = latestOnly(); // two ideas handled quickly draw the list twice: only the newer list counts
   async function draw() {
+    const stillLatest = beginDraw();
     const d = await api('GET', '/suggestions');
+    if (!stillLatest()) return;
     fill(box,
       d.connected.length ? d.connected.map(suggestion) : h('p', { class: 'muted' },
         'Get suggestions based on your cards: opposites, related words and slang. ',

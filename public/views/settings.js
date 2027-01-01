@@ -13,7 +13,8 @@ import { AI_OFF } from '../shared/messages.js';
 
 const DIRECTIONS = [['both', 'Both directions'], ['zh2en', 'Chinese → English only'], ['en2zh', 'English → Chinese only']];
 const RETENTION = [[0.85, '85% — fewer reviews'], [0.9, '90% — balanced'], [0.95, '95% — more reviews']];
-const TONE_SAMPLES = [['mā', 1], ['má', 2], ['mǎ', 3], ['mà', 4], ['ma', 5]];
+// The five tones, for the examples in Look: [a syllable in that tone, its number, its name, how it sounds].
+const TONE_SAMPLES = [['mā', 1, '1st tone', 'high and level'], ['má', 2, '2nd tone', 'rising'], ['mǎ', 3, '3rd tone', 'low, dipping then rising'], ['mà', 4, '4th tone', 'falling'], ['ma', 5, 'Neutral tone', 'light and short']];
 // The groups, in the order of the menu: [the name in the address, the name you read].
 const GROUPS = [['study', 'Studying'], ['cards', 'Cards'], ['look', 'Look'], ['ai', 'AI'], ['backup', 'Backup']];
 
@@ -169,9 +170,12 @@ export async function settingsView(ctx) {
     look: () => [
       lookBox(),
       h('div', { class: 'spacer' }),
-      checkbox('toneColors', 'Colour characters and pinyin by tone'),
-      h('p', { class: 'zh tones tone-samples' },
-        TONE_SAMPLES.map(([syllable, tone]) => h('span', { class: 't' + tone }, syllable))),
+      // the page is drawn again, so that the examples below gain or lose their colours at once
+      checkBox(s.toneColors, (e) => save({ toneColors: e.target.checked }).then(ctx.reload), 'Colour characters and pinyin by tone'),
+      h('h2', {}, 'What the tone colours mean'),
+      h('table', {}, TONE_SAMPLES.map(([syllable, tone, name, sound]) => h('tr', {},
+        h('td', { class: 'zh tone-samples' + (s.toneColors ? ' tones' : '') }, h('span', { class: 't' + tone }, syllable)),
+        h('td', {}, name), h('td', { class: 'muted' }, sound)))),
     ],
     ai: () => [
       aiBox,

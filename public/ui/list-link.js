@@ -6,8 +6,8 @@
 import { h, fill } from './dom.js';
 import { api } from './api.js';
 import { toast, plural, withBusy } from './common.js';
-import { AUTO_TRANSLATED, FIRST_LINE_USED, IN_YOUR_CARDS } from '../shared/messages.js';
-import { HAN } from '../shared/pinyin.js';
+import { AUTO_TRANSLATED, IN_YOUR_CARDS, columnsRead, firstLineDoubt } from '../shared/messages.js';
+import { latestOnly } from '../shared/latest-only.js';
 
 /** The first words of the list as a table: what each would say as a card. */
 function wordTable(words) {
@@ -46,7 +46,7 @@ export function listLink({ checkSwitch, added, changed }) {
   const known = h('div');
   const address = h('input', { type: 'url', placeholder: 'https://…', autocomplete: 'off', spellcheck: false, 'aria-label': 'Link to a word list' });
   const look = h('button', { class: 'btn', type: 'submit' }, 'Preview');
-  let turn = 0; // a second address looked at while the first is still downloading wins
+  const beginPreview = latestOnly(); // when a second link is previewed while the first is still downloading, the second wins
   const say = (...what) => fill(result, h('p', { class: 'muted small' }, ...what));
   const problem = (message) => fill(result, h('p', { class: 'problem small' }, message));
 
@@ -74,19 +74,20 @@ export function listLink({ checkSwitch, added, changed }) {
 
   async function see(e) {
     e.preventDefault();
-    const mine = ++turn, url = address.value;
+    const stillLatest = beginPreview(), url = address.value;
     fill(result);
     let seen;
     try { seen = await withBusy(look, 'Downloading…', () => withYourYes((trust) => api('POST', '/lists/link/preview', { url, trust }))); } catch (err) {
-      if (mine === turn) problem(err.message);
+      if (stillLatest()) problem(err.message);
       return;
     }
-    if (seen && mine === turn) show(seen);
+    if (seen && stillLatest()) show(seen);
   }
 
   function show(seen) {
     const n = seen.counts, c = seen.columns;
-    const close = (label) => h('button', { class: 'btn quiet', type: 'button', onclick: () => { turn++; fill(result); } }, label);
+    const doubt = firstLineDoubt(seen); // '' when the first line was surely column names
+    const close = (label) => h('button', { class: 'btn quiet', type: 'button', onclick: () => { beginPreview(); fill(result); } }, label);
     const read = [['Chinese', c.word], ['pinyin', c.pinyin], ['meaning', c.meaning]].filter(([, from]) => from);
     const name = h('input', { type: 'text', value: seen.name, maxLength: 40, id: 'link-list-name' });
     let placement = false;
@@ -106,7 +107,7 @@ export function listLink({ checkSwitch, added, changed }) {
         });
       } catch (err) { toast(err.message); return; }
       if (!list) return;
-      turn++;
+      beginPreview(); // a preview still on its way must not appear over the list just added
       address.value = '';
       fill(result);
       added({ name: list.title, placement, list }); // the name as it was stored, which may be tidier than what was typed
@@ -114,9 +115,8 @@ export function listLink({ checkSwitch, added, changed }) {
 
     fill(result,
       h('p', {}, h('b', {}, `${plural(n.words, 'word')} from ${seen.site}. `),
-        h('span', { class: 'muted' }, seen.headerless ? 'No column names found, so the columns were read in this order: ' : 'Columns read: ',
-          read.map(([what, from]) => `${from} as ${what}`).join(', '), '.')),
-      !seen.headerless && !seen.columns.meaning && HAN.test(seen.columns.word ?? '') ? h('p', { class: 'small' }, FIRST_LINE_USED) : null,
+        h('span', { class: 'muted' }, columnsRead(seen.headerless, read.map(([what, from]) => `${from} as ${what}`)))),
+      doubt ? h('p', { class: 'small' }, doubt) : null,
       seen.from ? h('p', { class: 'small' }, `The link redirects to ${seen.from}, which is where the file came from.`) : null,
       n.have ? h('p', { class: 'small' }, `${n.have} of them ${n.have === 1 ? 'is' : 'are'} already in your cards, which won’t change.`) : null,
       n.guessed ? h('p', { class: 'small' }, `${plural(n.guessed, 'word')} ${n.guessed === 1 ? 'has no meaning, so it’ll' : 'have no meaning, so they’ll'} use the dictionary’s translation. ${n.guessed === 1 ? 'It’ll' : 'They’ll'} be marked for you to check.`) : null,

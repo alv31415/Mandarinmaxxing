@@ -6,8 +6,8 @@ import { api } from './api.js';
 import { toast, plural, withBusy, deckChanged, session } from './common.js';
 import { tagEditor } from './tags.js';
 import { ASK_ABOVE, MAX_FILE } from '../shared/limits.js';
-import { AUTO_TRANSLATED, FIRST_LINE_USED, IN_YOUR_CARDS } from '../shared/messages.js';
-import { HAN } from '../shared/pinyin.js';
+import { AUTO_TRANSLATED, IN_YOUR_CARDS, columnsRead, firstLineDoubt } from '../shared/messages.js';
+import { latestOnly } from '../shared/latest-only.js';
 
 const megabytes = (bytes) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
@@ -41,11 +41,11 @@ export function cardFile(allTags = []) {
     ondrop: (e) => { e.preventDefault(); zone.classList.remove('over'); take(e.dataTransfer.files[0]); },
   }, 'Drop a file here, or ', h('button', { class: 'btn small', type: 'button', onclick: () => input.click() }, 'Choose a file'), input);
   const problem = (message) => fill(result, h('p', { class: 'problem' }, message));
-  let turn = 0; // a second file chosen while the first is still being read wins
+  const beginReading = latestOnly(); // when a second file is chosen while the first is still being read, the second wins
 
   async function take(file) {
     if (!file) return;
-    const mine = ++turn;
+    const stillLatest = beginReading();
     if (file.size > MAX_FILE) {
       problem(`${file.name} is ${megabytes(file.size)}. The limit is ${megabytes(MAX_FILE)}.`);
       return;
@@ -55,12 +55,13 @@ export function cardFile(allTags = []) {
     try {
       text = textOf(new Uint8Array(await file.arrayBuffer())); // whatever way its characters were stored (shared/text-of.js)
       seen = await api('POST', '/notes/file/preview', { text });
-    } catch (e) { if (mine === turn) problem(e.status === 413 ? `${file.name} is too large to read.` : e.message); return; }
-    if (mine === turn) show(file, text, seen);
+    } catch (e) { if (stillLatest()) problem(e.status === 413 ? `${file.name} is too large to read.` : e.message); return; }
+    if (stillLatest()) show(file, text, seen);
   }
 
   function show(file, text, seen) {
     const n = seen.counts, c = seen.columns;
+    const doubt = firstLineDoubt(seen); // '' when the first line was surely column names
     const tags = tagEditor([], allTags);
     const read = [['Chinese', c.word], ['pinyin', c.pinyin], ['meaning', c.meaning], ['notes', c.notes], ['tags', c.tags]].filter(([, from]) => from);
     const add = async (button) => {
@@ -76,9 +77,8 @@ export function cardFile(allTags = []) {
     };
     fill(result,
       h('p', {}, h('b', {}, file.name), ` · ${megabytes(file.size)} · ${plural(n.rows, 'row')}. `,
-        h('span', { class: 'muted' }, seen.headerless ? 'No column names found, so the columns were read in this order: ' : 'Columns read: ',
-          read.map(([what, from]) => `${from} as ${what}`).join(', '), '.')),
-      !seen.headerless && !seen.columns.meaning && HAN.test(seen.columns.word ?? '') ? h('p', { class: 'small' }, FIRST_LINE_USED) : null,
+        h('span', { class: 'muted' }, columnsRead(seen.headerless, read.map(([what, from]) => `${from} as ${what}`)))),
+      doubt ? h('p', { class: 'small' }, doubt) : null,
       h('p', {}, h('b', {}, n.new ? `${plural(n.new, 'new card')} would be added.` : 'This file holds no new cards.'),
         [n.have && ` ${n.have} you already have.`, n.twice && ` ${n.twice} repeated in the file.`, n.bad && ` ${plural(n.bad, 'row')} cannot be a card.`].filter(Boolean)),
       n.guessed ? h('p', { class: 'small' }, `${plural(n.guessed, 'card')} ${n.guessed === 1 ? 'has no meaning, so it’ll' : 'have no meaning, so they’ll'} use the dictionary’s translation. ${n.guessed === 1 ? 'It’ll' : 'They’ll'} be marked for you to check.`) : null,
@@ -92,7 +92,7 @@ export function cardFile(allTags = []) {
       n.new ? [h('label', {}, 'Tags for these cards (optional)'), tags.el] : null,
       h('div', { class: 'row' },
         n.new ? h('button', { class: 'btn primary', type: 'button', onclick: (e) => add(e.target) }, `Add ${plural(n.new, 'card')}`) : null,
-        h('button', { class: 'btn quiet', type: 'button', onclick: () => { turn++; fill(result); } }, n.new ? 'Cancel' : 'Close')));
+        h('button', { class: 'btn quiet', type: 'button', onclick: () => { beginReading(); fill(result); } }, n.new ? 'Cancel' : 'Close')));
   }
 
   return h('section', { class: 'cardfile' },

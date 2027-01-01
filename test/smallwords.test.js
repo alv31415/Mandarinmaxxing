@@ -51,6 +51,18 @@ test('a small word standing by itself gets the hand-written meaning, by its read
   assert.equal(smallWord('得', 'de'), '(how well); links a verb to how it is done (说得好)');
   assert.equal(smallWord('得', 'Děi '), 'must; have to', 'capitals and spaces around it do not matter');
   assert.equal(smallWord('得', 'dǎi'), undefined, 'a reading the table does not list is left to the reference data');
+  // the ways a syllable is written in a sentence's pinyin: a tone number, punctuation stuck to it, the accent as a separate character
+  assert.equal(smallWord('把', 'ba3'), smallWord('把', 'bǎ'));
+  assert.equal(smallWord('吗', 'ma?'), smallWord('吗', 'ma'));
+  assert.equal(smallWord('得', 'de\u030ci'), 'must; have to');
+  // and without its tone, as these words are often said and written: the one listed reading with those letters
+  for (const [word, bare, full] of [['个', 'ge', 'gè'], ['去', 'qu', 'qù'], ['来', 'lai', 'lái'], ['里', 'li', 'lǐ']]) {
+    assert.ok(smallWord(word, full), `${word} ${full}`);
+    assert.equal(smallWord(word, bare), smallWord(word, full), `${word} ${bare}`);
+  }
+  assert.equal(smallWord('过', 'guo'), '(before); after a verb: have done at some time', 'a reading listed without a tone is itself');
+  assert.equal(smallWord('把', 'bà'), undefined, 'another tone than the listed one is not guessed at');
+  assert.equal(smallWord('了', ''), undefined);
   assert.equal(smallWord('一下', 'whatever'), 'a bit; briefly (after a verb: 看一下)', 'a longer word has one meaning');
   assert.equal(smallWord('猫'), undefined);
   assert.deepEqual(smallWordReadings('还').map((r) => r.pinyin), ['hái', 'huán']);
@@ -84,6 +96,11 @@ test('the tree: a small word of a sentence shows its job; the same character ins
   // a reading the table does not know: the character's own meaning, as before
   const odd = breakdown('我得走', undefined, 'wǒ dǎi zǒu');
   assert.ok(node(odd, '得').gloss.startsWith('to obtain'), node(odd, '得').gloss);
+  // pinyin as sentences often bring it: the question mark on the syllable, a neutral tone written bare
+  const ask = breakdown('你好吗？', undefined, 'nǐ hǎo ma?');
+  assert.equal(node(ask, '吗').gloss, '?; turns a statement into a yes/no question');
+  const take = breakdown('拿去', undefined, 'ná qu');
+  if (take.type === 'phrase') assert.equal(node(take, '去').gloss, smallWord('去', 'qù'));
   // a card that is the small word itself
   const alone = breakdown('了', undefined, 'le');
   assert.deepEqual([alone.type, alone.gloss], ['char', '(done); marks a finished action or a new situation']);

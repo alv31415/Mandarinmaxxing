@@ -22,6 +22,9 @@ test('a word belongs to the pair it sounds like, which is not always the one it 
   for (const [hanzi, pinyin] of [['一起', 'yī qǐ'], ['西瓜汁', 'xī guā zhī'], ['大家', 'dàjiā'], ['的话', 'de huà'], ['好！', 'hǎo']]) {
     assert.equal(wordTones(hanzi, pinyin), null, hanzi);
   }
+  // 这儿 is written with two syllables and said as one ("zhèr"): no second tone to hear. 女儿 is two real syllables.
+  for (const [hanzi, pinyin] of [['这儿', 'zhè r'], ['哪儿', 'nǎ r'], ['玩儿', 'wán r']]) assert.equal(wordTones(hanzi, pinyin), null, hanzi);
+  assert.equal(wordTones('女儿', 'nǚ ér').spoken, '3+2');
   assert.equal(PAIRS.length, 19);
   assert.equal(PAIRS.includes('3+3'), false, 'two third tones are never heard as such');
   assert.equal(describePair('2+4'), 'rising, then falling');
@@ -98,6 +101,12 @@ test('your own cards are asked too; a word written 3+3 may be answered either wa
   assert.equal(db.prepare('SELECT COUNT(*) n FROM tone_answers WHERE practice = 1').get().n, 3);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM tone_pairs').get().n, 0);
   assert.deepEqual([toneState(now).doneToday, toneState(now).pairs.find((p) => p.pair === '2+3').asked], [0, 3]);
+  // the pinyin shown while listening has no tones, and keeps ü: "lü xing", which is not the sound "lu xing"
+  createNote({ hanzi: '旅行', pinyin: 'lǚ xíng', english: 'to travel' });
+  assert.equal(practiceTone({ pair: '3+2', now, random: first }).question.word.plain, 'lü xing');
+  // a card ending in the 儿 that is only an "r" is never asked
+  createNote({ hanzi: '哪儿', pinyin: 'nǎ r', english: 'where' });
+  assert.notEqual(practiceTone({ pair: '3+5', now, random: first }).question.word.hanzi, '哪儿');
   // without a pair, practice picks one itself
   assert.ok(PAIRS.includes(practiceTone({ now }).question.pair));
   // bad input is refused

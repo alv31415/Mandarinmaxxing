@@ -13,6 +13,9 @@ test('tone numbers become tone marks', () => {
   assert.equal(numericToMarks('gui4'), 'guì');
   assert.equal(numericToMarks('liu2'), 'liú');
   assert.equal(numericToMarks('ma5'), 'ma');
+  // a sound with no vowel carries its mark on the n or the m (嗯, 呣); before, the tone was dropped without a word
+  assert.deepEqual(['ng2', 'ng3', 'ng4', 'm2', 'hm5'].map(numericToMarks), ['ńg', 'ňg', 'ǹg', 'ḿ', 'hm']);
+  assert.equal(numericToMarks('m4'), 'm\u0300', 'no single character exists for this one: the letter, then the mark');
 });
 
 test('phrases are split into dictionary words and given pinyin', () => {
@@ -106,6 +109,33 @@ test('typed answers: spacing or numbering does not change the verdict', async ()
   assert.equal(marks('???', well), '???:wrong');
   assert.equal(marks('hǎò', well), 'hǎò:null');
   assert.deepEqual(shared.compareTyped('  ', well), []);
+});
+
+test('typed answers: a tone on the wrong syllable, sounds with no vowel, wide letters', async () => {
+  const shared = await import('../public/shared/pinyin.js');
+  // typed in one run, with the right tone on the wrong syllable: the card says where its syllables end
+  const thing = { hanzi: '东西', pinyin: 'dōng xi' }, mum = { hanzi: '妈妈', pinyin: 'mā ma' };
+  assert.equal(shared.checkTyped('dongxī', thing), 'near');
+  assert.equal(shared.checkTyped('mamā', mum), 'near');
+  assert.equal(shared.checkTyped('dōngxi', thing), 'ok');
+  assert.equal(shared.checkTyped('māma', mum), 'ok');
+  assert.deepEqual(shared.compareTyped('dongxī', thing), [{ text: 'dong', mark: 'tone' }, { text: 'xī', mark: 'tone' }]);
+  // 嗯 "ǹg" and 呣 "ḿ": the mark sits on a consonant
+  const mm = { hanzi: '嗯', pinyin: 'ǹg' };
+  assert.deepEqual(['ǹg', 'ng4', 'ng', 'ng2', 'g', 'n'].map((typed) => shared.checkTyped(typed, mm)), ['ok', 'ok', 'near', 'near', 'no', 'no']);
+  assert.equal(shared.checkTyped('m2', { hanzi: '呣', pinyin: 'ḿ' }), 'ok');
+  assert.equal(shared.checkTyped('m4', { hanzi: '呣', pinyin: 'm\u0300' }), 'ok', 'a mark written as a character of its own');
+  assert.deepEqual(['ǹg', 'ńg', 'ḿ', 'm\u0300', 'ng'].map(shared.toneOf), [4, 2, 2, 4, 5]);
+  // a Chinese keyboard left in "wide" mode types these letters and digits
+  assert.equal(shared.checkTyped('ｎｉ３ ｈａｏ３', { hanzi: '你好', pinyin: 'nǐ hǎo' }), 'ok');
+  // tones taken off, ü kept (searching folds ü into u; showing a sound must not)
+  assert.equal(shared.toneless('Lǚ xíng, ǹg'), 'Lü xing, ng');
+  assert.equal(shared.plainPinyin('Lǚ xíng'), 'luxing');
+  // tone numbers as marks, for storing: only what is a syllable with a number is touched
+  assert.equal(shared.numbersToMarks('ni3 hao3'), 'nǐ hǎo');
+  assert.equal(shared.numbersToMarks('lu:4se4'), 'lǜsè');
+  assert.equal(shared.numbersToMarks('3D da3 yin4'), '3D dǎ yìn');
+  assert.equal(shared.numbersToMarks('nǐ hǎo'), 'nǐ hǎo');
 });
 
 test('the marks on a typed answer never contradict its verdict, on thousands of spoiled answers', async () => {

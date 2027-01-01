@@ -6,7 +6,8 @@ import './helpers.js'; // first: it points the app at a throwaway data folder
 import { openDb, setSettings } from '../lib/db.js';
 import { createNote, deleteNote, getNote } from '../lib/notes.js';
 import { counts } from '../lib/scheduler.js';
-import { readCards, previewFile, importFile, filePinyin, ASK_ABOVE, MAX_FILE } from '../lib/cardfile.js';
+import { readCards, previewFile, importFile, ASK_ABOVE, MAX_FILE } from '../lib/cardfile.js';
+import { filePinyin } from '../lib/file-pinyin.js';
 import { readTable } from '../lib/csv.js';
 
 const db = openDb();
@@ -27,6 +28,13 @@ test('pinyin from a file is brought to one syllable per character, and kept only
   assert.deepEqual(p('xiangjiao', '苹果'), ['píng guǒ', false], 'other sounds and no tones: nothing to keep');
   assert.deepEqual(p('xiāngjiāo', '苹果'), ['píng guǒ', false], 'does not fit the characters');
   assert.deepEqual(p('', '苹果'), ['píng guǒ', null], 'none given');
+  // a word with letters or digits of its own: the pinyin often repeats them, and they are no character's syllable
+  assert.deepEqual(p('kǎlā OK', '卡拉OK'), ['kǎ lā', true]);
+  assert.deepEqual(p('ka3 la1 OK', '卡拉OK'), ['kǎ lā', true]);
+  assert.deepEqual(p('T xùshān', 'T恤衫'), ['xù shān', true]);
+  assert.deepEqual(p('T xù', 'T恤'), ['xù', true], 'before, right pinyin was reported as replaced');
+  assert.deepEqual(p('3D dǎyìn', '3D打印'), ['dǎ yìn', true]);
+  assert.deepEqual(p('ng4', '嗯'), ['ǹg', true], 'a tone number on a sound with no vowel is kept');
 });
 
 test('a word read another way than its characters usually are keeps the reading the file gives', () => {
@@ -204,13 +212,38 @@ test('a first line that is a card about words is not taken for column names', ()
   // names after all: each names a different column, or the "pinyin" is the word Pinyin itself
   assert.deepEqual(brief('中文,English\n书,book\n'), [['书', '', 'book']]);
   assert.deepEqual(brief('汉字,拼音,意思\n书,shū,book\n'), [['书', 'shū', 'book']]);
-  assert.deepEqual(brief('词,Pīnyīn,Meaning\n书,shū,book\n'), [['书', '', 'book']]);
+  assert.deepEqual(brief('词,Pīnyīn,Meaning\n书,shū,book\n'), [['书', 'shū', 'book']]);
+  // a name written with its tone marks, or in capitals, is the same name: the column is read, not silently left out
+  const marked = readTable('Word,Pīnyīn,Meaning\n书,shū,book\n');
+  assert.deepEqual([marked.headerless, marked.columns.pinyin, marked.rows[0].given], [false, 'Pīnyīn', 'shū']);
+  assert.equal(readTable('WORD,PĪNYĪN,MEANING\n书,shū,book\n').rows[0].given, 'shū');
   assert.deepEqual(brief('单词,Word,Meaning\n书,x,book\n'), [['书', '', 'book']], 'with a column for the meaning they are names');
-  // one known name and nothing to tell by: read as names, and the preview says so (FIRST_LINE_USED)
-  const unsure = readTable('字,zi,character\n书,shu,book\n');
+  // one known name and nothing to tell by: read as names, and the preview says so (firstLineDoubt)
+  const unsure = readTable('字,zi,a written sign\n书,shu,book\n');
   assert.deepEqual([unsure.headerless, unsure.columns], [false, { word: '字', pinyin: null, meaning: null, notes: null, tags: null }]);
+  // a line that names two different columns is column names, whatever else is on it: "lesson2" only looks like pinyin with a tone number
+  const extra = readTable('汉字,意思,拼音,lesson2\n苹果,apple,píngguǒ,3\n');
+  assert.deepEqual([extra.headerless, extra.columns.pinyin, extra.columns.meaning, extra.rows.map((r) => [r.hanzi, r.given, r.english])], [false, '拼音', '意思', [['苹果', 'píngguǒ', 'apple']]]);
+  assert.deepEqual(brief('中文,English,Lesson1\n苹果,apple,2\n'), [['苹果', '', 'apple']]);
   // and through to the deck: the first word becomes a card like the others
   assert.deepEqual(status('字,zì,character\n书,shū,book\n'), [['字', 'new'], ['书', 'new']]);
+});
+
+test('column names in the forms people write them, and a second column that is pinyin', () => {
+  const read = (text) => { const t = readTable(text); return [t.headerless, t.columns.word, t.columns.pinyin, t.columns.meaning, ...t.rows.map((r) => [r.hanzi, r.given, r.english].join('|'))]; };
+  // one word or several, capitals, an invisible character beside the name
+  assert.deepEqual(read('Character,Pin yin,English meaning\n书,shū,book\n'), [false, 'Character', 'Pin yin', 'English meaning', '书|shū|book']);
+  assert.deepEqual(read('Simplified Chinese,PINYIN,Definition\n书,shū,book\n'), [false, 'Simplified Chinese', 'PINYIN', 'Definition', '书|shū|book']);
+  assert.deepEqual(read('Hanzi\u200b,Pinyin,English\n书,shū,book\n').slice(0, 4), [false, 'Hanzi', 'Pinyin', 'English']);
+  assert.deepEqual(read('简体,拼音,英文\n书,shū,book\n'), [false, '简体', '拼音', '英文', '书|shū|book']);
+  // the Chinese column under a name the app does not know: the two other names say that this line is column names
+  assert.deepEqual(read('词表一,拼音,英文\n书,shū,book\n'), [false, '词表一', '拼音', '英文', '书|shū|book']);
+  // …but one known name is not enough for that: this is a card, read by position
+  assert.deepEqual(read('拼音,pīn yīn,pinyin\n书,shū,book\n'), [true, 'column 1', 'column 2', 'column 3', '拼音|pīn yīn|pinyin', '书|shū|book']);
+  // two columns without names: a word and its meaning, unless the second is plainly pinyin
+  assert.deepEqual(read('你好,nǐ hǎo\n苹果,píng guǒ\n'), [true, 'column 1', 'column 2', null, '你好|nǐ hǎo|', '苹果|píng guǒ|']);
+  assert.deepEqual(read('你好,ni3 hao3\n苹果,ping2 guo3\n').slice(0, 4), [true, 'column 1', 'column 2', null]);
+  assert.deepEqual(read('你好,hello\n苹果,apple\n'), [true, 'column 1', null, 'column 2', '你好||hello', '苹果||apple']);
 });
 
 test('the separator is the one that cuts the lines alike, not the one there is most of', () => {

@@ -26,6 +26,10 @@ test('editing a card into a duplicate is refused, and text is tidied as on creat
     assert.equal(getNote(ids[1]).hanzi, '回归六');                     // unchanged
     assert.equal(updateNote(ids[1], { hanzi: '  回归   六 ' }).hanzi, '回归 六');
     assert.equal(updateNote(ids[1], { english: 'same card, new meaning' }).hanzi, '回归 六'); // saving itself is not a clash
+    // tones typed as numbers are stored as marks, so the card gets its tone colours and can be asked on the Tones page
+    assert.equal(updateNote(ids[1], { pinyin: 'hui2 gui1 liu4' }).pinyin, 'huí guī liù');
+    const typed = createNote({ hanzi: '回归七', pinyin: 'hui2 gui1 qi1', english: 'regression seven' });
+    assert.equal(getNote(typed).pinyin, 'huí guī qī');
   });
 });
 

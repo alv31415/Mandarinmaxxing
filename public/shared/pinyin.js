@@ -31,9 +31,54 @@ export function pinyinFits(pinyin, hanzi) {
 
 // For each vowel: its four tone-marked forms, then the plain one.
 export const MARKS = { a: 'āáǎàa', e: 'ēéěèe', i: 'īíǐìi', o: 'ōóǒòo', u: 'ūúǔùu', 'ü': 'ǖǘǚǜü' };
+// A few sounds have no vowel to carry the mark, so it sits on the n or the m: 嗯 is "ǹg", 呣 is "ḿ".
+// (No first tone here: Unicode has no single character for an n or m with a bar, see COMBINING below.)
+const NASAL_MARKS = { n: { 2: 'ń', 3: 'ň', 4: 'ǹ' }, m: { 2: 'ḿ' } };
 const MARK_TO_BASE = {}; // 'ǎ' -> ['a', 3]
 for (const [base, row] of Object.entries(MARKS)) {
   [...row].forEach((ch, i) => { if (i < 4) MARK_TO_BASE[ch] = [base, i + 1]; });
+}
+for (const [base, row] of Object.entries(NASAL_MARKS)) for (const [tone, ch] of Object.entries(row)) MARK_TO_BASE[ch] = [base, Number(tone)];
+// A tone mark written as a character of its own, after its letter. normalize('NFC') joins letter and mark
+// into one character wherever Unicode has one ("a" + mark -> "ǎ"), so these are only left where it has
+// none: "m̀" (呣), "n̄", "ê̌". They say the tone just the same.
+const COMBINING = { '\u0304': 1, '\u0301': 2, '\u030c': 3, '\u0300': 4 };
+const MARK_CHARS = Object.keys(MARK_TO_BASE).join('') + Object.keys(COMBINING).join(''); // for the patterns below
+
+/** "lu:4" / "hao3" / "r5" / "ng4" -> "lǜ" / "hǎo" / "r" / "ǹg". The mark goes on a, else e, else the o of "ou", else the last vowel. */
+export function numericToMarks(syl) {
+  const m = /^([A-Za-zü:]+)([1-5])$/.exec(syl.replace(/u:/g, 'ü').replace(/U:/g, 'Ü').replace(/v/g, 'ü'));
+  if (!m) return syl;
+  const body = m[1], tone = Number(m[2]);
+  if (tone === 5) return body;
+  const lower = body.toLowerCase();
+  let idx = lower.indexOf('a');
+  if (idx < 0) idx = lower.indexOf('e');
+  if (idx < 0) idx = lower.indexOf('ou');
+  if (idx < 0) idx = Math.max(...[...'iouü'].map((v) => lower.lastIndexOf(v))); // otherwise the last vowel
+  if (idx < 0) {
+    // no vowel at all ("ng", "m", "hm"): the mark goes on the n or the m, as a separate mark where there is no single character
+    idx = lower.search(/[nm]/);
+    if (idx < 0) return body;
+    const single = NASAL_MARKS[lower[idx]][tone];
+    const mark = Object.keys(COMBINING).find((c) => COMBINING[c] === tone);
+    return body.slice(0, idx) + (single ? (body[idx] === lower[idx] ? single : single.toUpperCase()) : body[idx] + mark) + body.slice(idx + 1);
+  }
+  const marked = MARKS[lower[idx]][tone - 1];
+  const out = body[idx] === lower[idx] ? marked : marked.toUpperCase();
+  return body.slice(0, idx) + out + body.slice(idx + 1);
+}
+
+/** Pinyin as a card keeps it, with marks where tones were typed as numbers: "ni3 hao3" -> "nǐ hǎo". Anything else is left as written. */
+export const numbersToMarks = (pinyin) => String(pinyin ?? '').replace(/(?:[A-Za-zü]|[uU]:)+[1-5](?![0-9])/g, numericToMarks);
+
+/**
+ * Pinyin with its tones taken off and nothing else changed: "lǚ xíng" -> "lü xing". ü stays ü, because
+ * lü and lu are different sounds (plainPinyin(), for searching, is the one that folds them together).
+ */
+export function toneless(s) {
+  return [...String(s ?? '').normalize('NFC')].map((ch) => (ch in COMBINING ? '' : MARK_TO_BASE[ch.toLowerCase()]
+    ? (ch === ch.toLowerCase() ? MARK_TO_BASE[ch][0] : MARK_TO_BASE[ch.toLowerCase()][0].toUpperCase()) : ch)).join('');
 }
 
 /**
@@ -47,9 +92,12 @@ export function plainPinyin(s) {
     .replace(/[^a-z]/g, '');     // …which is then dropped with everything else that is not a letter
 }
 
-/** Tone (1-4, or 5 for neutral) of a syllable written with a tone mark: "hǎo" -> 3 */
+/** Tone (1-4, or 5 for neutral) of a syllable written with a tone mark: "hǎo" -> 3, "ǹg" -> 4 */
 export function toneOf(syl) {
-  for (const ch of syl.toLowerCase()) if (MARK_TO_BASE[ch]) return MARK_TO_BASE[ch][1];
+  for (const ch of String(syl).normalize('NFC').toLowerCase()) {
+    if (MARK_TO_BASE[ch]) return MARK_TO_BASE[ch][1];
+    if (COMBINING[ch]) return COMBINING[ch];
+  }
   return 5;
 }
 
@@ -57,9 +105,11 @@ export function toneOf(syl) {
  * Typed pinyin cut into its runs of letters, each with the tone number that follows it if there is
  * one: "Ni3 hao3" -> ["ni3", "hao3"], "nǐ hǎo" -> ["nǐ", "hǎo"]. Capitals do not matter, and
  * "v" or "u:" (how ü is typed on a keyboard without it) count as ü. Some keyboards write ǐ as two
- * characters, an i followed by a separate accent: normalize('NFC') joins them into the one this file knows.
+ * characters, an i followed by a separate accent, and a Chinese keyboard may type wide letters ("ｎｉ３"):
+ * normalize('NFKC') turns both into the characters this file knows.
  */
-const pinyinRuns = (s) => s.normalize('NFC').toLowerCase().replace(/u:|v/g, 'ü').match(/[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+[1-5]?/g) || [];
+const RUN = new RegExp(`[a-zü${MARK_CHARS}]+[1-5]?`, 'g');
+export const pinyinRuns = (s) => s.normalize('NFKC').toLowerCase().replace(/u:|v/g, 'ü').match(RUN) || [];
 
 /**
  * Breaks typed pinyin into what can be compared:
@@ -78,7 +128,9 @@ function parsePinyin(s) {
     const number = /[1-5]$/.test(run) ? Number(run.at(-1)) : 0;
     const found = [];
     for (const ch of number ? run.slice(0, -1) : run) {
-      if (MARK_TO_BASE[ch]) { letters += MARK_TO_BASE[ch][0]; found.push(MARK_TO_BASE[ch][1]); } else letters += ch;
+      if (MARK_TO_BASE[ch]) { letters += MARK_TO_BASE[ch][0]; found.push(MARK_TO_BASE[ch][1]); }
+      else if (COMBINING[ch]) found.push(COMBINING[ch]); // a mark of its own ("m̀"): a tone, and no letter
+      else letters += ch;
     }
     if (number) found.push(number);
     if (found.length > 1) countable = false; // several tones in one run: more than one syllable in it
@@ -102,7 +154,22 @@ export function checkTyped(typed, { hanzi, pinyin }) {
   const same = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
   // Syllable by syllable when both sides can be counted the same way…
   if (answer.tones && card.tones && answer.tones.length === card.tones.length) return same(answer.tones, card.tones) ? 'ok' : 'near';
-  // …otherwise (tone marks typed without spaces) compare the written tones in order.
+  // …otherwise the answer was typed in one run ("dongxī"). The card says where its syllables end, so the run
+  // is cut into them (cutLikeCard) and each tone is compared in its place: "dongxī" for dōng xi has the right
+  // tone on the wrong syllable, which is "near" and not "ok".
+  const want = String(pinyin).trim().split(/\s+/).filter(Boolean).map(parsePinyin);
+  // A number closing a run of several syllables ("women3") is another matter: a mark sits on its syllable,
+  // but such a number may be meant for the word, so it is not held to the last syllable (the fallback below).
+  let loose = false;
+  const got = pinyinRuns(typed).flatMap((run) => {
+    const pieces = cutLikeCard(run, want);
+    if (pieces.length > 1 && /[1-5]$/.test(run)) loose = true;
+    return pieces;
+  }).map(parsePinyin);
+  if (!loose && got.length === want.length && [...got, ...want].every((p) => p.tones?.length === 1)) {
+    return same(got.map((p) => p.tones[0]), want.map((p) => p.tones[0])) ? 'ok' : 'near';
+  }
+  // …and when it cannot be cut that way (the card's own pinyin is written without spaces), the written tones in order.
   return same(answer.marked, card.marked) ? 'ok' : 'near';
 }
 
@@ -170,8 +237,11 @@ function markPieces(typed, { hanzi, pinyin }) {
  */
 function cutLikeCard(run, card) {
   const sounds = [...new Set(card.map((c) => c.letters))].filter(Boolean).sort((a, b) => b.length - a.length); // longest first
-  const { letters } = parsePinyin(run); // a marked vowel is one character, so letter 3 of `letters` is character 3 of `run`
+  const { letters } = parsePinyin(run);
   if (sounds.includes(letters) || letters.length > 60) return [run];
+  // Where each letter stands in `run`. A marked vowel is one character, so nearly always letter 3 is character 3;
+  // only a mark written as a character of its own ("m̀") takes a place without being a letter.
+  const placeOf = [...run].map((ch, i) => (COMBINING[ch] ? -1 : i)).filter((i) => i >= 0);
   const dead = new Set(); // places from which the rest cannot be cut: tried once, not again
   const cut = (at) => {
     if (at === letters.length) return [];
@@ -184,7 +254,7 @@ function cutLikeCard(run, card) {
     return null;
   };
   const starts = cut(0);
-  return starts ? starts.map((at, i) => run.slice(at, starts[i + 1])) : [run];
+  return starts ? starts.map((at, i) => run.slice(placeOf[at], i + 1 < starts.length ? placeOf[starts[i + 1]] : undefined)) : [run];
 }
 
 /**

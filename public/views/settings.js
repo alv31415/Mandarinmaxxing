@@ -16,6 +16,10 @@ const DIRECTIONS = [['both', 'Both directions'], ['zh2en', 'Chinese → English 
 const RETENTION = [[0.85, '85% — fewer reviews'], [0.9, '90% — balanced'], [0.95, '95% — more reviews']];
 // The five tones, for the examples in Look: [a syllable in that tone, its number, its name]. How each sounds is in TONE_SOUNDS.
 const TONE_SAMPLES = [['mā', 1, '1st tone'], ['má', 2, '2nd tone'], ['mǎ', 3, '3rd tone'], ['mà', 4, '4th tone'], ['ma', 5, 'Neutral tone']];
+// The samples are syllables said alone, and alone the third tone sounds different from how it sounds inside
+// a word: it dips and then rises. TONE_SOUNDS only says "low", which is what you hear inside a word, so the
+// table adds the rest.
+const SAID_ALONE = { 3: ' (said alone, it dips and then rises)' };
 // The groups, in the order of the menu: [the name in the address, the name you read].
 const GROUPS = [['study', 'Studying'], ['cards', 'Cards'], ['look', 'Look'], ['ai', 'AI'], ['backup', 'Backup']];
 
@@ -187,7 +191,7 @@ export async function settingsView(ctx) {
       h('h2', {}, 'What the tone colours mean'),
       h('table', {}, TONE_SAMPLES.map(([syllable, tone, name]) => h('tr', {},
         h('td', { class: 'zh tone-samples' + (s.toneColors ? ' tones' : '') }, h('span', { class: 't' + tone }, syllable)),
-        h('td', {}, name), h('td', { class: 'muted' }, TONE_SOUNDS[tone])))),
+        h('td', {}, name), h('td', { class: 'muted' }, TONE_SOUNDS[tone] + (SAID_ALONE[tone] ?? ''))))),
     ],
     ai: () => [
       aiBox,

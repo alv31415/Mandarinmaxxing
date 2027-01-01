@@ -10,11 +10,12 @@ import { speakButton } from '../ui/speak.js';
 import { lookBox } from '../ui/look.js';
 import { backupBox } from '../ui/backup.js';
 import { AI_OFF } from '../shared/messages.js';
+import { TONE_SOUNDS } from '../shared/pinyin.js';
 
 const DIRECTIONS = [['both', 'Both directions'], ['zh2en', 'Chinese → English only'], ['en2zh', 'English → Chinese only']];
 const RETENTION = [[0.85, '85% — fewer reviews'], [0.9, '90% — balanced'], [0.95, '95% — more reviews']];
-// The five tones, for the examples in Look: [a syllable in that tone, its number, its name, how it sounds].
-const TONE_SAMPLES = [['mā', 1, '1st tone', 'high and level'], ['má', 2, '2nd tone', 'rising'], ['mǎ', 3, '3rd tone', 'low, dipping then rising'], ['mà', 4, '4th tone', 'falling'], ['ma', 5, 'Neutral tone', 'light and short']];
+// The five tones, for the examples in Look: [a syllable in that tone, its number, its name]. How each sounds is in TONE_SOUNDS.
+const TONE_SAMPLES = [['mā', 1, '1st tone'], ['má', 2, '2nd tone'], ['mǎ', 3, '3rd tone'], ['mà', 4, '4th tone'], ['ma', 5, 'Neutral tone']];
 // The groups, in the order of the menu: [the name in the address, the name you read].
 const GROUPS = [['study', 'Studying'], ['cards', 'Cards'], ['look', 'Look'], ['ai', 'AI'], ['backup', 'Backup']];
 
@@ -173,9 +174,9 @@ export async function settingsView(ctx) {
       // the page is drawn again, so that the examples below gain or lose their colours at once
       checkBox(s.toneColors, (e) => save({ toneColors: e.target.checked }).then(ctx.reload), 'Colour characters and pinyin by tone'),
       h('h2', {}, 'What the tone colours mean'),
-      h('table', {}, TONE_SAMPLES.map(([syllable, tone, name, sound]) => h('tr', {},
+      h('table', {}, TONE_SAMPLES.map(([syllable, tone, name]) => h('tr', {},
         h('td', { class: 'zh tone-samples' + (s.toneColors ? ' tones' : '') }, h('span', { class: 't' + tone }, syllable)),
-        h('td', {}, name), h('td', { class: 'muted' }, sound)))),
+        h('td', {}, name), h('td', { class: 'muted' }, TONE_SOUNDS[tone])))),
     ],
     ai: () => [
       aiBox,

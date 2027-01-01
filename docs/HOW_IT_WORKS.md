@@ -93,7 +93,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/ui/grammar.js` | The "How this sentence works" box under a breakdown |
 | `public/ui/opinion.js` | The two thumbs under something the AI wrote, and "Write it again" |
 | `public/ui/examples.js` | The "In context" list of example sentences |
-| `public/ui/compare.js` | The "Easy to mix up" box |
+| `public/ui/compare.js` | The "Easy to mix up" box: which characters to underline; the drawing is `zh()` in `ui/common.js` |
 | `public/ui/wordlists.js` | The "Word lists" part of the Discover page |
 | `public/ui/list-link.js` | "Add a list from a link" inside it: the address box, the preview, the question asked once per site |
 | `public/ui/tags.js`, `hints.js` | The tag picker; the first-visit hints |
@@ -123,7 +123,7 @@ These live under `public/` because a browser can only load files from that folde
 
 | File | Read it to understand |
 |---|---|
-| `scripts/setup.js` | Building the reference database from downloads |
+| `scripts/setup.js` | Building the reference database from downloads. A download that turns out damaged (cut short, a log-in page, a file about something else) is deleted, so the next run fetches it again, and the dictionary you had stays |
 | `scripts/download.js` | Downloading one file for it: saved under another name until complete, and given up on when nothing arrives for a minute |
 | `install.sh` | The installer: downloads or updates the app (unpacked in `.update.part` inside the app's folder, then moved into place), Node.js, the libraries and the dictionary, all into the app's folder |
 | `start.command`, `scripts/launch.js` | The double-click launcher: prepares what is missing, starts the app, opens the browser. If its port is taken, it asks whoever answers there for its name (`app` in `/api/state`) and opens the page only if it is this app |
@@ -140,6 +140,7 @@ These live under `public/` because a browser can only load files from that folde
 | `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |
 | `test/helpers.js` | The set-up every test file shares: a throwaway data folder with a copy of the dictionary, the AI switched off, and the deck emptied after every test. Also the shared tools: `withNotes`, `withServer`, and a pretend AI (`withKeys`, `withFakeAi`) |
 | `test/list-helpers.js` | What the word-list tests share: sample list files, a pretend source that changes its list, a pretend internet, and the tidying up after a test. The tests are in `lists.test.js`, `list-sources.test.js`, `list-wording.test.js` and `list-updates.test.js`, one per file of `lib/`; `link.test.js` is the careful download alone |
+| `test/launch.test.js` | Setting up on a bad connection: what is kept of a download, and that a damaged one is deleted. It runs `scripts/setup.js` as a program, with pretend files in a throwaway folder |
 
 A note on JavaScript modules: `import { x } from './file.js'` pulls a function out of another file, and `export function x` makes it available. That is the only mechanism connecting the files.
 
@@ -505,6 +506,8 @@ The Tones page trains the ear: a two-syllable word is read aloud, and you say wh
 **Heard, not written.** A pair is named by what is heard. Two third tones in a row are said rising-then-low, so 你好 (written 3 + 3) is asked as 2 + 3, and 不 before a fourth tone is said bú. `wordTones()` works this out and writes the note shown with the answer; answering "3 + 3" to a word written that way counts as right, since it means you know the word. Words with 一 are left out: its tone changes too, but not in dates and numbers, and guessing wrong would teach a mistake.
 
 **The record.** Every answer goes into `tone_answers` (the pair played, the pair chosen). From it the page's table shows the share of right answers per pair and what each is most often mistaken for. "Practise more" asks extra questions, weighted towards the pairs you get wrong; they are recorded but leave the schedule alone. After a wrong answer the page offers a word of the pair you chose, to hear the two side by side.
+
+**Three small rules of the page (`public/views/tones.js`).** In a browser that cannot speak, the page says so and no key or button answers anything: an answer without the sound would be a guess, and it would still move the pair's next date. An answer's verdict is only drawn on the question it was given to: click a pair in the table while the answer is on its way and the answer is saved, but the new question is what you see (`submit()` keeps the question in a variable of its own and compares). And how a tone sounds is worded in one place, `TONE_SOUNDS` in `public/shared/pinyin.js`, which the buttons, the answers and the samples in Settings all read.
 
 ### Many cards from a file (`lib/cardfile.js`)
 

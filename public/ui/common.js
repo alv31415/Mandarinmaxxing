@@ -84,20 +84,25 @@ export function reviewTag(tagId, name = '') {
  * Chinese text, with pinyin above each character and tone colours.
  *   showPinyin  false to hide the pinyin (lists, and the question side of a card)
  *   color       false to hide tone colours as well, so the question side does not give tones away
+ *   underline   which Chinese characters to underline, as a Set of their places (0 is the first): "Easy to mix up" uses it
+ * Anything that is not a Chinese character (the T of T恤, a digit, a comma) is shown as it is, with no pinyin above.
  * Pinyin is matched to characters one syllable each; if the counts differ it is shown underneath instead.
  */
-export function zh(hanzi, pinyin = '', { cls = '', showPinyin = true, color = true } = {}) {
+export function zh(hanzi, pinyin = '', { cls = '', showPinyin = true, color = true, underline = null } = {}) {
   const syllables = pinyin.trim().split(/\s+/).filter(Boolean);
   const chars = [...hanzi];
   const aligned = syllables.length === chars.filter((c) => HAN.test(c)).length;
   const tones = session.settings.toneColors && color ? 'tones' : '';
   const out = h('span', { class: `zh ${tones} ${cls}`, lang: 'zh-Hans' });
-  let i = 0;
+  let i = 0; // counts the Chinese characters: letters, digits and punctuation have no syllable
   for (const c of chars) {
-    if (!HAN.test(c) || !aligned) { out.append(c); continue; }
-    const syllable = syllables[i++];
+    if (!HAN.test(c)) { out.append(c); continue; }
+    const nth = i++;
+    const text = underline?.has(nth) ? h('u', {}, c) : c;
+    if (!aligned) { out.append(text); continue; }
+    const syllable = syllables[nth];
     const tone = 't' + toneOf(syllable);
-    out.append(showPinyin ? h('ruby', { class: tone }, c, h('rt', { class: tone }, syllable)) : h('span', { class: tone }, c));
+    out.append(showPinyin ? h('ruby', { class: tone }, text, h('rt', { class: tone }, syllable)) : h('span', { class: tone }, text));
   }
   if (!aligned && showPinyin && pinyin) return h('span', {}, out, h('div', { class: 'py' }, pinyin));
   return out;

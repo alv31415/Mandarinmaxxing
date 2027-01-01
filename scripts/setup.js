@@ -54,7 +54,11 @@ function atLeast(count, least, file, what) {
 const cedict = raw('cedict.txt.gz', (bytes) => gunzipSync(bytes).toString('utf8'));
 const hanzi = raw('makemeahanzi.txt', (bytes) => bytes.toString('utf8').split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line)));
 const hsk = raw('hsk.json', (bytes) => JSON.parse(bytes.toString('utf8')));
-if (!Array.isArray(hsk)) throw unreadable('hsk.json', 'it is not a list of words');
+// A file can also be perfectly good JSON about something else (a website's "Not Found" message, say).
+// So each entry is looked at for the parts the code below relies on. Without this the run would stop
+// halfway with an error about the code, the file would stay, and every later run would stop the same way.
+if (!hanzi.every((c) => typeof c?.character === 'string' && (c.pinyin == null || Array.isArray(c.pinyin)))) throw unreadable('makemeahanzi.txt', 'its lines are not characters');
+if (!Array.isArray(hsk) || !hsk.every((w) => typeof w?.simplified === 'string' && Array.isArray(w.level))) throw unreadable('hsk.json', 'it is not a list of words');
 
 const db = openDb();
 // tx() makes everything inside it one single change (a "transaction"): if anything fails on the way,

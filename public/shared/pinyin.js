@@ -8,6 +8,14 @@ import { align } from './align.js';
 export const HAN = /\p{Script=Han}/u;
 /** Just the Chinese characters of a string, as an array: "你好！" -> ["你", "好"] */
 export const hanChars = (s) => [...s].filter((c) => HAN.test(c));
+
+/**
+ * What each tone sounds like, in a few words (5 is the neutral tone). Every place that describes a
+ * tone takes its words from here: the Tones page and its answers, and the samples in Settings.
+ * The third is "low" and no more: said on its own it dips and rises, but inside a word, which is
+ * where you meet it, it mostly just stays low.
+ */
+export const TONE_SOUNDS = { 1: 'high and level', 2: 'rising', 3: 'low', 4: 'falling', 5: 'light and short' };
 /** What makes a card "the same card": its Chinese characters only, so 你好 and 你好！ share a key. */
 export const cardKey = (s) => hanChars(String(s ?? '')).join('');
 

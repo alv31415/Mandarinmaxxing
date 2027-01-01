@@ -75,7 +75,8 @@ test('new pairs are introduced a few a day, asked with changing words, and sched
 
   // the table: answers counted per pair, and what a pair is mistaken for
   const second = toneState(now).pairs.find((p) => p.pair === PAIRS[1]);
-  assert.deepEqual([second.met, second.asked, second.right, second.mistakenFor], [true, second.asked, second.asked - 1, '1+2']);
+  // the second pair was asked twice above: once answered "1+2" (wrong), then once right
+  assert.deepEqual([second.met, second.asked, second.right, second.mistakenFor], [true, 2, 1, '1+2']);
   assert.equal(toneState(now).pairs.find((p) => p.pair === PAIRS[5]).met, false);
 });
 

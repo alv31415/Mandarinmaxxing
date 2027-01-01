@@ -8,9 +8,11 @@ import { api } from '../ui/api.js';
 import { toast, zh, kbd, fmtDue, goAdd } from '../ui/common.js';
 import { speak, speakButton, canSpeak } from '../ui/speak.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
+import { latestOnly } from '../shared/latest-only.js';
+import { TONE_SOUNDS } from '../shared/pinyin.js';
 
-// How each tone is drawn on its button: the number, the shape of the tone mark, and a word for it.
-const TONES = [[1, 'ˉ', 'high'], [2, 'ˊ', 'rising'], [3, 'ˇ', 'low'], [4, 'ˋ', 'falling'], [5, '·', 'light']];
+// How each tone is drawn on its button: the number, the shape of the tone mark, and how it sounds.
+const TONES = [[1, 'ˉ'], [2, 'ˊ'], [3, 'ˇ'], [4, 'ˋ'], [5, '·']].map(([tone, mark]) => [tone, mark, TONE_SOUNDS[tone]]);
 const pairLabel = (pair) => pair.replace('+', ' + ');
 
 export async function tonesView(ctx) {
@@ -23,19 +25,27 @@ export async function tonesView(ctx) {
   let practisePair = null; // … about this pair only, when one was clicked in the table
   let lastWord = '';       // the word just asked, so the next question uses another
 
+  // Without sound there is nothing to answer: the page says so, and no key or button does anything.
+  // (An answer given without hearing the word would be a guess, and it would move the pair's next date.)
+  const silent = !canSpeak();
   const hear = (slow = false) => q && speak(q.word.hanzi, { slow });
 
+  // Click two pairs of the table quickly and two questions are asked for: only the later one is shown.
+  const begin = latestOnly();
   async function load() {
+    const stillLatest = begin();
     const avoid = lastWord ? '&avoid=' + encodeURIComponent(lastWord) : '';
-    state = practising
+    const got = practising
       ? await api('GET', '/tones/practice?' + (practisePair ? 'pair=' + encodeURIComponent(practisePair) : '') + avoid)
       : await api('GET', '/tones/next?' + avoid);
+    if (!stillLatest()) return;
+    state = got;
     q = state.question;
     introduced = !q?.isNew;
     picked = [];
     result = null;
     draw();
-    if (q && introduced && ctx.isCurrent()) hear(); // the sound is the question
+    if (q && introduced && !silent && ctx.isCurrent()) hear(); // the sound is the question
   }
 
   function start() {
@@ -47,24 +57,31 @@ export async function tonesView(ctx) {
   // A double press on the second tone must not send the answer twice.
   const saving = oneAtATime();
   const submit = () => saving.run(async () => {
-    const heard = picked.join('+');
+    // The question is kept in a variable of its own, because `q` may be another one by the time the
+    // server answers: you can click a pair in the table while the answer is on its way. The answer is
+    // saved all the same, but its verdict belongs to the old question and must not be drawn on the new one.
+    const asked = q, heard = picked.join('+');
+    let verdict = null, failed = null;
     try {
-      result = await api('POST', '/tones/answer', {
-        pair: q.pair, heard, written: q.word.written, word: q.word.hanzi, reps: q.reps, practice: q.practice,
+      verdict = await api('POST', '/tones/answer', {
+        pair: asked.pair, heard, written: asked.word.written, word: asked.word.hanzi, reps: asked.reps, practice: asked.practice,
       });
-      result.heard = heard;
-      if (!q.practice) state.doneToday += 1; // the line of counts above the card
-    } catch (e) {
-      if (e.status === 409) { await load(); return; } // answered already (another tab): just move on
-      toast(e.message);
-      picked = [];
+    } catch (e) { failed = e; }
+    if (q !== asked) { // you moved on meanwhile; the counts above the card came with the new question
+      if (failed && failed.status !== 409) toast(failed.message); // but an answer that was not saved is still said
+      return;
     }
-    lastWord = q.word.hanzi;
+    if (failed?.status === 409) { await load(); return; } // answered already (another tab): just move on
+    if (failed) { toast(failed.message); picked = []; } else {
+      result = { ...verdict, heard };
+      if (!asked.practice) state.doneToday += 1; // the line of counts above the card
+    }
+    lastWord = asked.word.hanzi;
     draw();
   });
 
   function pick(tone) {
-    if (!q || !introduced || result || saving.busy) return;
+    if (silent || !q || !introduced || result || saving.busy) return;
     if (picked.length === 0 && tone === 5) return; // a word never starts with the light tone here
     if (picked.length >= 2) return;
     picked = [...picked, tone];
@@ -119,7 +136,7 @@ export async function tonesView(ctx) {
       h('span', {}, h('b', {}, state.fresh), ` new ${state.fresh === 1 ? 'pair' : 'pairs'} today`),
       h('span', {}, h('b', {}, state.doneToday), ' answered today'));
     const heading = [h('h1', {}, 'Tones'), counts];
-    if (!canSpeak()) {
+    if (silent) {
       fill(ctx.page, heading, h('p', {}, 'This browser can’t read Chinese aloud. Try Safari or Chrome.'));
       return;
     }
@@ -180,7 +197,7 @@ export async function tonesView(ctx) {
   }
 
   ctx.onKey((e) => {
-    if (e.repeat || !q) return; // a held key acts once
+    if (e.repeat || !q || silent) return; // a held key acts once
     if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
       if (!introduced) start(); else if (result) load(); else hear();

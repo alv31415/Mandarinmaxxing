@@ -120,6 +120,16 @@ test('typed answers: a tone on the wrong syllable, sounds with no vowel, wide le
   assert.equal(shared.checkTyped('dōngxi', thing), 'ok');
   assert.equal(shared.checkTyped('māma', mum), 'ok');
   assert.deepEqual(shared.compareTyped('dongxī', thing), [{ text: 'dong', mark: 'tone' }, { text: 'xī', mark: 'tone' }]);
+  // characters with letters or digits among them: those are part of the answer, as they are part of the card
+  const tom = { hanzi: '我叫Tom。', pinyin: 'wǒ jiào' }, print = { hanzi: '3D打印', pinyin: 'dǎ yìn' };
+  const marks = (typed, c) => shared.compareTyped(typed, c).map((p) => `${p.text}:${p.mark}`).join(' ');
+  assert.deepEqual(['我叫Tom', '我叫 tom！', '我叫ＴＯＭ', '我叫Tim', '我叫', '我叫Tomas'].map((typed) => shared.checkTyped(typed, tom)), ['ok', 'ok', 'ok', 'no', 'no', 'no']);
+  assert.equal(marks('我叫 tom！', tom), '我:ok 叫:ok tom:ok', 'shown as you typed it');
+  assert.equal(marks('我叫Tim', tom), '我:ok 叫:ok Tim:wrong');
+  assert.equal(marks('我叫', tom), '我:ok 叫:ok _:missing', 'before, this was marked right');
+  assert.deepEqual(['3D打印', '3d 打印', '打印', '4D打印'].map((typed) => shared.checkTyped(typed, print)), ['ok', 'ok', 'no', 'no']);
+  assert.equal(marks('打印', print), '_:missing 打:ok 印:ok');
+  assert.equal(marks('4D打印', print), '4D:wrong 打:ok 印:ok');
   // 嗯 "ǹg" and 呣 "ḿ": the mark sits on a consonant
   const mm = { hanzi: '嗯', pinyin: 'ǹg' };
   assert.deepEqual(['ǹg', 'ng4', 'ng', 'ng2', 'g', 'n'].map((typed) => shared.checkTyped(typed, mm)), ['ok', 'ok', 'near', 'near', 'no', 'no']);

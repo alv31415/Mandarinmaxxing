@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { DAY, quietDay, withServer } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { fails, LINK_FILE, download, listNotes, state, withList, PUBLIC, OTHER, internet, file, moved, LINK, play, clean } from './list-helpers.js';
-import { openDb, getSettings, setSettings, migrate } from '../lib/db.js';
+import { openDb, getSettings, setSettings, migrate, MIGRATIONS } from '../lib/db.js';
 import { createNote, deleteNote, getNote } from '../lib/notes.js';
 import { nextCard, answer, counts } from '../lib/scheduler.js';
 import { playNetwork } from '../lib/link.js';
@@ -451,7 +451,7 @@ test('a deck from before linked lists gains the columns added since and keeps it
     PRAGMA user_version = 8;`);
   migrate(old);
   assert.deepEqual({ ...old.prepare('SELECT id, etag, url, modified, ignored FROM word_lists').get() }, { id: 'hsk-1', etag: '"abc"', url: '', modified: '', ignored: '' });
-  assert.equal(old.prepare('PRAGMA user_version').get().user_version, 10);
+  assert.equal(old.prepare('PRAGMA user_version').get().user_version, MIGRATIONS.length);
   migrate(old); // again: nothing to do, and no error
   old.close();
 });

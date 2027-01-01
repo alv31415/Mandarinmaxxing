@@ -19,6 +19,32 @@ test('settings reject values that would break scheduling', async () => {
   setSettings({ newPerDay: before.newPerDay, retention: before.retention });
 });
 
+test('a deck from before letters and digits counted gets its keys worked out again, and nothing else changes', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { migrate, MIGRATIONS } = await import('../lib/db.js');
+  // as step 10 left it: every key is the Chinese characters only, and one look-alike from the first weeks has a key of its own
+  const old = new DatabaseSync(':memory:');
+  old.exec(`
+    CREATE TABLE notes (id INTEGER PRIMARY KEY, hanzi TEXT NOT NULL, card_key TEXT NOT NULL UNIQUE);
+    INSERT INTO notes(hanzi, card_key) VALUES('3D打印', '打印'), ('T恤', '恤'), ('你好！', '你好'), ('你好', '你好#4'), ('我叫Tom。', '我叫'), ('苹果', '苹果');
+    CREATE TABLE list_words (list_id TEXT NOT NULL, position INTEGER NOT NULL, key TEXT NOT NULL, hanzi TEXT NOT NULL, PRIMARY KEY (list_id, key));
+    INSERT INTO list_words VALUES('mine', 0, '恤', 'T恤'), ('mine', 1, '书', '书');
+    CREATE TABLE mixups (note_id INTEGER NOT NULL, word TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1, last_at INTEGER NOT NULL, PRIMARY KEY (note_id, word));
+    INSERT INTO mixups(note_id, word, last_at) VALUES(6, '恤', 0), (6, '打印', 0), (6, '你好', 0), (6, '西瓜', 0);
+    PRAGMA user_version = 10;`);
+  assert.equal(migrate(old), MIGRATIONS.length);
+  assert.deepEqual(old.prepare('SELECT card_key FROM notes ORDER BY id').all().map((r) => r.card_key), ['3D打印', 'T恤', '你好', '你好#4', '我叫TOM', '苹果']);
+  assert.deepEqual(old.prepare('SELECT key FROM list_words ORDER BY position').all().map((r) => r.key), ['T恤', '书'], 'a list word still finds its card');
+  // a recorded mix-up follows its card to the new key; one that was a card's whole key, or no card's, stays
+  assert.deepEqual(old.prepare('SELECT word FROM mixups ORDER BY rowid').all().map((r) => r.word), ['T恤', '3D打印', '你好', '西瓜']);
+  // what could not be added before now can be, and a real twin is still refused
+  old.exec("INSERT INTO notes(hanzi, card_key) VALUES('打印', '打印'), ('我叫Tim', '我叫TIM')");
+  assert.throws(() => old.exec("INSERT INTO notes(hanzi, card_key) VALUES('t 恤', 'T恤')"), /UNIQUE/);
+  assert.equal(migrate(old), MIGRATIONS.length, 'running again changes nothing');
+  assert.equal(old.prepare('SELECT COUNT(*) n FROM notes').get().n, 8);
+  old.close();
+});
+
 test('an old database is upgraded step by step, once, and a new one needs no steps', async () => {
   const { DatabaseSync } = await import('node:sqlite');
   const { migrate, MIGRATIONS, openDb } = await import('../lib/db.js');

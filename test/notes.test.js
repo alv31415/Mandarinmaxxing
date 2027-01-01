@@ -44,6 +44,19 @@ test('punctuation and spaces do not make a new card', async () => {
   });
 });
 
+test('letters and digits are part of a card; capitals, wide letters, punctuation and spaces are not', async () => {
+  const { cardKey } = await import('../public/shared/pinyin.js');
+  assert.deepEqual(['你好！', '3D打印', '打印', 'T恤', 't 恤', 'Ｔ恤', '我叫Tom。', '我叫Tim', '我有３个', 'hello', ''].map(cardKey),
+    ['你好', '3D打印', '打印', 'T恤', 'T恤', 'T恤', '我叫TOM', '我叫TIM', '我有3个', '', '']);
+  await withNotes([['3D打印', '3D printing'], ['我叫Tom', 'my name is Tom'], ['T恤', 'T-shirt']], ({ ids }) => {
+    // before, each of these was refused as "You already have this card."
+    const print = createNote({ hanzi: '打印', english: 'to print' }), tim = createNote({ hanzi: '我叫Tim', english: 'my name is Tim' });
+    assert.ok(print && tim && new Set([...ids, print, tim]).size === 5);
+    // the same card written another way is still the same card
+    for (const twin of ['t恤', 'Ｔ 恤', 'T恤！', '我叫 tom']) assert.throws(() => createNote({ hanzi: twin }), (e) => e.status === 409, twin);
+  });
+});
+
 test('look-alike cards kept from an older version can still be edited', async () => {
   const { updateNote, deleteNote } = await import('../lib/notes.js');
   const { openDb } = await import('../lib/db.js');

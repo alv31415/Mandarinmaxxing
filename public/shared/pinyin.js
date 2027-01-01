@@ -16,8 +16,37 @@ export const hanChars = (s) => [...s].filter((c) => HAN.test(c));
  * where you meet it, it mostly just stays low.
  */
 export const TONE_SOUNDS = { 1: 'high and level', 2: 'rising', 3: 'low', 4: 'falling', 5: 'light and short' };
-/** What makes a card "the same card": its Chinese characters only, so 你好 and 你好！ share a key. */
-export const cardKey = (s) => hanChars(String(s ?? '')).join('');
+/**
+ * What makes a card "the same card": its characters, letters and digits, without punctuation or spaces.
+ * So 你好 and 你好！ share a key, and so do T恤 and "t 恤"; but 3D打印 is not 打印, and 我叫Tom is not 我叫Tim.
+ * Letters count in capitals, and the wide letters and digits of a Chinese keyboard ("Ｔ", "３") as ordinary
+ * ones (that is what normalize('NFKC') does). Text without any Chinese has no key ('').
+ */
+export function cardKey(s) {
+  const text = String(s ?? '');
+  if (!HAN.test(text)) return '';
+  return [...text].map((ch) => (HAN.test(ch) ? ch : (ch.normalize('NFKC').match(/[\p{L}\p{N}]/gu) ?? []).join('').toUpperCase())).join('');
+}
+
+/**
+ * A text cut into the pieces a typed answer is compared by: [{ text, key }]. Each Chinese character is a
+ * piece, and so is each run of letters or digits ("Tom", "3D"); punctuation and spaces are left out and end
+ * a run. `text` is the piece as written, `key` as cardKey() counts it, so the keys joined are the card's key.
+ * Empty when the text has no Chinese: that is pinyin, which is compared another way.
+ */
+function answerPieces(s) {
+  const text = String(s ?? ''), pieces = [];
+  if (!HAN.test(text)) return pieces;
+  let run = null; // the run of letters and digits being read
+  for (const ch of text) {
+    const counted = HAN.test(ch) ? '' : (ch.normalize('NFKC').match(/[\p{L}\p{N}]/gu) ?? []).join('').toUpperCase();
+    if (!counted) run = null;
+    if (HAN.test(ch)) pieces.push({ text: ch, key: ch });
+    else if (counted && run) { run.text += ch; run.key += counted; }
+    else if (counted) pieces.push(run = { text: ch, key: counted });
+  }
+  return pieces;
+}
 
 /**
  * Does this pinyin have exactly one syllable per Chinese character of `hanzi`?  ('nǐ hǎo', '你好') -> true
@@ -147,8 +176,9 @@ function parsePinyin(s) {
 export function checkTyped(typed, { hanzi, pinyin }) {
   typed = typed.trim();
   if (!typed) return null;
-  const han = hanChars(typed).join('');
-  if (han) return han === hanChars(hanzi).join('') ? 'ok' : 'no';
+  // Characters: the same card or not, as cardKey() counts it. Letters and digits are part of the answer
+  // (我叫Tim is not 我叫Tom, and 我叫 alone is not either); punctuation, spaces and capitals are not.
+  if (HAN.test(typed)) return cardKey(typed) === cardKey(hanzi) ? 'ok' : 'no';
   const answer = parsePinyin(typed), card = parsePinyin(pinyin);
   if (answer.letters !== card.letters) return 'no';
   const same = (a, b) => a.length === b.length && a.every((t, i) => t === b[i]);
@@ -186,7 +216,7 @@ export const MARKS_EXPLAINED = 'Crossed-out parts are wrong or extra, a dotted l
  *   'tone'     the right sound with a wrong or missing tone
  *   'wrong'    not what belongs there, or one too many
  *   'missing'  "_", put in where a character or a syllable was left out
- * A piece is one character or one syllable. Pinyin typed in one run ("women", "wǒmen") is cut into
+ * A piece is one character, one run of letters or digits ("Tom" in 我叫Tom), or one syllable. Pinyin typed in one run ("women", "wǒmen") is cut into
  * the card's own syllables first (cutLikeCard). The pieces are then lined up with the card's
  * (align.js), so leaving one out or typing one too many costs only that piece:
  *   我很好 for 我们很好  ->  我 _ 很 好        wo men hao for wǒ men hěn hǎo  ->  wo men _ hao
@@ -213,8 +243,10 @@ export function compareTyped(typed, card) {
 
 /** The pieces of a typed answer with their marks, before the verdict is looked at; null when they cannot be told apart. */
 function markPieces(typed, { hanzi, pinyin }) {
-  const han = hanChars(typed);
-  if (han.length) return lineUp(han, hanChars(hanzi), (got, want) => (got === want ? 'ok' : 'wrong'));
+  const typedPieces = answerPieces(typed);
+  if (typedPieces.length) {
+    return lineUp(typedPieces.map((p) => p.key), answerPieces(hanzi).map((p) => p.key), (got, want) => (got === want ? 'ok' : 'wrong'), typedPieces.map((p) => p.text));
+  }
 
   const want = pinyin.trim().split(/\s+/).filter(Boolean), card = want.map(parsePinyin);
   const pieces = pinyinRuns(typed).flatMap((run) => cutLikeCard(run, card));

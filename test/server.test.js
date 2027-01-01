@@ -248,7 +248,8 @@ test('answering over HTTP: a bad grade, an unknown card and a card already answe
 }));
 
 test('a changed word list over the routes: counted in the state, shown, set aside or taken in, and recorded', () => withServer(async ({ base }) => {
-  const { fetchList, removeList, checkLists } = await import('../lib/wordlists.js');
+  const { fetchList, removeList } = await import('../lib/wordlists.js');
+  const { checkLists } = await import('../lib/list-updates.js');
   const db = (await import('../lib/db.js')).openDb();
   const get = async (path) => (await fetch(base + path)).json();
   const post = async (path, body = {}) => { const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, ...(await r.json()) }; };

@@ -9,9 +9,9 @@ import { DAY, MIN, quietDay, withServer } from './helpers.js'; // first: it poin
 import { openDb, getSettings, setSettings, migrate } from '../lib/db.js';
 import { deleteNote, createNote, getNote, updateNote } from '../lib/notes.js';
 import { isPublicAddress, checkLink, download, ask, playNetwork } from '../lib/link.js';
-import {
-  readLinkList, previewLink, addLink, removeList, listLists, feedLists, checkLists, listUpdate, applyListUpdate, fetchList, forgetSite, allowSite, moreNow, judgeWord, updateList,
-} from '../lib/wordlists.js';
+import { previewLink, addLink, removeList, listLists, feedLists, fetchList, moreNow, judgeWord, updateList } from '../lib/wordlists.js';
+import { checkLists, listUpdate, applyListUpdate } from '../lib/list-updates.js';
+import { readLinkList, forgetSite, allowSite } from '../lib/list-sources.js';
 
 const db = openDb();
 const HOUR = 60 * MIN;

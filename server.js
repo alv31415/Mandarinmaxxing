@@ -23,10 +23,9 @@ import { sentenceNotes } from './lib/grammar.js';
 import { addOpinion, listOpinions, removeOpinion, opinionOn, opinionsTold } from './lib/opinions.js';
 import { examplesFor, generateExamples } from './lib/examples.js';
 import { previewText, createText, listTexts, getText, deleteText } from './lib/texts.js';
-import {
-  listLists, fetchList, updateList, removeList, moreNow, feedLists, checkWords, judgeWord,
-  checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges, previewLink, addLink, forgetSite, allowSite, repairReadings,
-} from './lib/wordlists.js';
+import { listLists, fetchList, updateList, removeList, moreNow, feedLists, checkWords, judgeWord, previewLink, addLink } from './lib/wordlists.js';
+import { checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges, repairReadings } from './lib/list-updates.js';
+import { forgetSite, allowSite } from './lib/list-sources.js';
 import { nextTone, practiceTone, answerTone, toneState } from './lib/tones.js';
 import { httpError } from './lib/errors.js';
 import { SOMETHING_WRONG, gone } from './public/shared/messages.js';

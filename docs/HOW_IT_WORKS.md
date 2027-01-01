@@ -64,7 +64,10 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `lib/suggest.js` | Suggestions: offline, via the AI, or pasted back from a chatbot |
 | `lib/tones.js` | The Tones page: which tone pair to ask next, with which word, and what your answer does to its schedule |
 | `lib/similar.js` | "Easy to mix up": which of your cards look or sound like another, and the words you typed in place of another |
-| `lib/wordlists.js` | Word lists, ready-made (HSK 1, …) and from a link of your own: the catalogue, fetching one, turning its words into cards a few a day, "check what I already know", noticing when the source changes a list and recording what that did |
+| `lib/wordlists.js` | The word lists you have, ready-made (HSK 1, …) and from a link of your own: adding and removing one, turning its words into cards a few a day, "check what I already know", and what the Discover page shows of each |
+| `lib/list-sources.js` | Where a list comes from: the catalogue, downloading, reading the file, the address of a Google Sheet, the sites you allowed |
+| `lib/list-wording.js` | What a card says when a list makes it, and when a list may reword it |
+| `lib/list-updates.js` | Noticing when the source changes a list, showing what that would do, taking it in, and the record of what it did |
 | `lib/prompts.js` | What the AI is asked, and the form its answer must have |
 | `lib/opinions.js` | Your thumbs up and down on what the AI wrote, and how they are told to it |
 | `lib/ai.js` | The providers (Claude, OpenAI, Gemini), their API keys, and sending a question |
@@ -166,7 +169,7 @@ sqlite> .quit
 - **The sites you allowed are yours, not the file's.** A deck can name websites: a list from a link has an address (`word_lists.url`), and the setting `linkHosts` holds the sites you said yes to. Somebody else's backup could name any site. So your `linkHosts` row is read before the tables are replaced and put back afterwards, and the backup's is dropped. Every list row must be one the app could have written (`soundListRow()`): a list of the catalogue, which has no address of its own and is always fetched from the address in the code, or a linked list whose address passes today's checks. And `checkLists()` asks a linked list's source only if its site is among those you allowed (`agreedSite()`); otherwise the list's box on Discover says so and offers "Allow" (`allowSite()`, which accepts only the site of a list you have). The same rule holds after "Forget".
 - **The pages are tried before it is final.** Inside the transaction the queue, the statistics, the lists, the texts and the tones are worked out once. If one of them fails, everything is taken back.
 - **The deck it replaces is kept**, as `data/earlier/deck-<time>.db` (the last five). Going back to it is an upload like any other, so that can be undone too.
-- **What the running app remembered is forgotten.** Most of what is kept in memory checks by itself whether the database has changed (`deckIndex()` and the like compare SQLite's count of changes). What does not is cleared by hand: why a list's source could not be read (`forgetProblems()` in `lib/wordlists.js`, which also stops a check for changes that was under way), the answers "Write it again" replaced (`forgetRewrites()` in `lib/ai.js`), and the server's note that today's list words could not be added. The page then reloads, and so does every other open tab: it writes a key into the browser's `localStorage`, which the other tabs are told about (`storage` event in `public/app.js`).
+- **What the running app remembered is forgotten.** Most of what is kept in memory checks by itself whether the database has changed (`deckIndex()` and the like compare SQLite's count of changes). What does not is cleared by hand: why a list's source could not be read (`forgetProblems()` in `lib/list-sources.js`, which also stops a check for changes that was under way), the answers "Write it again" replaced (`forgetRewrites()` in `lib/ai.js`), and the server's note that today's list words could not be added. The page then reloads, and so does every other open tab: it writes a key into the browser's `localStorage`, which the other tabs are told about (`storage` event in `public/app.js`).
 
 ### Tables in user.db
 
@@ -421,9 +424,18 @@ Not suggesting what you already have does not depend on what the AI was shown: `
 
 **Why both.** The dictionary knows which characters words share but not that 早安 is the counterpart of 晚安. The AI knows that, but needs a network and credits. The offline list is always there.
 
-### Word lists (`lib/wordlists.js`)
+### Word lists (`lib/wordlists.js` and three files beside it)
 
 A word list is somebody else's selection of useful words, here the levels of the HSK syllabus. Five decisions shape the code.
+
+The code is four files, and each builds only on the ones before it in this table. `list-updates.js` may import from all of the others and `list-sources.js` from none of them, so no two depend on each other and each can be read by itself.
+
+| File | What is in it | Functions named below |
+|---|---|---|
+| `lib/list-sources.js` | The internet and the file: nothing about cards | `CATALOGUE`, `readList()`, `readLinkList()`, `readUpTo()`, `cardPinyin()` |
+| `lib/list-wording.js` | What a list gives a word's card | `mergeSenses()`, `readyFields()`, `newCardFields()`, `rewordCards()` |
+| `lib/wordlists.js` | The lists you have, and words becoming cards | `fetchList()`, `addLink()`, `feedLists()`, `moreNow()`, `judgeWord()`, `listLists()` |
+| `lib/list-updates.js` | A list changed at its source | `checkLists()`, `diffList()`, `listUpdate()`, `applyListUpdate()`, `repairReadings()` |
 
 **The words are not in the app.** `CATALOGUE` holds only a description of each list and its address. `fetchList()` downloads the one you asked for, a small CSV file (a table written as text, read by `parseCsv()`), and stores it in `list_words`, most common word first. The order comes from the frequency rank already in the reference database. A downloaded file is somebody else's data, so `readList()` checks every row and skips whatever is not shaped like a word.
 
@@ -702,7 +714,7 @@ The five tone colours (`--t1` to `--t5`, the fifth being the neutral tone) are n
 | Change how offline suggestions are ranked | `offlineSuggestions()` in `lib/suggest.js` |
 | Accept another column name in a card file or a linked list | `COLUMNS` in `lib/csv.js` |
 | Change where a linked list may be downloaded from | `INSIDE` and `checkLink()` in `lib/link.js` |
-| Offer another word list | An entry in `CATALOGUE` in `lib/wordlists.js` (its address, and a description); if the file is not a CSV with `Word`, `Pinyin` and `Meaning` columns, teach `readList()` to read it |
+| Offer another word list | An entry in `CATALOGUE` in `lib/list-sources.js` (its address, and a description); if the file is not a CSV with `Word`, `Pinyin` and `Meaning` columns, teach `readList()` to read it |
 | Change the example cards for new users | `STARTER` in `lib/starter.js` |
 | Add a statistic | Compute it in `lib/stats.js`, draw it in `public/views/stats.js` |
 | Add a setting | A default and a validity rule in `lib/db.js`, a control in `public/views/settings.js`, inside the group it belongs to (`PANES`: the page shows one group at a time, chosen from the menu at its side, and each group has an address such as `#/settings/ai`). No database upgrade step is needed: settings are stored as key/value rows |

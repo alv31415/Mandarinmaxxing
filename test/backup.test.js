@@ -13,7 +13,9 @@ import { createText, listTexts } from '../lib/texts.js';
 import { answer } from '../lib/scheduler.js';
 import { deckIndex } from '../lib/breakdown.js';
 import { answerTone, nextTone, toneState } from '../lib/tones.js';
-import { fetchList, addLink, listLists, checkLists, allowSite, listChanges, repairReadings } from '../lib/wordlists.js';
+import { fetchList, addLink, listLists } from '../lib/wordlists.js';
+import { checkLists, listChanges, repairReadings } from '../lib/list-updates.js';
+import { allowSite } from '../lib/list-sources.js';
 import { previewBackup, uploadBackup, earlierDecks, bringBack } from '../lib/backup.js';
 
 const db = openDb(), earlier = path.join(process.env.MANDARIN_DATA_DIR, 'earlier');

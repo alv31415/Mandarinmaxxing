@@ -7,11 +7,10 @@ import { DAY, MIN, quietDay } from './helpers.js'; // first: it points the app a
 import { openDb, setSettings } from '../lib/db.js';
 import { createNote, deleteNote, getNote } from '../lib/notes.js';
 import { nextCard, answer, counts } from '../lib/scheduler.js';
-import {
-  repairReadings,
-  fetchList, removeList, updateList, feedLists, moreNow, checkWords, judgeWord, listLists, readList, mergeSenses,
-  checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges,
-} from '../lib/wordlists.js';
+import { fetchList, removeList, updateList, feedLists, moreNow, checkWords, judgeWord, listLists } from '../lib/wordlists.js';
+import { repairReadings, checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges } from '../lib/list-updates.js';
+import { mergeSenses } from '../lib/list-wording.js';
+import { readList } from '../lib/list-sources.js';
 import { parseCsv } from '../lib/csv.js';
 
 const db = openDb();
@@ -526,7 +525,7 @@ test('a changed list updates a card that another list shares, in the merged mean
 });
 
 test('a download is read only up to a size limit, whatever the server announces', async () => {
-  const { readUpTo, MAX_DOWNLOAD } = await import('../lib/wordlists.js');
+  const { readUpTo, MAX_DOWNLOAD } = await import('../lib/list-sources.js');
   assert.equal(MAX_DOWNLOAD, 10 * 1024 * 1024);
   const tooLarge = (e) => e.tooLarge === true && e.status === 502 && /too large for a word list\. The limit is 1 MB/.test(e.message);
   const MB = 1024 * 1024;

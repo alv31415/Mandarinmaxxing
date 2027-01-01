@@ -75,6 +75,8 @@ export const SAME_DESIGN = [
   'lib/stats.js',
   'lib/suggest.js',
   'lib/texts.js',
+  'lib/list-sources.js',
+  'lib/list-updates.js',
   'lib/wordlists.js',
   'package.json',
   'public/app.js',

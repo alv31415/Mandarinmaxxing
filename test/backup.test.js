@@ -40,6 +40,22 @@ function altered(bytes, work) {
 const HSK_FILE = 'No.,Word,Pinyin,Meaning\n1,便宜,piányi,cheap\n2,苹果,píngguǒ,apple\n';
 const LINK = 'https://lists.example/words.csv';
 const linked = async () => ({ text: '中文,English\n葡萄,grape\n草莓,strawberry\n', etag: '"v1"', modified: '' });
+/**
+ * A backup in which an index no longer agrees with its table. An index is a sorted copy of one column with a
+ * pointer to each row, here the time of every answer. Its entries sit at the end of its page, so changing the last
+ * byte of the page changes one entry, and the index then says something else than the table does.
+ * Every row can still be read, so only SQLite's own check of the whole file (integrity_check) notices.
+ */
+function withIndexDamaged(bytes) {
+  let at;
+  altered(bytes, (copy) => {
+    const size = copy.prepare('PRAGMA page_size').get().page_size;
+    at = copy.prepare("SELECT rootpage FROM sqlite_master WHERE name = 'reviews_ts'").get().rootpage * size - 1;
+  });
+  const damaged = Buffer.from(bytes);
+  damaged[at] ^= 0x06;
+  return damaged;
+}
 /** A deck with something in every table the app writes without an AI: cards, a review, a tag, a text, a tone pair, a mix-up, a split, both kinds of word list, settings. */
 async function fill() {
   const id = createNote({ hanzi: '桌子', english: 'table', tags: ['家'] });
@@ -112,6 +128,8 @@ test('a file that is not a sound backup of this app is refused, and the deck sta
     ['a tone pair with such a state', altered(good, (d) => d.exec('UPDATE tone_pairs SET state = 7')), /damaged/],
     ['a tone answer that is neither right nor wrong', altered(good, (d) => d.exec('UPDATE tone_answers SET right = 5')), /damaged/],
     ['a history the app cannot read', altered(good, (d) => d.exec("UPDATE reviews SET prev = '{'")), /damaged/],
+    ['an index that disagrees with its table', withIndexDamaged(good), /damaged/],
+    ['a table without one of its columns', altered(good, (d) => d.exec('ALTER TABLE cards DROP COLUMN lapses')), /damaged/],
     // a deck can name websites, so the lists are looked at: only lists the app itself could have written
     ['a list that is neither ready-made nor from a link', altered(good, (d) => d.exec("UPDATE word_lists SET id = 'mine' WHERE id = 'hsk-1'")), /damaged/],
     ['a ready-made list with an address of its own', altered(good, (d) => d.exec("UPDATE word_lists SET url = 'https://elsewhere.example/x.csv' WHERE id = 'hsk-1'")), /damaged/],
@@ -200,6 +218,15 @@ test('the sites you allowed are yours: a backup brings its lists, but not anybod
   db.exec("DELETE FROM settings WHERE key = 'linkHosts'");
   uploadBackup(theirs);
   assert.deepEqual(getSettings().linkHosts, []);
+});
+
+test('a view in a backup is thrown away, so nothing a view makes up reaches the deck', async () => {
+  const id = await fill(), good = backupFile();
+  // the table of mix-ups is gone, and a view of the same name pretends to be it
+  const bytes = altered(good, (d) => d.exec(`DROP TABLE mixups; CREATE VIEW mixups AS SELECT ${id} AS note_id, '假的' AS word, 5 AS count, 1 AS last_at`));
+  const before = db.prepare('SELECT COUNT(*) AS n FROM notes').get().n;
+  assert.equal(uploadBackup(bytes).now.cards, before);
+  assert.deepEqual(db.prepare('SELECT * FROM mixups').all(), []);
 });
 
 test('the last five replaced decks are kept, and an empty one is not', async () => {

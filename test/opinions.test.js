@@ -7,12 +7,13 @@ import { rmSync } from 'node:fs';
 import { withKeys, withFakeAi, fakeKey, REPLY } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { addOpinion, listOpinions, removeOpinion, opinionOn, opinionSection, opinionsFor, opinionsTold } from '../lib/opinions.js';
 import { undoRewrite } from '../lib/ai.js';
+import { uploadBackup } from '../lib/backup.js';
 import { why } from '../lib/lookup.js';
 import { sentenceNotes } from '../lib/grammar.js';
 import { generateExamples } from '../lib/examples.js';
 import { suggestionPrompt } from '../lib/suggest.js';
 import { createNote, deleteNote } from '../lib/notes.js';
-import { openDb } from '../lib/db.js';
+import { backupFile, openDb } from '../lib/db.js';
 
 const clear = () => openDb().exec('DELETE FROM opinions');
 
@@ -93,6 +94,10 @@ test('a new opinion never makes the app ask again; "Write it again" asks once an
       assert.deepEqual(await why('好'), { why: 'answer number 1', source: 'ai' });
       assert.equal(undoRewrite(another.undo), false);
       assert.equal(sent.length, 4);
+      // a backup replaces the deck, and with it the saved answers: there is then nothing to go back to
+      const last = await why('好', { rewrite: 'answer number 1' });
+      uploadBackup(backupFile());
+      assert.equal(undoRewrite(last.undo), false);
     });
   } finally { clear(); openDb().exec('DELETE FROM ai_cache'); }
 });

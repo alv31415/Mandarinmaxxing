@@ -1,9 +1,11 @@
 // The review queue and the study-day calendar (lib/scheduler.js, and the day maths lib/stats.js builds on).
 // Run all tests with: npm test
 import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import { DAY, MIN, withNotes, quietDay } from './helpers.js'; // first: it points the app at a throwaway data folder
-import { setSettings } from '../lib/db.js';
+import { getSettings, setSettings } from '../lib/db.js';
 import { nextCard, answer, undo, counts, readyNewNotes } from '../lib/scheduler.js';
 import { stats } from '../lib/stats.js';
 
@@ -248,4 +250,70 @@ test('Stats says how long you reviewed today: the time on each answer, a card le
     assert.equal(stats(noon + MIN).totals.minutesToday, 4);
     db.prepare('DELETE FROM reviews WHERE card_id = ?').run(card);
   });
+});
+
+test('the chance of recall chosen in Settings sets the interval of an answer and the ones shown on the buttons', async () => {
+  const before = getSettings().retention;
+  try {
+    await withNotes([['记住', 'to remember'], ['忘记', 'to forget']], ({ ids, cardOf }) => {
+      const now = quietDay();
+      setSettings({ retention: 0.8 });
+      assert.equal(nextCard(now).intervals[4], '1.3mo', '"easy" on a new card: 38 days when you aim for 80%');
+      const card = cardOf(ids[0], 'zh2en');
+      answer(card.id, 4, { now });
+      assert.equal(cardOf(ids[0], 'zh2en').due - now, 38 * DAY);
+      setSettings({ retention: 0.9 });
+      assert.equal(nextCard(now + 1000).intervals[4], '16d', 'and 16 days when you aim for 90%');
+      const other = cardOf(ids[1], 'zh2en');
+      answer(other.id, 4, { now: now + 1000 });
+      assert.equal(cardOf(ids[1], 'zh2en').due - (now + 1000), 16 * DAY);
+    });
+  } finally { setSettings({ retention: before }); }
+});
+
+test('due cards come in order: learning steps first, the earliest first; then reviews, the most overdue for its stability first', async () => {
+  await withNotes([['一', 'one'], ['二', 'two'], ['三', 'three'], ['四', 'four']], ({ ids, db, cardOf }) => {
+    const now = quietDay();
+    const set = (id, state, due, stability = 1) => db.prepare('UPDATE cards SET state = ?, due = ?, stability = ?, difficulty = 5 WHERE id = ?').run(state, due, stability, id);
+    const later = (id) => set(id, 2, now + 100 * DAY, 50);
+    for (const id of ids) for (const direction of ['zh2en', 'en2zh']) later(cardOf(id, direction).id); // nothing else is due or new
+    const [a, b, c, d] = ids.map((id) => cardOf(id, 'zh2en').id);
+    // Two reviews. `a` is ten days late but was remembered for a hundred; `b` is two days late and was
+    // remembered for two, so more of it is lost by now: `b` comes first, though `a` is later in days.
+    set(a, 2, now - 10 * DAY, 100);
+    set(b, 2, now - 2 * DAY, 2);
+    assert.equal(nextCard(now).id, b);
+    // Two cards in their learning steps, one of them relearning: both come before any review, the earlier one first.
+    set(c, 1, now - MIN);
+    set(d, 3, now - 5 * MIN);
+    assert.deepEqual([counts(now).learning, counts(now).review], [2, 2], 'a card being relearnt is counted with the learning ones');
+    const order = [];
+    for (let card; (card = nextCard(now)); later(card.id)) order.push(card.id);
+    assert.deepEqual(order, [d, c, b, a]);
+    // Nothing is due. A forgotten card whose step ends in ten minutes is shown now, so that you need not sit and wait
+    // for it; one further off than twenty minutes is not. The count says the same as the queue, both times.
+    set(d, 3, now + 10 * MIN);
+    assert.deepEqual([nextCard(now)?.id, counts(now).learning], [d, 1]);
+    set(d, 3, now + 30 * MIN);
+    assert.deepEqual([nextCard(now), counts(now).learning], [null, 0]);
+  });
+});
+
+test('study days stay whole days when the clocks change, whatever time zone this computer is in', () => {
+  // The test above walks through a year in this computer's time zone, which proves nothing where the clocks never
+  // change. So here the same code runs as a program of its own in two zones where they do: Node reads TZ when it starts.
+  const code = `const { dayStart, shiftDay } = await import('./lib/scheduler.js');
+    const day = (y, m, d) => { const start = dayStart(new Date(y, m - 1, d, 12).getTime()), next = shiftDay(start, 1);
+      return [new Date(start).getHours(), (next - start) / 3600000, new Date(next).getHours(), shiftDay(next, -1) === start]; };
+    console.log(JSON.stringify(process.argv.slice(1).map((date) => day(...date.split('-').map(Number)))));`;
+  const hours = (zone, ...dates) => {
+    const run = spawnSync(process.execPath, ['--input-type=module', '-e', code, ...dates],
+      { cwd: path.resolve(import.meta.dirname, '..'), encoding: 'utf8', env: { ...process.env, TZ: zone } });
+    assert.equal(run.status, 0, run.stderr);
+    return JSON.parse(run.stdout);
+  };
+  // the day before the clocks go forward has 23 hours, the day before they go back 25, an ordinary day 24
+  assert.deepEqual(hours('Europe/London', '2026-3-28', '2026-10-24', '2026-6-1'), [[4, 23, 4, true], [4, 25, 4, true], [4, 24, 4, true]]);
+  assert.deepEqual(hours('America/New_York', '2026-3-7', '2026-10-31', '2026-6-1'), [[4, 23, 4, true], [4, 25, 4, true], [4, 24, 4, true]]);
+  assert.deepEqual(hours('Asia/Shanghai', '2026-3-28'), [[4, 24, 4, true]]);
 });

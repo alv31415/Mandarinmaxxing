@@ -49,6 +49,14 @@ test("the API only answers this computer's own pages, and ids must be whole numb
   assert.equal(await get('/api/state', { 'sec-fetch-site': 'same-site' }), 403);
   assert.equal(await get('/api/state', { 'sec-fetch-site': 'same-origin' }), 200);
   assert.equal(await get('/api/state', { 'sec-fetch-site': 'none' }), 200);                   // typed into the address bar
+  // the app's own page says where it is (Origin), and that is this very address: accepted, also when it changes something
+  const own = `http://127.0.0.1:${port}`;
+  assert.equal(await get('/api/state', { origin: own, 'sec-fetch-site': 'same-origin' }), 200);
+  assert.equal(await get('/api/state', { host: `localhost:${port}`, origin: `http://localhost:${port}` }), 200);
+  assert.equal(await get('/api/settings', { ...json, origin: own, 'sec-fetch-site': 'same-origin' }, 'PUT', '{}'), 200);
+  assert.equal(await get('/api/state', { origin: `http://localhost:${port}` }), 403, 'a page at another name than the one asked');
+  assert.equal(await get('/api/state', { origin: `http://127.0.0.1:${port + 1}` }), 403, 'a page of another program on this computer');
+  assert.equal(await get('/api/state', { origin: 'null' }), 403);
   assert.equal(await get('/', { host: 'evil.example' }), 200);                                // the page itself holds no data
   for (const id of ['true', '0x1', '%201', '1.5', '-1']) assert.equal(await get(`/api/notes/${id}`), 400, id);
   for (const cardId of [true, [2], '0x1', null, 1.5]) {

@@ -3,7 +3,9 @@
 // Run all tests with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import { withNotes, withServer, withKeys, withFakeAi, fakeKey, REPLY } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { createHash } from 'node:crypto';
 import { aiState, askJson } from '../lib/ai.js';
@@ -312,4 +314,17 @@ test('every request tells the AI that card text is material, not instructions; a
     });
   }
   await withNotes([['猫', 'cat']], () => assert.ok(suggestionPrompt().includes(CARDS_ARE_MATERIAL)));
+});
+
+test('the keys in .env are read when the app starts, and win over one set in the shell', () => {
+  const dir = mkdtempSync(path.join(process.env.MANDARIN_DATA_DIR, 'env-')), envFile = path.join(dir, '.env');
+  writeFileSync(envFile, `# my keys\nANTHROPIC_API_KEY=${fakeKey('wxyz')}\nOPENAI_API_KEY=your-key-here\n`);
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', "const { aiState } = await import('./lib/ai.js'); console.log(JSON.stringify(aiState()));"], {
+    cwd: path.resolve(import.meta.dirname, '..'), encoding: 'utf8',
+    env: { ...process.env, MANDARIN_DATA_DIR: dir, MANDARIN_ENV_FILE: envFile, MANDARIN_NO_AI: '0', ANTHROPIC_API_KEY: fakeKey('from-the-shell'), OPENAI_API_KEY: '', GEMINI_API_KEY: '' },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  const state = JSON.parse(run.stdout), hint = (id) => state.providers.find((p) => p.id === id).keyHint;
+  assert.equal(state.ai, true);
+  assert.deepEqual([hint('anthropic'), hint('openai'), hint('google')], ['…wxyz', null, null], 'the file’s key, and not the placeholder an example file holds');
 });

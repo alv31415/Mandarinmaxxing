@@ -1,7 +1,7 @@
 // The Tones page (lib/tones.js): which pair a word sounds like, what is asked next, and what an answer does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withServer } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { quietDay, withServer } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { openDb } from '../lib/db.js';
 import { createNote } from '../lib/notes.js';
 import { wordTones, nextTone, practiceTone, answerTone, toneState, PAIRS, describePair } from '../lib/tones.js';
@@ -32,7 +32,9 @@ test('a word belongs to the pair it sounds like, which is not always the one it 
 
 test('new pairs are introduced a few a day, asked with changing words, and scheduled like cards', () => {
   const db = openDb();
-  let now = Date.now();
+  // Noon, and not the moment the test runs: the minutes added below would otherwise cross 04:00 on a run
+  // just before it, a new study day would begin, and "no more new pairs today" would no longer be true.
+  let now = quietDay();
   const opening = nextTone({ now, random: first });
   assert.deepEqual([opening.due, opening.fresh, opening.question.pair, opening.question.isNew, opening.question.reps], [0, 3, PAIRS[0], true, 0]);
   assert.equal(opening.question.examples.length, 2, 'a new pair comes with two words to listen to first');

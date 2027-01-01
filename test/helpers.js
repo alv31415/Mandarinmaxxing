@@ -35,6 +35,9 @@ if (!holdsWords(dictionary)) {
 const dir = mkdtempSync(path.join(tmpdir(), 'mandarin-test-'));
 copyFileSync(dictionary, path.join(dir, 'reference.db'));
 process.env.MANDARIN_DATA_DIR = dir;
+// The dictionary is named outright too, and not left to be found in that folder: a program that a test starts with a
+// deck in a folder of its own then still reads this copy, and a value left in the environment from outside cannot win.
+process.env.MANDARIN_REF_DB = path.join(dir, 'reference.db');
 // The folder holds a 15 MB copy of the dictionary, so it is deleted when this test file's program ends.
 process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
 // Safety net: no test may reach an AI, even through the server and even with a key in .env.

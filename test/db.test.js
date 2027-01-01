@@ -293,3 +293,12 @@ test('an upgrade that fails at start-up leaves the deck as it was before its fir
   assert.deepEqual([look(deck, 'PRAGMA user_version'), look(deck, 'SELECT english FROM notes')], [version, 'table']);
   assert.deepEqual(copies(dir), [], 'a copy of a deck that did not change is not kept');
 });
+
+test('a program that a test starts reads the tests’ own copy of the dictionary, wherever its deck is', () => {
+  assert.ok(process.env.MANDARIN_REF_DB.startsWith(process.env.MANDARIN_DATA_DIR + path.sep), process.env.MANDARIN_REF_DB);
+  const dir = deckFolder();
+  const run = atStart(dir, "const { openDb } = await import('./lib/db.js'); console.log(openDb().prepare('SELECT COUNT(*) AS n FROM ref.hsk').get().n);");
+  assert.equal(run.status, 0, run.stderr);
+  assert.ok(Number(run.stdout) > 1000, `the words of the dictionary: ${run.stdout}`);
+  assert.equal(existsSync(path.join(dir, 'reference.db')), false, 'and no empty dictionary is left beside the deck');
+});

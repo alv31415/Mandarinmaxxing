@@ -3,11 +3,14 @@
 // It points the app at a brand-new temporary data folder (with a copy of the dictionary), so tests
 // never touch your real cards. This has to happen before any file from lib/ is loaded, because
 // lib/db.js reads MANDARIN_DATA_DIR once, when it is first imported. That is also why this file
-// loads lib/ only inside its functions, never at the top.
+// loads lib/ only inside its functions, never at the top. Import nothing of the app or its scripts here: a file that
+// waits for something while loading (a top-level await) lets the others load first, before the lines below have run.
+// In the sibling app that once emptied a real deck. lib/throwaway.js now stops a test that would use one, and so does
+// the check in afterEach().
 //
 // `node --test` runs each test file as a separate program, so each file gets its own empty deck.
 import { afterEach } from 'node:test';
-import { mkdtempSync, copyFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, copyFileSync, existsSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -40,6 +43,9 @@ export const DAY = 86400000, MIN = 60000; // milliseconds
 afterEach(async () => {
   const { openDb } = await import('../lib/db.js');
   const db = openDb();
+  // Asked of the open deck itself, whatever the settings above say: only this test file's own deck is ever emptied.
+  const { file } = db.prepare('PRAGMA database_list').all().find((d) => d.name === 'main');
+  if (!file.startsWith(realpathSync(dir) + path.sep)) throw new Error(`Nothing was emptied: ${file} is not the deck of this test.`);
   const tables = db.prepare("SELECT name FROM main.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
   db.exec('PRAGMA foreign_keys = OFF'); // the order of emptying then does not matter
   try { for (const { name } of tables) db.exec(`DELETE FROM main."${name}"`); } finally { db.exec('PRAGMA foreign_keys = ON'); }

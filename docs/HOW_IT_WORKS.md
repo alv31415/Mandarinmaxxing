@@ -43,6 +43,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 |---|---|
 | `lib/db.js` | The database tables, settings, and upgrades to an existing database |
 | `lib/errors.js` | How a refusal such as "that card already exists" is reported |
+| `lib/throwaway.js` | Stops a test that would use your real cards, keys or sandbox |
 | `lib/fsrs.js` | The memory model behind spaced repetition |
 | `lib/scheduler.js` | Which card comes next; recording answers; undo |
 | `lib/dictionary.js` | Looking text up in the reference data: readings, meanings, splitting phrases into words |
@@ -141,6 +142,7 @@ These live under `public/` because a browser can only load files from that folde
 | `test/helpers.js` | The set-up every test file shares: a throwaway data folder with a copy of the dictionary, the AI switched off, and the deck emptied after every test. Also the shared tools: `withNotes`, `withServer`, and a pretend AI (`withKeys`, `withFakeAi`) |
 | `test/list-helpers.js` | What the word-list tests share: sample list files, a pretend source that changes its list, a pretend internet, and the tidying up after a test. The tests are in `lists.test.js`, `list-sources.test.js`, `list-wording.test.js` and `list-updates.test.js`, one per file of `lib/`; `link.test.js` is the careful download alone |
 | `test/launch.test.js` | Setting up on a bad connection: what is kept of a download, and that a damaged one is deleted. It runs `scripts/setup.js` as a program, with pretend files in a throwaway folder |
+| `test/throwaway.test.js` | That the tests cannot use your real cards or keys: it loads the app as a test would, pointed at a place that is not a throwaway one, and expects to be stopped |
 
 A note on JavaScript modules: `import { x } from './file.js'` pulls a function out of another file, and `export function x` makes it available. That is the only mechanism connecting the files.
 
@@ -729,8 +731,9 @@ Adding a column to a table that already exists takes two edits in `lib/db.js`: a
 
 When you fix a bug, add a test that fails without the fix. Put it in the file for that area (`test/scheduler.test.js`, `test/notes.test.js`, …), name it after the behaviour it protects, and copy the shape of a neighbouring test. Any new file named `test/<something>.test.js` is picked up by `npm test` automatically; start it with `import './helpers.js'`.
 
-Three things about the tests are worth knowing:
+Four things about the tests are worth knowing:
 
+- **They can only use a throwaway deck.** The deck is emptied after every test, so a test must never open your own. `test/helpers.js` names a temporary folder before the app is loaded, which is why every test file imports it first. That depends on the order files load in, and one careless import can change it unnoticed; in the sibling app that emptied a real deck. So two checks no longer depend on it. `throwawayInTests()` in `lib/throwaway.js` is asked by the files that know where your data is (`lib/db.js` for the deck, `lib/ai.js` for `.env`, `scripts/sandbox.js` for the sandbox), and stops a test that would use a place outside the computer's temporary folder, before anything is opened. And the emptying itself first asks the open deck which file it is, and refuses if it is not that test file's own. Neither covers a script you run by hand: give one `MANDARIN_DATA_DIR` yourself, as `check-pages` does.
 - **They use the real dictionary.** `test/helpers.js` copies `data/reference.db` into the throwaway folder, so `npm run setup` must have run once (the tests say so if it has not). A test that names a pinyin or a meaning therefore depends on what the downloaded datasets say; if one of them changes an entry, that test needs the new value.
 - **Every test starts from an empty deck.** After each test, `helpers.js` empties all of your data's tables. A test never relies on what an earlier one left, and one that fails half-way cannot make the next ones fail.
 - **Nothing reaches a real AI.** `helpers.js` switches the AI off; tests of the AI code use `withKeys` (made-up keys) and `withFakeAi`, which replaces `fetch`, the function every request to a provider goes through. `withServer` starts the real server on a free port for tests of the HTTP layer.

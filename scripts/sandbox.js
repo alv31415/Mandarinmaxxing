@@ -13,10 +13,12 @@ import { createServer } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { throwawayInTests } from '../lib/throwaway.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REAL = path.join(ROOT, 'data');
-const BOX = process.env.MANDARIN_SANDBOX_DIR || path.join(REAL, 'sandbox'); // the tests put it in a temporary folder
+// The tests put it in a temporary folder. One that did not would be stopped here: --reset and --copy delete the deck in this folder (lib/throwaway.js).
+const BOX = throwawayInTests(process.env.MANDARIN_SANDBOX_DIR || path.join(REAL, 'sandbox'));
 const args = process.argv.slice(2);
 const unknown = args.filter((a) => !['--reset', '--copy', '--no-ai'].includes(a));
 if (unknown.length) { console.error(`unknown option ${unknown.join(' ')}\nusage: npm run sandbox [-- --reset | --copy] [--no-ai]`); process.exit(1); }

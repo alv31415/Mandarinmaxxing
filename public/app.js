@@ -98,6 +98,15 @@ addEventListener('unhandledrejection', (e) => {
 
 installTooltips();
 
+// A file dropped anywhere else than on a place made for it: a browser would open it in place of the app. A place
+// that takes files calls preventDefault() itself (ui/card-file.js), and is asked first, being further in.
+document.addEventListener('dragover', (e) => {
+  if (e.defaultPrevented || !e.dataTransfer?.types.includes('Files')) return; // dragging text into a box is left alone
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'none'; // the cursor says it cannot go here, and letting go does nothing
+});
+document.addEventListener('drop', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+
 const beginNavigation = latestOnly();
 
 /**
@@ -116,6 +125,8 @@ function listNews(count) {
   discover.classList.toggle('news', count > 0);
   discover.title = count > 0 ? 'A word list has an update' : '';
 }
+// The Discover page has just drawn your lists, so it knows how many have a change waiting (ui/wordlists.js).
+document.addEventListener('listnews', (e) => listNews(e.detail));
 
 async function route(redraw = false) {
   // `redraw`: the same page is drawn again because its data changed (a card edited in the side
@@ -161,7 +172,10 @@ async function route(redraw = false) {
     kept: saved?.state ?? null,             // what this page asked to keep when it was last left (see ctx.keep), or null
     keep: (getState) => { if (isCurrent()) shown.keep = getState; }, // getState() is called when the page is left
     hint: (hintName) => { hint = hintName; if (onScreen && isCurrent()) showHint(hint); },
-    reload: () => route(true),
+    // Draws the page again. Often asked for after waiting for the server, and you may have gone to another page
+    // meanwhile: that one must not be drawn again, because what you had typed in it would be lost. (The step is
+    // compared, and not isCurrent(): while a page is being redrawn, a second change still has to redraw it.)
+    reload: () => (shown.step === step ? route(true) : undefined),
   };
 
   try {

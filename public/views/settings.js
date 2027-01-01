@@ -31,6 +31,18 @@ export async function settingsView(ctx) {
   }
 
   /**
+   * save() for a control that shows one setting: if it could not be saved, the control goes back to what is
+   * stored, so that the page never shows a choice that does not hold. Resolves with whether it was saved.
+   */
+  async function saveFrom(control, key, value) {
+    try { await save({ [key]: value }); return true; } catch (e) {
+      toast(e.message);
+      if (control.type === 'checkbox') control.checked = session.settings[key]; else control.value = session.settings[key];
+      return false;
+    }
+  }
+
+  /**
    * The part about AI. Drawn again after every change in it, so it always shows the chosen provider.
    * A key is typed here, sent once to this app's own server, written to .env, and never sent back:
    * afterwards the page only knows how it ends.
@@ -61,7 +73,7 @@ export async function settingsView(ctx) {
       h('p', { class: 'muted small' }, 'Add an API key to have an AI draft cards, translate texts, write example sentences, explain how a sentence or character is built and suggest new words. To get suggestions without a key, use “Copy prompt” on the Discover page with any chatbot.'),
       h('label', { for: 'provider' }, 'Which AI to use'),
       h('select', { id: 'provider', onchange: async (e) => {
-        await save({ provider: e.target.value });
+        if (!await saveFrom(e.target, 'provider', e.target.value)) return;
         Object.assign(session, await api('GET', '/ai'));
         drawAi();
       } }, session.providers.map((x) => h('option', { value: x.id, selected: x.id === p.id },
@@ -112,7 +124,7 @@ export async function settingsView(ctx) {
   if (group === 'ai') await drawOpinions(); // asked for only when it is going to be shown
 
   const options = (pairs, current) => pairs.map(([value, label]) => h('option', { value, selected: current === value }, label));
-  const checkbox = (key, label) => checkBox(s[key], (e) => save({ [key]: e.target.checked }), label);
+  const checkbox = (key, label) => checkBox(s[key], (e) => saveFrom(e.target, key, e.target.checked), label);
   /**
    * A box for one of the three daily limits. What is typed is brought inside 0-500 whole cards, the
    * range the server accepts, and the box then shows the number that was saved (9999 becomes 500).
@@ -124,8 +136,7 @@ export async function settingsView(ctx) {
     if (!Number.isFinite(typed)) { box.value = session.settings[key]; return; }
     const n = Math.min(500, Math.max(0, Math.round(typed)));
     box.value = n;
-    await save({ [key]: n });
-    drawLoad();
+    if (await saveFrom(box, key, n)) drawLoad();
   } });
   // What the limits add up to. The factor is a rule of thumb, not a measurement: with the
   // standard 90% recall, each new card a day ends up costing roughly nine reviews a day after a year.
@@ -145,23 +156,23 @@ export async function settingsView(ctx) {
       limitBox('listNewPerDay'),
       h('label', {}, 'New cards per day (texts)'),
       limitBox('textNewPerDay'),
-      checkBox(s.oneNewLimit, (e) => save({ oneNewLimit: e.target.checked }).then(drawLoad),
+      checkBox(s.oneNewLimit, (e) => saveFrom(e.target, 'oneNewLimit', e.target.checked).then(drawLoad),
         'Use the first limit for everything'),
       h('p', { class: 'muted small' }, '10 new cards is about 5 new words, since you learn each one in both directions.'),
       load,
       h('label', {}, 'Directions to study'),
-      h('select', { onchange: (e) => save({ directions: e.target.value }) }, options(DIRECTIONS, s.directions)),
+      h('select', { onchange: (e) => saveFrom(e.target, 'directions', e.target.value) }, options(DIRECTIONS, s.directions)),
       checkbox('listening', 'Listening cards (hear the Chinese and type it)'),
       h('p', { class: 'muted small mt6' }, 'You’ll get a listening card for every word and line in your deck, a few each day. If you turn this off, your progress is kept in case you come back to them.'),
       h('label', {}, 'How likely you should be to remember a card when it comes back'),
-      h('select', { onchange: (e) => save({ retention: Number(e.target.value) }) }, options(RETENTION, s.retention)),
+      h('select', { onchange: (e) => saveFrom(e.target, 'retention', Number(e.target.value)) }, options(RETENTION, s.retention)),
       h('div', { class: 'spacer' }),
       checkbox('mixUps', 'Point out words that are easy to mix up'),
       h('p', { class: 'muted small mt6' }, 'Also introduces similar words, like 买 and 卖, on different days.'),
     ],
     cards: () => [
       h('label', {}, 'When you open a breakdown, show'),
-      h('select', { onchange: (e) => save({ breakdownDepth: e.target.value }) },
+      h('select', { onchange: (e) => saveFrom(e.target, 'breakdownDepth', e.target.value) },
         options(DEPTHS.map(([depth, , longLabel]) => [depth, longLabel]), s.breakdownDepth)),
       h('div', { class: 'spacer' }),
       checkbox('showPinyinOnFront', 'Show pinyin on the question side of Chinese → English cards'),
@@ -172,7 +183,7 @@ export async function settingsView(ctx) {
       lookBox(),
       h('div', { class: 'spacer' }),
       // the page is drawn again, so that the examples below gain or lose their colours at once
-      checkBox(s.toneColors, (e) => save({ toneColors: e.target.checked }).then(ctx.reload), 'Colour characters and pinyin by tone'),
+      checkBox(s.toneColors, (e) => saveFrom(e.target, 'toneColors', e.target.checked).then((saved) => saved && ctx.reload()), 'Colour characters and pinyin by tone'),
       h('h2', {}, 'What the tone colours mean'),
       h('table', {}, TONE_SAMPLES.map(([syllable, tone, name]) => h('tr', {},
         h('td', { class: 'zh tone-samples' + (s.toneColors ? ' tones' : '') }, h('span', { class: 't' + tone }, syllable)),

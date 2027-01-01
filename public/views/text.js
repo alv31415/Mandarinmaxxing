@@ -31,8 +31,15 @@ export async function textView(ctx) {
     h('button', { class: 'btn', onclick: () => remove(false) }, 'keep its cards'),
     h('button', { class: 'btn danger', onclick: () => remove(true) }, 'delete its cards too'),
     h('button', { class: 'btn quiet', onclick: () => { deleteChoice.hidden = true; } }, 'Cancel'));
+  let deleting = false; // a second press would ask to delete a text that is gone
   async function remove(cards) {
-    await api('DELETE', '/texts/' + text.id + (cards ? '?cards=1' : ''));
+    if (deleting) return;
+    deleting = true; // stays on once it is deleted, until the page is left
+    try { await api('DELETE', '/texts/' + text.id + (cards ? '?cards=1' : '')); } catch (e) {
+      deleting = false;
+      toast(e.message);
+      return;
+    }
     toast(`Deleted “${text.title}”`);
     if (ctx.isCurrent()) location.hash = '#/texts'; // not if you went to another page while it was being deleted
   }

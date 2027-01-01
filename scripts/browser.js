@@ -40,6 +40,7 @@ export function throwaway(name) {
  * Starts Chrome without a window, with one empty page.
  *   dir     a folder for its profile (a throwaway one, so it knows nothing of your own Chrome)
  *   scale   how many real pixels make one pixel of the page (2: as sharp as a Mac's screen)
+ *   patience  how long Chrome may take to start, in ms; after that the script ends with an error instead of waiting for ever
  * Returns:
  *   send(method, params)   one command of the debugging connection; resolves with its result
  *   on(event, handler)     calls handler(params) whenever Chrome reports that event
@@ -48,17 +49,19 @@ export function throwaway(name) {
  *                          `tries` looks (100, about 5 seconds, unless you say otherwise: a download needs longer)
  *   press(key)             presses and releases a key
  */
-export async function openBrowser({ chrome = findChrome(), dir, width, height, scale = 1 }) {
+export async function openBrowser({ chrome = findChrome(), dir, width, height, scale = 1, patience = 30_000 }) {
   browser = spawn(chrome, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${dir}`, `--window-size=${width},${height}`,
     `--force-device-scale-factor=${scale}`, '--hide-scrollbars', '--no-first-run', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const port = await new Promise((resolve, reject) => {
     let text = '';
-    browser.stderr.on('data', (d) => { text += d; const m = /DevTools listening on ws:\/\/[^:]+:(\d+)/.exec(text); if (m) resolve(m[1]); });
-    browser.on('exit', () => reject(new Error('Chrome stopped: ' + text)));
+    const clock = setTimeout(() => { browser.kill('SIGKILL'); reject(new Error(`Chrome did not start within ${patience / 1000} seconds. ${text}`)); }, patience);
+    browser.stderr.on('data', (d) => { text += d; const m = /DevTools listening on ws:\/\/[^:]+:(\d+)/.exec(text); if (m) { clearTimeout(clock); resolve(m[1]); } });
+    browser.on('error', (e) => { clearTimeout(clock); reject(e); }); // the program could not be run at all
+    browser.on('exit', () => { clearTimeout(clock); reject(new Error('Chrome stopped: ' + text)); });
   });
   const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find((t) => t.type === 'page');
   const socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((resolve) => { socket.onopen = resolve; });
+  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = () => reject(new Error('Chrome closed the connection.')); });
 
   // Each command gets a number, and Chrome's answer carries the same one. A message without a number is an event.
   let lastId = 0;

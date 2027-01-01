@@ -6,7 +6,8 @@
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
 import { toast, zh, kbd, fmtDue, goAdd } from '../ui/common.js';
-import { speak, speakButton, canSpeak } from '../ui/speak.js';
+import { speak, speakButton, canSpeak, hasVoice } from '../ui/speak.js';
+import { NO_VOICE } from '../shared/messages.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
 import { latestOnly } from '../shared/latest-only.js';
 import { TONE_SOUNDS } from '../shared/pinyin.js';
@@ -27,8 +28,9 @@ export async function tonesView(ctx) {
 
   // Without sound there is nothing to answer: the page says so, and no key or button does anything.
   // (An answer given without hearing the word would be a guess, and it would move the pair's next date.)
-  const silent = !canSpeak();
-  const hear = (slow = false) => q && speak(q.word.hanzi, { slow });
+  // Two things can be missing: a browser that speaks at all, or a Chinese voice on this computer for it to use.
+  const silent = !(await hasVoice());
+  const hear = (slow = false, auto = false) => q && speak(q.word.hanzi, { slow, auto });
 
   // Click two pairs of the table quickly and two questions are asked for: only the later one is shown.
   const begin = latestOnly();
@@ -45,7 +47,7 @@ export async function tonesView(ctx) {
     picked = [];
     result = null;
     draw();
-    if (q && introduced && !silent && ctx.isCurrent()) hear(); // the sound is the question
+    if (q && introduced && !silent && ctx.isCurrent()) hear(false, true); // the sound is the question
   }
 
   function start() {
@@ -137,7 +139,8 @@ export async function tonesView(ctx) {
       h('span', {}, h('b', {}, state.doneToday), ' answered today'));
     const heading = [h('h1', {}, 'Tones'), counts];
     if (silent) {
-      fill(ctx.page, heading, h('p', {}, 'This browser can’t read Chinese aloud. Try Safari or Chrome.'));
+      fill(ctx.page, heading, h('p', {}, canSpeak() ? `${NO_VOICE} On a Mac, add one in System Settings → Accessibility → Spoken Content → System Voice → Manage Voices.`
+        : 'This browser can’t read Chinese aloud. Try Safari or Chrome.'));
       return;
     }
     if (!q) {

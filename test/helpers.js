@@ -12,13 +12,23 @@
 import { afterEach } from 'node:test';
 import { mkdtempSync, copyFileSync, existsSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 
 // The tests use the real dictionary (data/reference.db), not a small made-up one: what they check
 // is the app's behaviour with the data it really runs on. So the dictionary must be built first,
 // and a test that names a pinyin or a meaning depends on what the three datasets say today.
 const dictionary = new URL('../data/reference.db', import.meta.url);
-if (!existsSync(dictionary)) {
+/** Does it hold words? A set-up that was cut off can leave the file without any. (Looked at here, without the app's own code: see the top.) */
+function holdsWords(file) {
+  if (!existsSync(file)) return false;
+  let db;
+  try {
+    db = new DatabaseSync(file, { readOnly: true });
+    return Boolean(db.prepare('SELECT 1 FROM dict LIMIT 1').get());
+  } catch { return false; } finally { db?.close(); }
+}
+if (!holdsWords(dictionary)) {
   console.error('\nThe tests need the dictionary, which is not built yet. Run "npm run setup" once, then "npm test" again.\n');
   process.exit(1);
 }

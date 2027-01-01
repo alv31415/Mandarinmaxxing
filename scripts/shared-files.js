@@ -21,6 +21,7 @@ export const NEARLY_IDENTICAL = [
   'lib/link.js',
   'lib/opinions.js',
   'lib/tags.js',
+  'lib/throwaway.js',
   'public/shared/align.js',
   'public/shared/feedback.js',
   'public/shared/keys.js',

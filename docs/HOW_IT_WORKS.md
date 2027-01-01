@@ -90,7 +90,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | `public/ui/card-form.js` | The form for adding a card, shown by the Add page and by the side panel |
 | `public/ui/card-file.js` | "Import cards from a file" on the Add page: choosing the file, the preview, the Add button |
 | `public/ui/card-editor.js` | The memory table and edit form of an existing card, shown by the card's page and by the side panel |
-| `public/ui/speak.js` | Saying Chinese out loud, and the 🔊 button |
+| `public/ui/speak.js` | Saying Chinese out loud, the 🔊 button, and saying so when there is no Chinese voice |
 | `public/ui/grammar.js` | The "How this sentence works" box under a breakdown |
 | `public/ui/opinion.js` | The two thumbs under something the AI wrote, and "Write it again" |
 | `public/ui/examples.js` | The "In context" list of example sentences |
@@ -125,7 +125,7 @@ These live under `public/` because a browser can only load files from that folde
 | File | Read it to understand |
 |---|---|
 | `scripts/setup.js` | Building the reference database from downloads. A download that turns out damaged (cut short, a log-in page, a file about something else) is deleted, so the next run fetches it again, and the dictionary you had stays |
-| `scripts/download.js` | Downloading one file for it: saved under another name until complete, and given up on when nothing arrives for a minute |
+| `scripts/download.js` | Downloading one file for it: saved under another name until complete, given up on when nothing arrives for a minute, and stopped if it grows far larger than any file the app asks for |
 | `install.sh` | The installer: downloads or updates the app (unpacked in `.update.part` inside the app's folder, then moved into place), Node.js, the libraries and the dictionary, all into the app's folder |
 | `start.command`, `scripts/launch.js` | The double-click launcher: prepares what is missing, starts the app, opens the browser. If its port is taken, it asks whoever answers there for its name (`app` in `/api/state`) and opens the page only if it is this app |
 | `scripts/libraries.js` | Whether the installed libraries are the ones this version asks for (a fingerprint of `package.json` and `package-lock.json`), used by the launcher and the installer |
@@ -141,7 +141,7 @@ These live under `public/` because a browser can only load files from that folde
 | `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |
 | `test/helpers.js` | The set-up every test file shares: a throwaway data folder with a copy of the dictionary, the AI switched off, and the deck emptied after every test. Also the shared tools: `withNotes`, `withServer`, and a pretend AI (`withKeys`, `withFakeAi`) |
 | `test/list-helpers.js` | What the word-list tests share: sample list files, a pretend source that changes its list, a pretend internet, and the tidying up after a test. The tests are in `lists.test.js`, `list-sources.test.js`, `list-wording.test.js` and `list-updates.test.js`, one per file of `lib/`; `link.test.js` is the careful download alone |
-| `test/launch.test.js` | Setting up on a bad connection: what is kept of a download, and that a damaged one is deleted. It runs `scripts/setup.js` as a program, with pretend files in a throwaway folder |
+| `test/launch.test.js` | Setting up on a bad connection: what is kept of a download, and that a damaged one is deleted. Also the sandbox's `--copy`, a Chrome that never starts, and `install.sh`, which is run for real on a small made-up app. Each runs as a program, with pretend files in a throwaway folder |
 | `test/throwaway.test.js` | That the tests cannot use your real cards or keys: it loads the app as a test would, pointed at a place that is not a throwaway one, and expects to be stopped |
 
 A note on JavaScript modules: `import { x } from './file.js'` pulls a function out of another file, and `export function x` makes it available. That is the only mechanism connecting the files.
@@ -491,7 +491,7 @@ What comes back is read by the same table reader as the file import (`readTable(
   - *Adding a list never rewords a card, with one exception* (`rewordCards()`, which only `fetchList()` calls; `storeList()` is the same for both kinds of list and rewords nothing). Fetching an HSK list adds its meaning to cards that still say what the other HSK lists gave them, as before. A card that only has the dictionary's guess takes the HSK meaning in the guess's place and loses its "check" flag (`replaced` in `word_lists.notice`, so the page can say which cards); the same happens, shown in the preview, when an HSK list gains the word in an update. "Still a guess" means a list made the card and its "check" flag is on. Saving a card yourself takes the flag off (`updateNote()` in `lib/notes.js`), also with the meaning unchanged, and such a card is left alone. Adding a linked list rewords nothing.
 - *A Google Sheet's link works as copied.* The link in the browser's address bar opens the spreadsheet program, which is a web page. `fileAddress()` turns it into the address of the same sheet as a CSV file (keeping `gid`, which says which of its sheets), and that address is what is stored. Google sends the file from a second site of its own (`doc-…-sheets.googleusercontent.com`); `siteAllowed()` lets your yes to `docs.google.com` cover it, and no other site.
 - *Guesses are marked.* A word with no meaning in the file gets the dictionary's, stored with `guessed: true` in its sense; its card is made with the "check" flag, and the flag follows the meaning if the source later supplies a real one.
-- *Asking for changes.* The fingerprint (ETag) is used when the server gives one, else the file's date (`Last-Modified`, kept in `word_lists.modified` and sent back as `If-Modified-Since`). A server that gives neither can only be asked by downloading the file and comparing it, which is done once a day, and when you press "Check for changes now".
+- *Asking for changes.* The fingerprint (ETag) is used when the server gives one, else the file's date (`Last-Modified`, kept in `word_lists.modified` and sent back as `If-Modified-Since`). A server that gives neither can only be asked by downloading the file and comparing it, which is done once a day, and when you press "Check for updates now".
 
 `applyListUpdate()` takes the change in, in one transaction (all of it or none of it): it replaces the list's words, keeps each surviving word's `met` number, works that number out for the new words only, rewrites the list-made cards that still said what the lists gave them, and gives the list's tag to a card you already had for an added word. It deletes no card and changes no schedule; a new word becomes a card later, at the list's daily pace. `ignoreListUpdate()` changes nothing and remembers the version, so it is not offered twice: by the source's fingerprint, and by a fingerprint of the words themselves (`word_lists.ignored`), because not every source gives one. If the list changes again, the comparison is still with your copy, so what you set aside is offered again together with the newer change.
 
@@ -509,7 +509,7 @@ The Tones page trains the ear: a two-syllable word is read aloud, and you say wh
 
 **The record.** Every answer goes into `tone_answers` (the pair played, the pair chosen). From it the page's table shows the share of right answers per pair and what each is most often mistaken for. "Practise more" asks extra questions, weighted towards the pairs you get wrong; they are recorded but leave the schedule alone. After a wrong answer the page offers a word of the pair you chose, to hear the two side by side.
 
-**Three small rules of the page (`public/views/tones.js`).** In a browser that cannot speak, the page says so and no key or button answers anything: an answer without the sound would be a guess, and it would still move the pair's next date. An answer's verdict is only drawn on the question it was given to: click a pair in the table while the answer is on its way and the answer is saved, but the new question is what you see (`submit()` keeps the question in a variable of its own and compares). And how a tone sounds is worded in one place, `TONE_SOUNDS` in `public/shared/pinyin.js`, which the buttons, the answers and the samples in Settings all read.
+**Three small rules of the page (`public/views/tones.js`).** In a browser that cannot speak, or that has no Chinese voice, the page says so and no key or button answers anything: an answer without the sound would be a guess, and it would still move the pair's next date. An answer's verdict is only drawn on the question it was given to: click a pair in the table while the answer is on its way and the answer is saved, but the new question is what you see (`submit()` keeps the question in a variable of its own and compares). And how a tone sounds is worded in one place, `TONE_SOUNDS` in `public/shared/pinyin.js`, which the buttons, the answers and the samples in Settings all read.
 
 ### Many cards from a file (`lib/cardfile.js`)
 
@@ -654,7 +654,7 @@ Two useful properties fall out of step 2. The old page stays visible until the n
 | `ctx.kept` | What `ctx.keep` saved the last time this page was left, or `null` |
 | `ctx.onDeckChanged(fn)` | Runs `fn` when a card is added, edited or deleted in the side panel, so the page can update itself |
 | `ctx.hint(name)` | Shows or hides the first-visit hint strip |
-| `ctx.reload()` | Draws the page again from fresh data |
+| `ctx.reload()` | Draws the page again from fresh data. Does nothing if you have gone to another page meanwhile, so what you typed there is not lost |
 
 **Coming back to a page as you left it.** The router does this for every page, so no page has code of its own for it. Going Back or Forward in the browser reopens a page at the place you had scrolled to: each step of the browser's history gets a number (stored in `history.state`), and the router notes the scroll position of the step being left. A page that also wants its own state back (a search box, a chosen tag) says so in one line with `ctx.keep()` and reads it from `ctx.kept`; such a page reopens at its scroll position however you return to it. All of this lasts while the app is open in the tab.
 
@@ -681,13 +681,13 @@ Clicking anything in a breakdown tree opens the side panel (`ui/panel.js`) over 
 Two pieces make this work without duplicating code:
 
 - **One form, two places.** `cardForm()` in `ui/card-form.js` is the add form; the Add page shows it, and so does the panel. `cardEditor()` in `ui/card-editor.js` is the edit form; the card's own page shows it, and so does the panel. A change to either appears in both places.
-- **Telling the page behind.** After a card is added, edited or deleted, the form calls `deckChanged()`. The page on screen hears that through `ctx.onDeckChanged()` and brings itself up to date: Review refreshes its counts and the text of the card on screen, the card's page redraws if its own card changed, the Add page refreshes its breakdown. What Review does in each case (keep the card, load the next one, or ignore an answer that arrived too late) is decided by `deckChangeAction()` in `shared/review-logic.js`, which has a test.
+- **Telling the page behind.** After a card is added, edited or deleted, the form calls `deckChanged()`. The page on screen hears that through `ctx.onDeckChanged()` and brings itself up to date: Review refreshes its counts and the text of the card on screen, the card's page redraws if its own card changed, the Add page refreshes its breakdown. What Review does in each case (keep the card, load the next one, or ignore an answer that arrived too late) is decided by `deckChangeAction()` in `shared/review-logic.js`, which has a test. The dot on "Discover" works the same way: when that page has drawn your lists it sends a `listnews` event with the number of updates waiting, and `app.js` shows or hides the dot.
 
 Keys pressed inside the panel never reach the page behind it, so typing "3" in a form cannot grade the card. Enter saves a form, except the Enter that confirms characters on a Chinese keyboard (`isSubmitEnter()` in `shared/keys.js`). If you reached a button with the Tab key, Enter and space press that button instead of acting on the card. `app.js` listens for Tab in the *capture* phase, on the way down to the element, because a text box stops its key presses on the way back up.
 
 ### Sound
 
-`ui/speak.js` is the only file that makes sound. `speak(text)` hands the characters to the browser's speech feature (`speechSynthesis`), which uses a Chinese voice installed on the computer. No audio is recorded, downloaded or stored, so it costs no disk space and works offline. Two consequences of that choice: the voice is given characters, not your pinyin, so for a character with two readings it guesses from context; and a browser refuses to make sound on a page you have not clicked or typed on yet, so the very first listening card after opening the app may stay silent until you press Play. If recorded audio is ever wanted, this file is the one place to change.
+`ui/speak.js` is the only file that makes sound. `speak(text)` hands the characters to the browser's speech feature (`speechSynthesis`), which uses a Chinese voice installed on the computer. No audio is recorded, downloaded or stored, so it costs no disk space and works offline. Two consequences of that choice: the voice is given characters, not your pinyin, so for a character with two readings it guesses from context; and a browser refuses to make sound on a page you have not clicked or typed on yet, so the very first listening card after opening the app may stay silent until you press Play. If recorded audio is ever wanted, this file is the one place to change. `speak()` says whether it spoke. On a computer without a Chinese voice you are told so at every play button you press, but only once when the app reads something aloud by itself (`auto`). The Tones page asks first (`hasVoice()`), and without a voice it asks no questions.
 
 ### When something fails
 
@@ -746,12 +746,12 @@ Four things about the tests are worth knowing:
 |---|---|
 | `npm run sandbox` | The sandbox as you last left it (empty the first time). |
 | `npm run sandbox -- --reset` | An empty deck: the welcome screen and first-time hints. |
-| `npm run sandbox -- --copy` | A fresh copy of your real deck to experiment on. |
+| `npm run sandbox -- --copy` | A fresh copy of your real deck to experiment on. What the sandbox held goes only once the copy is complete. |
 | `npm run sandbox -- --no-ai` | the AI switched off for this run. Without it the sandbox uses your real key, and so your real credits. Can be combined with the others. |
 
 How it works: `lib/db.js` decides where the data lives from an environment variable, `MANDARIN_DATA_DIR`. [scripts/sandbox.js](../scripts/sandbox.js) sets that variable to `data/sandbox`, picks another port, and then starts the ordinary server. The same code runs; only the data folder differs. The page shows a "sandbox" label next to the title so you can tell the two apart. Page hints are remembered separately as well, because the browser stores them per address and the port is part of the address.
 
-The script looks before it wipes. `--reset` and `--copy` both begin by deleting the sandbox's deck (the `user.db` files in `data/sandbox/`), and a sandbox that is already open is still using those files, so deleting them under it would break it. The script therefore first tries to take the port for a moment (`portFree()`). If the port is taken, it says a sandbox is probably open already, touches nothing, and stops. `MANDARIN_SANDBOX_DIR` moves the sandbox folder elsewhere; the tests use it so that they never touch your own sandbox.
+The script looks before it wipes. `--reset` deletes the sandbox's deck (the `user.db` files in `data/sandbox/`), and `--copy` replaces it: the copy is written under another name first, so if there is no real deck yet, or the copying fails, the sandbox keeps what it held. A sandbox that is already open is still using those files, so deleting them under it would break it. The script therefore first tries to take the port for a moment (`portFree()`). If the port is taken, it says a sandbox is probably open already, touches nothing, and stops. `MANDARIN_SANDBOX_DIR` moves the sandbox folder elsewhere; the tests use it so that they never touch your own sandbox.
 
 ### Recording the tour again
 

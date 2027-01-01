@@ -1,17 +1,19 @@
 // Setting up on a bad connection: what is kept of a download (scripts/download.js), and what happens
-// to a file that arrived damaged (scripts/setup.js). The launcher's own tests are in server.test.js.
+// to a file that arrived damaged (scripts/setup.js). Also the scripts around the app: the sandbox's --copy,
+// a Chrome that never starts (scripts/browser.js) and install.sh. The launcher's own tests are in server.test.js.
 // Run all tests with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { createServer } from 'node:http';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import './helpers.js'; // first: it points the app at a throwaway data folder
 import { download } from '../scripts/download.js';
+import { openBrowser } from '../scripts/browser.js';
 
 const folder = (name) => mkdtempSync(path.join(process.env.MANDARIN_DATA_DIR, name + '-'));
 
@@ -32,9 +34,40 @@ test('a download is kept only when complete, and a silent connection is given up
     await assert.rejects(download(at('cut'), file), /Could not download/);
     await assert.rejects(download(at('silent'), file, { quiet: 100 }), /nothing arrived/);
     assert.deepEqual(readdirSync(dir), [], 'nothing is left behind that looks like a file');
-    await download(at('whole'), file, { quiet: 2000 });
+    await assert.rejects(download(at('whole'), file, { most: 9 }), /larger than/);
+    assert.deepEqual(readdirSync(dir), []);
+    await download(at('whole'), file, { quiet: 2000, most: 10 });
     assert.equal(readFileSync(file, 'utf8'), '1234567890');
   } finally { server.closeAllConnections(); server.close(); }
+});
+
+test('--copy leaves the sandbox as it was when there is no deck to copy, and replaces it when there is', () => {
+  // The script alone in a folder of its own: it looks for the real deck beside itself, and must not find yours.
+  const app = folder('sandbox-copy'), box = path.join(app, 'box'), deck = path.join(box, 'user.db'), real = path.join(app, 'data', 'user.db');
+  for (const dir of ['scripts', 'lib', 'data', 'box']) mkdirSync(path.join(app, dir));
+  writeFileSync(path.join(app, 'package.json'), '{"type":"module"}');
+  for (const file of ['scripts/sandbox.js', 'lib/throwaway.js']) writeFileSync(path.join(app, file), readFileSync(new URL('../' + file, import.meta.url)));
+  writeFileSync(path.join(app, 'server.js'), 'export const startInTerminal = async () => {};');
+  const run = () => spawnSync(process.execPath, [path.join(app, 'scripts', 'sandbox.js'), '--copy'], { env: { ...process.env, PORT: '0', MANDARIN_SANDBOX_DIR: box }, encoding: 'utf8', timeout: 20000 });
+  writeFileSync(deck, 'what the sandbox held');
+  assert.match(run().stderr, /no real deck to copy/);
+  assert.equal(readFileSync(deck, 'utf8'), 'what the sandbox held');
+  writeFileSync(real, 'not a deck');
+  assert.notEqual(run().status, 0);
+  assert.equal(readFileSync(deck, 'utf8'), 'what the sandbox held', 'nor is it wiped when the copying fails');
+  rmSync(real);
+  const db = new DatabaseSync(real); db.exec("CREATE TABLE t(x); INSERT INTO t VALUES('mine')"); db.close();
+  assert.equal(run().status, 0);
+  const copy = new DatabaseSync(deck, { readOnly: true });
+  assert.equal(copy.prepare('SELECT x FROM t').get().x, 'mine'); copy.close();
+  assert.deepEqual(readdirSync(box), ['user.db']);
+});
+
+test('a Chrome that starts but never says where it listens is given up, not waited for', async () => {
+  const dir = folder('chrome'), mute = path.join(dir, 'chrome');
+  writeFileSync(mute, '#!/bin/sh\nexec sleep 20\n'); chmodSync(mute, 0o755);
+  await assert.rejects(openBrowser({ chrome: mute, dir, width: 1, height: 1, patience: 200 }), /Chrome did not start/);
+  await assert.rejects(openBrowser({ chrome: path.join(dir, 'none'), dir, width: 1, height: 1 }), /ENOENT/);
 });
 
 test('setup: a damaged download is deleted, and the dictionary you had stays', async () => {
@@ -87,4 +120,50 @@ test('setup: a damaged download is deleted, and the dictionary you had stays', a
   const built = run();
   assert.equal(built.status, 0, built.stderr);
   assert.equal(entries(), 60000);
+});
+
+// install.sh is run for real, but its download is a small made-up app (MANDARIN_TARBALL), and everything happens in a throwaway folder.
+test('install.sh: a first installation, an update that keeps what is yours, and a download that is cut short', { skip: process.platform === 'win32' }, () => {
+  const dir = folder('install'), app = path.join(dir, 'app'), script = readFileSync(new URL('../install.sh', import.meta.url));
+  const at = (...names) => path.join(app, ...names), has = (...names) => existsSync(at(...names)), read = (...names) => readFileSync(at(...names), 'utf8');
+  /** Packs these files as GitHub does: inside one folder. The two scripts install.sh runs only say that they ran. */
+  const pack = (name, files) => {
+    const from = path.join(dir, name);
+    for (const [file, text] of Object.entries({ 'package.json': '{ "name": "mandarinmaxxing" }', 'scripts/libraries.js': "console.log('LIBRARIES checked');",
+      'scripts/setup.js': "console.log('DICTIONARY ' + process.argv[2]);", ...files })) {
+      mkdirSync(path.dirname(path.join(from, file)), { recursive: true });
+      writeFileSync(path.join(from, file), text);
+    }
+    execFileSync('tar', ['-czf', `${from}.tar.gz`, '-C', dir, name]);
+    return `${from}.tar.gz`;
+  };
+  // given through standard input, as `curl … | bash` does; HOME is the throwaway folder too, in case anything goes there
+  const install = (tarball) => spawnSync('bash', [], { input: script, cwd: dir, encoding: 'utf8', timeout: 20000,
+    env: { PATH: `${path.dirname(process.execPath)}:${process.env.PATH}`, HOME: dir, MANDARIN_DIR: app, MANDARIN_TARBALL: `file://${tarball}` } });
+
+  const first = install(pack('one', { 'lib/a.js': 'old', 'lib/gone.js': 'x', 'server.js': '1' }));
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /LIBRARIES checked[^]*DICTIONARY --if-missing/);
+  assert.deepEqual([read('lib', 'a.js'), has('lib', 'gone.js')], ['old', true]);
+
+  mkdirSync(at('data')); writeFileSync(at('data', 'user.db'), 'my cards'); writeFileSync(at('.env'), 'my key'); writeFileSync(at('mine.txt'), 'my file');
+  const mine = () => [read('data', 'user.db'), read('.env'), read('mine.txt')];
+  const two = pack('two', { 'lib/a.js': 'new', 'server.js': '2', 'data/user.db': 'theirs', '.env': 'theirs' }), half = path.join(dir, 'half.tar.gz');
+  writeFileSync(half, readFileSync(two).subarray(0, 120));
+  const cut = install(half);
+  assert.equal(cut.status, 1);
+  assert.match(cut.stderr, /download is incomplete. Nothing was changed/);
+  assert.deepEqual([read('lib', 'a.js'), ...mine()], ['old', 'my cards', 'my key', 'my file']);
+
+  const update = install(two);
+  assert.equal(update.status, 0, update.stderr);
+  assert.deepEqual([read('lib', 'a.js'), has('lib', 'gone.js'), read('server.js')], ['new', false, '2'], 'a file the new version no longer has is gone');
+  assert.deepEqual(mine(), ['my cards', 'my key', 'my file']);
+  assert.equal(has('.update.part'), false);
+
+  rmSync(app, { recursive: true }); mkdirSync(app); writeFileSync(at('thesis.txt'), 'x');
+  const taken = install(two);
+  assert.equal(taken.status, 1);
+  assert.match(taken.stderr, /already exists and holds something else/);
+  assert.deepEqual(readdirSync(app), ['thesis.txt']);
 });

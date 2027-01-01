@@ -282,7 +282,7 @@ test('a linked list is asked for changes with whatever its server gives: a finge
   await checkLists({ download: source, now: now + 5 * HOUR }, db);
   assert.equal(asked.length, 0);                                       // not within the day
   await checkLists({ download: source, now: now + 5 * HOUR, force: true }, db);
-  assert.equal(asked.length, 1);                                       // "Check for changes now" does
+  assert.equal(asked.length, 1);                                       // "Check for updates now" does
   assert.equal(listLists(now, db).lists.find((l) => l.id === bare.id).fetched.update, null); // the same words: nothing waits
   await checkLists({ download: source, now: now + 5 * HOUR + DAY + MIN }, db);
   assert.equal(asked.length, 2);                                       // and a day later by itself
@@ -378,7 +378,7 @@ test('a source that cannot be reached is left alone for a while, not asked at ev
   const dead = async () => { tries++; throw new Error('offline'); };
   for (let i = 0; i < 5; i++) await checkLists({ download: dead, now: now + i * 1000 }, db); // five pages opened in five seconds
   assert.equal(tries, 1);
-  await checkLists({ download: dead, now: now + 5000, force: true }, db);                     // "Check for changes now" always asks
+  await checkLists({ download: dead, now: now + 5000, force: true }, db);                     // "Check for updates now" always asks
   assert.equal(tries, 2);
   await checkLists({ download: dead, now: now + 11 * MIN }, db);                              // and after the pause it is tried again
   assert.equal(tries, 3);
@@ -388,7 +388,7 @@ test('a source that cannot be reached is left alone for a while, not asked at ev
   assert.equal(asked, 1);
 }));
 
-test('"Check for changes now" pressed while the background check is running waits for it, and reports what was found', () => clean(() => withServer(async ({ base }) => {
+test('"Check for updates now" pressed while the background check is running waits for it, and reports what was found', () => clean(() => withServer(async ({ base }) => {
   const post = async (path, body = {}) => (await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
   let slow = 0, answer = file(LINK_FILE, { etag: '"v1"' });
   const net = internet({ 'files.example': [PUBLIC] }, { 'https://files.example/words.csv': async () => { if (slow) await new Promise((r) => setTimeout(r, slow)); return answer; } });

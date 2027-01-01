@@ -30,26 +30,43 @@ function bestVoice() {
   return mainland[0] ?? voices.find((v) => /^zh-tw/.test(v.lang) || v.lang === 'zh')?.voice ?? null;
 }
 
+/** The Mandarin voice of this computer, or null when it has none. Waits a moment for it: the list of voices can arrive late. */
+async function findVoice() {
+  for (let i = 0; i < 10 && !synth.getVoices().length; i++) await wait(100);
+  return bestVoice();
+}
+
+/** Can this computer say Chinese at all? (A browser that can speak, and a Mandarin voice for it to use.) */
+export const hasVoice = async () => Boolean(synth) && Boolean(await findVoice());
+
+let told = false; // you know that there is no voice, until the page is loaded again
+
 /**
- * Says `text` in Mandarin, cutting off anything still being said.
+ * Says `text` in Mandarin, cutting off anything still being said. Resolves with whether it was said.
+ *   auto   true when the app speaks by itself, not because you pressed something. If this computer has no voice,
+ *          you are then told once, not at every card; a button you press always says so.
  * A browser refuses to make sound on a page you have not clicked or typed on yet; in that case
  * nothing happens, and the play button works as soon as you press it.
  * With no Chinese voice on the computer, nothing is said and a message says why: better silent
  * than Chinese read out by an English voice.
  */
-export async function speak(text, { slow = false } = {}) {
-  if (!synth || !text) return;
+export async function speak(text, { slow = false, auto = false } = {}) {
+  if (!synth || !text) return false;
   synth.cancel();
   const mine = ++turn;
-  for (let i = 0; i < 10 && !synth.getVoices().length; i++) await wait(100); // the list of voices can arrive late
-  if (mine !== turn) return; // something else was asked for meanwhile
-  const voice = bestVoice();
-  if (!voice) { toast(NO_VOICE); return; }
+  const voice = await findVoice();
+  if (mine !== turn) return false; // something else was asked for meanwhile
+  if (!voice) {
+    if (!auto || !told) toast(NO_VOICE);
+    told = true;
+    return false;
+  }
   const utterance = new SpeechSynthesisUtterance(text);
   utterance.voice = voice;
   utterance.lang = voice.lang;
   utterance.rate = slow ? 0.6 : 0.9; // a little under normal speed: easier to catch the tones
   synth.speak(utterance);
+  return true;
 }
 
 /** Stops whatever is being said (when leaving a page, say). */

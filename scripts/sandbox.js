@@ -8,7 +8,7 @@
 //                                (can be combined with --reset or --copy)
 //
 // It works by setting two environment variables that lib/db.js reads, then starting the normal server.
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
@@ -40,13 +40,18 @@ if (!(await portFree(Number(process.env.PORT)))) {
 
 const wipe = () => { for (const f of ['user.db', 'user.db-wal', 'user.db-shm']) rmSync(path.join(BOX, f), { force: true }); };
 mkdirSync(BOX, { recursive: true });
-if (args.includes('--reset') || args.includes('--copy')) wipe();
+if (args.includes('--reset') && !args.includes('--copy')) wipe();
 if (args.includes('--copy')) {
   if (!existsSync(path.join(REAL, 'user.db'))) { console.error('There is no real deck to copy yet.'); process.exit(1); }
-  // VACUUM INTO writes a complete, consistent copy even while the real app is running.
+  // VACUUM INTO writes a complete, consistent copy even while the real app is running. It goes under another
+  // name first: only when it is complete does it take the place of what the sandbox held.
+  const part = path.join(BOX, 'copy.part');
+  rmSync(part, { force: true }); // VACUUM INTO refuses to write over a file, such as one left by a run that was cut off
   const real = new DatabaseSync(path.join(REAL, 'user.db'), { readOnly: true });
-  real.exec(`VACUUM INTO '${path.join(BOX, 'user.db').replaceAll("'", "''")}'`);
+  real.prepare('VACUUM INTO ?').run(part);
   real.close();
+  wipe();
+  renameSync(part, path.join(BOX, 'user.db'));
   console.log('Sandbox now holds a copy of your real deck.');
 }
 

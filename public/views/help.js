@@ -4,6 +4,7 @@ import { session, toast, kbd, outsideLink } from '../ui/common.js';
 import { resetHints } from '../ui/hints.js';
 import { issueUrl, FEEDBACK_FORM } from '../shared/feedback.js';
 import { CHECK_EXPLAINED } from '../ui/wordlists.js';
+import { MARKS_EXPLAINED } from '../shared/pinyin.js';
 
 const row = (what, text) => h('tr', {}, h('td', {}, what), h('td', { class: 'muted' }, text));
 
@@ -21,7 +22,7 @@ export function helpView(ctx) {
 
     h('h2', {}, 'Keyboard shortcuts on the Review page'),
     h('table', {},
-      row(kbd('space'), 'Flip the card. Press again to accept the highlighted grade.'),
+      row(kbd('space'), 'Flip the card. Press again to grade it Good, or with the highlighted grade if you typed your answer.'),
       row([kbd('1'), kbd('2'), kbd('3'), kbd('4')], 'Grade: Again (forgot), Hard, Good, Easy.'),
       row(kbd('u'), 'Undo the last grade.'),
       row(kbd('b'), 'Show or hide how the characters are built (once the answer is showing).'),
@@ -69,7 +70,7 @@ export function helpView(ctx) {
     h('p', {}, h('b', {}, 'In context. '), 'Each card shows sentences from your other cards and texts that use the same word. With AI set up, you can ask for three more.'),
     h('p', {}, h('b', {}, 'Character details. '), 'Click any character in a breakdown for its meaning, its parts and why it’s built that way.'),
     h('p', {}, h('b', {}, 'Big breakdowns. '), 'For a long phrase, the buttons above the tree choose how deep it goes (words, characters or components), and + and − open or close a single part.'),
-    h('p', {}, h('b', {}, 'Typing mode. '), 'Type your answers in characters or pinyin (nǐ hǎo, ni3 hao3 or nihao) to see exactly where you went wrong: crossed-out parts are extra, a dotted line means the wrong tone, and _ is a missing character or syllable.'),
+    h('p', {}, h('b', {}, 'Typing mode. '), 'Type your answers in characters or pinyin (nǐ hǎo, ni3 hao3 or nihao) to see exactly where you went wrong. ', MARKS_EXPLAINED),
     h('p', {}, h('b', {}, 'Easy to mix up. '), 'When you see a word, the app points out others you know that look or sound like it, including any you’ve confused before. You can turn this off in Settings.'),
     h('div', { class: 'row' }, h('button', { class: 'btn', onclick: showHintsAgain }, 'Show the page hints again')),
 

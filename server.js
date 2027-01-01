@@ -283,7 +283,7 @@ const routes = [
   ['DELETE', '/api/lists/:id', done(({ params }) => removeList(params.id))],
   ['POST', '/api/lists/:id/more', ({ params }) => moreNow(params.id)],
   // When a list's source has changed: ask all sources now, see what the change would do, take it in or set it aside, and the record of all of it
-  // "Check for changes now". If the background check is running, it is waited for first: only one check runs
+  // "Check for updates now". If the background check is running, it is waited for first: only one check runs
   // at a time, and asking while one runs would otherwise do nothing and still report "No changes found".
   ['POST', '/api/lists/check', async () => { await listCheck; await checkLists({ force: true }); return { ...listLists(), problem: listProblem }; }],
   ['GET', '/api/lists/:id/update', ({ params }) => ({ update: listUpdate(params.id) })],

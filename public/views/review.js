@@ -13,7 +13,7 @@ import { exampleList } from '../ui/examples.js';
 import { grammarBox } from '../ui/grammar.js';
 import { compareBox } from '../ui/compare.js';
 import { applyRoles, treeWithRoles } from '../shared/tree-roles.js';
-import { checkTyped, compareTyped, HAN } from '../shared/pinyin.js';
+import { checkTyped, compareTyped, HAN, MARKS_EXPLAINED } from '../shared/pinyin.js';
 import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction, sameCardAsLeft, faceOf, scopeChanged } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
@@ -117,13 +117,13 @@ export async function reviewView(ctx) {
       return; // no sound: you have already heard or seen this card
     }
     render();
-    if (card?.direction === 'listen' && ctx.isCurrent()) speak(card.hanzi); // the sound is the question (not if you have left the page)
+    if (card?.direction === 'listen' && ctx.isCurrent()) speak(card.hanzi, { auto: true }); // the sound is the question (not if you have left the page)
   }
 
   function flip() {
     flipped = true;
     render();
-    if (session.settings.autoSpeak) speak(card.hanzi);
+    if (session.settings.autoSpeak) speak(card.hanzi, { auto: true });
   }
 
   async function grade(rating) {
@@ -389,7 +389,7 @@ export async function reviewView(ctx) {
       // is marked: green right, amber and dotted right sound but wrong tone, red and crossed out
       // wrong or one too many, a red "_" where one was left out. Never by colour alone.
       flipped && verdict ? h('div', { class: 'typed-back center mt12' },
-        h('div', { title: 'Crossed-out parts are wrong, a dotted line means the wrong tone, and _ is a missing character or syllable.' }, typedParts.map((part) => h('span', { class: 'part ' + (part.mark || '') }, part.text))),
+        h('div', { title: MARKS_EXPLAINED }, typedParts.map((part) => h('span', { class: 'part ' + (part.mark || '') }, part.text))),
         h('div', { class: `verdict ${verdict}` }, verdictText)) : null,
       flipped ? h('div', { class: 'grades' }, [1, 2, 3, 4].map(gradeButton)) : null,
       confusable.length ? compareBox(card, confusable) : null,

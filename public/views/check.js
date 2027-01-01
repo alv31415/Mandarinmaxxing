@@ -43,7 +43,7 @@ export async function checkView(ctx) {
   function reveal() {
     if (shown || !words.length) return;
     shown = true;
-    if (session.settings.autoSpeak) speak(words[0].hanzi);
+    if (session.settings.autoSpeak) speak(words[0].hanzi, { auto: true });
     draw();
   }
 

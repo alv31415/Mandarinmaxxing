@@ -109,6 +109,9 @@ export function checkTyped(typed, { hanzi, pinyin }) {
 const LONGEST = 300; // pieces. Lining up is (typed × answer) work, and no card is anywhere near this long.
 const GAP = '_';     // stands where a character or a syllable was left out
 
+/** What the marks of compareTyped() look like on the page (style.css draws them), for whoever wonders: on the Review page and on Help. */
+export const MARKS_EXPLAINED = 'Crossed-out parts are wrong or extra, a dotted line means the wrong tone, and _ is a missing character or syllable.';
+
 /**
  * A typed answer cut into pieces, each marked against the card, so the page can show exactly
  * where it went wrong:  [{ text, mark }]

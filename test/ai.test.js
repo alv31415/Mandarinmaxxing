@@ -200,6 +200,16 @@ test('an answer pasted back from a chatbot is read whatever surrounds it', () =>
   openDb().exec('DELETE FROM suggestions');
 }));
 
+test('over HTTP: a chatbot’s answer pasted back becomes ideas, without any key', () => withServer(async ({ base }) => {
+  const paste = (body) => fetch(`${base}/api/suggestions/paste`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const text = 'Here you go: ' + JSON.stringify({ suggestions: [{ hanzi: '狗', pinyin: 'gǒu', english: 'dog', relation: 'set', related_to: '', reason: 'An animal.' }] });
+  assert.deepEqual(await (await paste({ text })).json(), { added: 1 });
+  const { connected } = await (await fetch(`${base}/api/suggestions`)).json();
+  assert.deepEqual(connected.map((s) => [s.hanzi, s.pinyin, s.english]), [['狗', 'gǒu', 'dog']]);
+  assert.deepEqual([(await paste({ text: 'hello' })).status, (await paste({})).status, (await paste({ text, tagId: 'x' })).status, (await paste({ text, tagId: 999 })).status], [400, 400, 400, 404]);
+  openDb().exec('DELETE FROM suggestions');
+}));
+
 test("the AI's ideas skip what you have, and pinyin that does not fit is replaced", () => withNotes([['猫', 'cat']], async () => {
   const idea = (hanzi, pinyin) => ({ hanzi, pinyin, english: 'x', relation: 'set', related_to: '猫', reason: 'r' });
   const ask = async () => ({ ok: true, data: { suggestions: [idea('猫！', 'māo'), idea('狗', 'gǒu'), idea('狗', 'gǒu'), idea('你好', 'wrong'), idea('!!', '')] } });

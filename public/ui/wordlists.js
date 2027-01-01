@@ -94,8 +94,12 @@ export function wordLists() {
   // ---------- a list you have ----------
   function mine(list, d) {
     const f = list.fetched;
-    const change = async (patch) => {
-      try { await api('PUT', '/lists/' + list.id, patch); } catch (e) { toast(e.message); }
+    const change = async (patch, box = null) => { // box: the tick box it came from, put back if nothing was saved
+      try { await api('PUT', '/lists/' + list.id, patch); } catch (e) {
+        toast(e.message);
+        if (box) box.checked = !box.checked;
+        return;
+      }
       await draw();
     };
     const more = h('button', { class: 'btn', title: 'Add ten more words today', onclick: async () => {
@@ -218,8 +222,8 @@ export function wordLists() {
         updateBox,
         merged,
         checkText,
-        f.waiting ? checkSwitch(f.placement, (e) => change({ placement: e.target.checked })) : null,
-        f.waiting ? checkBox(f.paused, (e) => change({ paused: e.target.checked }),
+        f.waiting ? checkSwitch(f.placement, (e) => change({ placement: e.target.checked }, e.target)) : null,
+        f.waiting ? checkBox(f.paused, (e) => change({ paused: e.target.checked }, e.target),
           h('span', { title: 'You won’t get new words from this list, but you’ll keep reviewing the ones you have.' }, 'Pause this list')) : null,
         checkedText,
         history),
@@ -253,6 +257,7 @@ export function wordLists() {
   async function draw(given = null) {
     const d = given ?? await api('GET', '/lists');
     const have = d.lists.filter((l) => l.fetched), rest = d.lists.filter((l) => !l.fetched);
+    document.dispatchEvent(new CustomEvent('listnews', { detail: have.filter((l) => l.fetched.update).length })); // for the dot on "Discover" (app.js)
     const shown = showAll ? rest : rest.slice(0, 2);
     fill(box,
       h('p', { class: 'muted small' },

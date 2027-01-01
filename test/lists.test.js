@@ -1,52 +1,23 @@
-// Ready-made word lists (lib/wordlists.js): fetching, the daily feed, "More now", the check, and
-// the two daily limits on new cards (lib/scheduler.js).
+// The word lists you have (lib/wordlists.js): fetching one or adding one from a link, the daily feed,
+// "More now", the check, and the two daily limits on new cards (lib/scheduler.js).
 // Run all tests with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DAY, MIN, quietDay } from './helpers.js'; // first: it points the app at a throwaway data folder
-import { openDb, setSettings } from '../lib/db.js';
+import { DatabaseSync } from 'node:sqlite';
+import { DAY, quietDay, withServer } from './helpers.js'; // first: it points the app at a throwaway data folder
+import { fails, LINK_FILE, download, listNotes, state, withList, PUBLIC, OTHER, internet, file, moved, LINK, play, clean } from './list-helpers.js';
+import { openDb, getSettings, setSettings, migrate } from '../lib/db.js';
 import { createNote, deleteNote, getNote } from '../lib/notes.js';
 import { nextCard, answer, counts } from '../lib/scheduler.js';
-import { fetchList, removeList, updateList, feedLists, moreNow, checkWords, judgeWord, listLists } from '../lib/wordlists.js';
-import { repairReadings, checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges } from '../lib/list-updates.js';
-import { mergeSenses } from '../lib/list-wording.js';
-import { readList } from '../lib/list-sources.js';
-import { parseCsv } from '../lib/csv.js';
+import { playNetwork } from '../lib/link.js';
+import { fetchList, removeList, updateList, feedLists, moreNow, checkWords, judgeWord, listLists, previewLink, addLink } from '../lib/wordlists.js';
+import { checkLists } from '../lib/list-updates.js';
+import { forgetSite } from '../lib/list-sources.js';
 
 const db = openDb();
-// What a download gives: the list's file, as text. Deliberately not in order of how common the words are,
-// with a quoted field, a word listed twice, and a row that is not a word.
-const FILE = `\uFEFFNo.,Word,Pinyin,Meaning
-1,苹果,píngguǒ,apple
-2,的,de,"of, 's"
-3,香蕉,xiāngjiāo,banana
-4,我们,wǒmen,we
-5,西瓜,xīguā,watermelon
-6,葡萄,pútao,grape
-7,橘子,júzi,tangerine
-8,草莓,cǎoméi,strawberry
-9,苹果,píngguǒ,"an ""apple"" again"
-10,not a word,x,y
-`;
-// Two small lists that share words: 只 and 还 have one reading in the first and another in the second.
-const FILE_1B = 'No.,Word,Pinyin,Meaning\n1,只,zhī,measure word for animals\n2,还,hái,still; yet\n';
-const FILE_3 = 'No.,Word,Pinyin,Meaning\n1,只,zhǐ,only\n2,还,huán,"to return, to give back (huán)"\n';
-const download = async () => FILE;
-const listNotes = () => db.prepare("SELECT hanzi FROM notes WHERE source = 'list' ORDER BY id").all().map((n) => n.hanzi);
-const state = (id = 'hsk-1') => listLists(Date.now(), db).lists.find((l) => l.id === id).fetched;
+const FILE = LINK_FILE; // the sample file of a list from a link (list-helpers.js)
 
-/** Runs the body with a freshly fetched list and the given settings, then puts everything back. */
-async function withList(settings, fn, { placement = false, own = [] } = {}) {
-  setSettings({ newPerDay: 12, listNewPerDay: 9, oneNewLimit: false, directions: 'both', listening: true, ...settings });
-  for (const hanzi of own) createNote({ hanzi, english: 'one of my own' }, db); // cards you had before the list
-  await fetchList('hsk-1', { placement, download }, db);
-  try { await fn(); } finally {
-    removeList('hsk-1', db);
-    for (const n of db.prepare('SELECT id FROM notes').all()) deleteNote(n.id, db);
-    setSettings({ newPerDay: 12, listNewPerDay: 9, oneNewLimit: false });
-  }
-}
-
+// ---------- a ready-made list ----------
 test('a fetched list is stored most common first, without repeats or junk', async () => {
   await withList({}, () => {
     const words = db.prepare("SELECT hanzi FROM list_words WHERE list_id = 'hsk-1' ORDER BY position").all().map((w) => w.hanzi);
@@ -55,64 +26,6 @@ test('a fetched list is stored most common first, without repeats or junk', asyn
     assert.equal(listNotes().length, 0); // fetching makes no cards by itself
     assert.deepEqual([state().total, state().cards, state().waiting], [8, 0, 8]);
   });
-});
-
-test('reading a list file: quoted fields, a word listed twice, the reading of a single character', () => {
-  assert.deepEqual(parseCsv('a,"b, c","d ""e"""\r\n\r\nf,,g'), [['a', 'b, c', 'd "e"'], ['f', '', 'g']]);
-  const words = readList(FILE, db);
-  assert.equal(words.length, 8);
-  assert.equal(mergeSenses(words.find((w) => w.hanzi === '的').senses), "of, 's");
-  assert.equal(mergeSenses(words.find((w) => w.hanzi === '苹果').senses), 'apple; an "apple" again');
-  assert.equal(words.find((w) => w.hanzi === '我们').pinyin, 'wǒ men');           // our own pinyin, one syllable per character
-  // a word the list reads another way than the app would: the reading the list means is the one on the card
-  const READINGS = 'No.,Word,Pinyin,Meaning\n1,便宜,piányi,cheap\n2,重点,zhòngdiǎn,key point\n3,大夫,dàifu,doctor\n4,下调,xiàtiáo,to lower\n5,不要,búyào,do not\n6,东西,dōngxi,thing\n7,策略,cèlüè,strategy\n'
-    + '8,结果,jiéguǒ,result\n9,好处,hǎochù,benefit\n10,下载,xiàzài,to download\n11,一晃,yíhuàng,in a flash\n12,一半,yíbàn,half\n13,学生,xuéshēng,student\n14,欧洲,Ōuzhōu,Europe\n'
-    + '15,妻子,qīzi,wife\n16,告诉,gàosu,to tell\n17,地方,dìfang,place\n18,差不多,chàbuduō,almost\n19,嗯,ǹg,(agreement)\n20,闺女,guīnü,daughter\n';
-  assert.deepEqual(Object.fromEntries(readList(READINGS, db).map((w) => [w.hanzi, w.pinyin])), {
-    便宜: 'pián yi', 重点: 'zhòng diǎn', 大夫: 'dài fu', 下调: 'xià tiáo', // not "biàn yí" (convenient), "chóng diǎn" (to recount), "dà fū" (an official)
-    结果: 'jié guǒ', 好处: 'hǎo chù', 下载: 'xià zài', 欧洲: 'ōu zhōu',     // the same letters, but another reading of a character: the list's tone ("jiē guǒ" is to bear fruit)
-    一晃: 'yī huàng',                // …syllable by syllable: 晃 takes the list's tone, 一 keeps the tone it has alone
-    不要: 'bù yào', 一半: 'yī bàn', // 一 and 不 change tone in speech; the list writes how they are said, the app the character's own tone
-    差不多: 'chà bu duō',          // (where the app and the list agree, there is nothing to decide)
-    东西: 'dōng xi', 妻子: 'qī zi', 告诉: 'gào su', 地方: 'dì fang', // a syllable the list writes without a tone is said without one in this word ("dōng xī" is east and west)
-    学生: 'xué sheng',               // the other way round (the app without a tone, the list with one) the app's is kept
-    嗯: 'ǹg', 闺女: 'guī nü',        // a sound with no vowel, and no stray marks from the reference data
-    策略: 'cè lüè',                  // never the reference data's raw "lu:è"
-  });
-  const zhi = readList(FILE_1B, db).find((w) => w.hanzi === '只');
-  assert.deepEqual([zhi.hanzi, zhi.pinyin], ['只', 'zhī']);                       // the list says which reading is meant
-  assert.equal(mergeSenses([{ reading: 'zhī', meaning: 'measure word for animals' }, { reading: 'zhǐ', meaning: 'only' }]), 'measure word for animals; (zhǐ) only');
-  assert.equal(mergeSenses([{ reading: 'hái', meaning: 'still; yet' }, { reading: 'huán', meaning: 'to return, to give back (huán)' }]), 'still; yet; to return, to give back (huán)');
-  assert.throws(() => readList('just some text', db), (e) => e.status === 502);
-  assert.throws(() => readList('word,pinyin,meaning\n你好,nǐ hǎo,"hello\n谢谢,xiè xie,thanks', db), (e) => e.status === 502, 'a quote that is never closed: not a word list');
-  assert.throws(() => parseCsv('a,"b\nc,d'), (e) => e.status === 400 && e.line === 1);
-  assert.deepEqual(parseCsv('a,say "hi",c\n "x, y" ,z'), [['a', 'say "hi"', 'c'], ['x, y ', 'z']], 'a quote wraps a field only when it opens it');
-  assert.deepEqual(readList('word,pinyin,meaning\n你\u200B好,nǐ\u200B hǎo,hel\u00ADlo', db).map((w) => [w.hanzi, w.senses[0].reading, w.senses[0].meaning]), [['你好', 'nǐ hǎo', 'hello']], 'invisible characters in a downloaded list are dropped');
-  assert.throws(() => readList('No.,Word,Pinyin,Meaning\n1,abc,x,y\n', db), (e) => e.status === 502);
-});
-
-test('a later list adds its meaning to the card an earlier list made, and says so', async () => {
-  setSettings({ listNewPerDay: 9 });
-  await fetchList('hsk-1', { placement: true, download: async () => FILE_1B }, db);
-  const now = quietDay();
-  const zhi = judgeWord('hsk-1', '只', false, now, db).noteId;
-  const hai = judgeWord('hsk-1', '还', false, now, db).noteId;
-  db.prepare("UPDATE notes SET english = 'still (my own wording)' WHERE id = ?").run(hai); // edited by hand
-  try {
-    assert.deepEqual([getNote(zhi, db).pinyin, getNote(zhi, db).english, getNote(zhi, db).tags], ['zhī', 'measure word for animals', ['HSK 1']]);
-    const third = await fetchList('hsk-3', { download: async () => FILE_3 }, db);
-    assert.deepEqual([getNote(zhi, db).pinyin, getNote(zhi, db).english], ['zhī', 'measure word for animals; (zhǐ) only']);
-    assert.deepEqual(getNote(zhi, db).tags, ['HSK 1', 'HSK 3']);                 // the second tag arrives with the second list
-    assert.equal(getNote(hai, db).english, 'still (my own wording)');           // your own wording is left alone
-    assert.deepEqual(third.merged, [{ noteId: zhi, hanzi: '只', before: 'measure word for animals', after: 'measure word for animals; (zhǐ) only' }]);
-    assert.deepEqual(updateList('hsk-3', { seen: true }, db).merged, []);
-    // a word that becomes a card after both lists are there starts with the merged meaning
-    deleteNote(hai, db);
-    assert.equal(checkWords('hsk-1', { rest: true }, db).words.find((w) => w.hanzi === '还').english, 'still; yet; to return, to give back (huán)');
-  } finally {
-    removeList('hsk-1', db); removeList('hsk-3', db);
-    for (const n of db.prepare('SELECT id FROM notes').all()) deleteNote(n.id, db);
-  }
 });
 
 test('cards you already have get the list tag, and so does one you add by hand later', async () => {
@@ -351,238 +264,237 @@ test('removing a list keeps its cards and their tag', async () => {
   await assert.rejects(fetchList('nope', { download }, db), (e) => e.status === 404);
 });
 
-// ---------- when the source changes a list ----------
-// The source as the tests play it: it holds one version of the file at a time, and answers
-// "unchanged" when asked with that version's fingerprint, exactly as the real server does.
-function source(text, etag) {
-  const s = { text, etag, asked: [], set(t, e) { s.text = t; s.etag = e; } };
-  s.download = async (entry, known = '') => { s.asked.push(known); return known === s.etag ? { unchanged: true } : { text: s.text, etag: s.etag }; };
-  return s;
-}
-const V1 = 'No.,Word,Pinyin,Meaning\n1,苹果,píngguǒ,apple\n2,香蕉,xiāngjiāo,banana\n3,西瓜,xīguā,watermelon\n4,葡萄,pútao,grape\n5,橘子,júzi,tangerine\n';
-// apple reworded, banana reworded, watermelon as before, grape dropped, tangerine as before, strawberry and pear new
-const V2 = 'No.,Word,Pinyin,Meaning\n1,苹果,píngguǒ,apple (the fruit)\n2,香蕉,xiāngjiāo,banana (the fruit)\n3,西瓜,xīguā,watermelon\n5,橘子,júzi,tangerine\n6,草莓,cǎoméi,strawberry\n7,梨,lí,pear\n';
-const HOUR = 60 * MIN;
-const tidyLists = () => {
-  for (const { id } of db.prepare('SELECT id FROM word_lists').all()) removeList(id, db);
-  for (const n of db.prepare('SELECT id FROM notes').all()) deleteNote(n.id, db);
-};
+// ---------- a list from a link ----------
+test('the preview says what the list holds and stores nothing', () => clean(async () => {
+  createNote({ hanzi: '的', english: 'my own wording' }, db);
+  // a site you have not used: not even contacted until you say yes, and the refusal names the site for the page's question
+  await assert.rejects(() => previewLink(LINK, { download: () => assert.fail('must not download') }, db), (e) => e.status === 409 && e.askTrust === 'lists.example');
+  assert.deepEqual(getSettings(db).linkHosts, []);
+  // a yes to a site that then gives nothing (a mistyped name, a web page) is not remembered
+  await fails(() => previewLink(LINK, { trust: true, download: async () => { throw Object.assign(new Error('Couldn’t find lists.example. Check the link and your internet connection.'), { status: 502 }); } }, db), 502, /Couldn’t find lists\.example/);
+  await fails(() => previewLink(LINK, { trust: ['lists.example'], download: play('<html>sign in</html>') }, db), 502, /web page/);
+  assert.deepEqual(getSettings(db).linkHosts, []);
+  const seen = await previewLink(`  ${LINK}#sheet `, { trust: ['lists.example'], download: play() }, db);
+  assert.deepEqual(getSettings(db).linkHosts, ['lists.example']); // it answered with a list: the yes is remembered, and the question does not come back
+  // only a site that was really contacted is remembered, whatever else the request says yes to
+  setSettings({ linkHosts: [] });
+  await previewLink(LINK, { trust: ['lists.example', 'never-contacted.example'], download: play() }, db);
+  assert.deepEqual(getSettings(db).linkHosts, ['lists.example']);
+  assert.deepEqual(seen.flagged.map((w) => [w.hanzi, w.guessed, w.pinyinReplaced]), [['你好', true, false], ['香蕉', false, true]]); // every word that gets something from the dictionary
+  assert.equal(seen.url, LINK);
+  assert.deepEqual([seen.site, seen.from, seen.name, seen.already, seen.askSure], ['lists.example', null, 'my words', null, false]);
+  assert.deepEqual(seen.counts, { rows: 7, words: 5, twice: 1, bad: 1, guessed: 1, pinyinReplaced: 1, have: 1 });
+  assert.deepEqual(seen.sample.map((w) => [w.hanzi, w.have, w.guessed, w.pinyinReplaced]),
+    [['葡萄', false, false, false], ['的', true, false, false], ['你好', false, true, false], ['香蕉', false, false, true], ['草莓', false, false, false]]);
+  assert.equal(seen.notUsed.length, 2);
+  assert.equal(seen.columns.word, '中文');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM word_lists').get().n, 0);
+  // a name is suggested from the address, whatever the address looks like
+  const nameOf = async (url) => (await previewLink(url, { download: play() }, db)).name;
+  assert.equal(await nameOf('https://lists.example/100%.csv'), '100%');                    // a stray % is no reason to fail
+  assert.equal(await nameOf('https://lists.example/%E4%B8%AD%E6%96%87_words.tsv'), '中文 words');
+  assert.equal(await nameOf('https://lists.example/spreadsheets/d/e/2PACX/pub?gid=0&single=true&output=csv'), 'lists.example'); // "pub" names nothing
+  assert.equal(await nameOf('https://lists.example/'), 'lists.example');
+  // a redirect to another site is followed only with a yes to that site too; both are then remembered
+  const passedOn = async (_url, _etag, _modified, mayGo) => {
+    if (!mayGo('cdn.example')) throw Object.assign(new Error('This link redirects to cdn.example, which you haven’t allowed.'), { status: 409, askTrust: 'cdn.example' });
+    return { text: FILE, etag: '', modified: '', from: 'https://cdn.example/x.csv', sites: ['lists.example', 'cdn.example'] };
+  };
+  await assert.rejects(() => previewLink(LINK, { download: passedOn }, db), (e) => e.status === 409 && e.askTrust === 'cdn.example');
+  assert.deepEqual(getSettings(db).linkHosts, ['lists.example']);
+  assert.equal((await previewLink(LINK, { trust: ['cdn.example'], download: passedOn }, db)).from, 'cdn.example');
+  assert.deepEqual(getSettings(db).linkHosts, ['lists.example', 'cdn.example']);
+  assert.equal((await previewLink(LINK, { download: passedOn }, db)).from, 'cdn.example'); // no question the next time
+  // a site can be forgotten: the question comes back
+  assert.deepEqual(forgetSite('cdn.example', db).sites, ['lists.example']);
+  await assert.rejects(() => previewLink(LINK, { download: passedOn }, db), (e) => e.askTrust === 'cdn.example');
+  // a redirect to another site is named
+  // an address the app will not go to is refused before the download is even tried
+  await fails(() => previewLink('http://lists.example/w.csv', { download: () => assert.fail('must not download') }, db), 400, /https/);
+}));
 
-test('a change at the source is found without a download while there is none, and only put aside when there is one', async () => {
-  const pandarin = source(V1, '"v1"');
-  await fetchList('hsk-1', { download: pandarin.download }, db);
-  try {
-    const now = Date.now();
-    // just fetched: not asked again within ten minutes, unless asked to
-    assert.equal(await checkLists({ download: pandarin.download, now: now + MIN }, db), 0);
-    assert.deepEqual(pandarin.asked, [''], 'only the fetch itself has gone out');
-    assert.equal(await checkLists({ download: pandarin.download, now: now + HOUR }, db), 0);
-    assert.deepEqual(pandarin.asked, ['', '"v1"'], 'asked with the fingerprint of the version held');
-    assert.equal(state().update, null);
-    assert.equal(state().checkedAt, now + HOUR);
+test('adding asks once per site, and the list then behaves like a ready-made one', () => clean(async () => {
+  const own = createNote({ hanzi: '的', english: 'my own wording' }, db);
+  // a site you have not used: refused until you say so, and nothing is downloaded before that
+  await fails(() => addLink(LINK, { name: 'Class', download: () => assert.fail('must not download') }, db), 409, /You haven’t allowed lists\.example yet/);
+  assert.deepEqual(getSettings(db).linkHosts, []);
+  setSettings({ linkHosts: ['lists.example'] }); // what saying yes at "Look" does
+  await fails(() => addLink(LINK, { name: '  ', trust: true, download: play() }, db), 400, /name/);
+  await fails(() => addLink(LINK, { name: 7, trust: true, download: play() }, db), 400, /name/);
+  await fails(() => addLink(LINK, { name: 'hsk 1', trust: true, download: play() }, db), 409, /You already have a word list called/); // a ready-made list's name, fetched or not
 
-    // the source changes: the new version is put aside, and nothing else is touched
-    feedLists(now, db);
-    const cardsBefore = db.prepare('SELECT hanzi, english FROM notes ORDER BY id').all();
-    const wordsBefore = db.prepare("SELECT key, senses FROM list_words WHERE list_id = 'hsk-1' ORDER BY position").all();
-    pandarin.set(V2, '"v2"');
-    assert.equal(await checkLists({ download: pandarin.download, now: now + 2 * HOUR }, db), 1);
-    assert.deepEqual(state().update, { foundAt: now + 2 * HOUR, added: 2, removed: 1, changed: 2 });
-    assert.deepEqual(db.prepare('SELECT hanzi, english FROM notes ORDER BY id').all(), cardsBefore);
-    assert.deepEqual(db.prepare("SELECT key, senses FROM list_words WHERE list_id = 'hsk-1' ORDER BY position").all(), wordsBefore);
-    assert.equal(db.prepare('SELECT COUNT(*) n FROM list_changes').get().n, 0);
-    // asked again later: the waiting version's fingerprint is sent, so it is not downloaded twice, nor counted as found twice
-    assert.equal(await checkLists({ download: pandarin.download, now: now + 3 * HOUR }, db), 0);
-    assert.equal(pandarin.asked.at(-1), '"v2"');
-    assert.equal(state().update.foundAt, now + 2 * HOUR);
-    // the source takes its change back: nothing waits any more
-    pandarin.set(V1, '"v1-again"');
-    await checkLists({ download: pandarin.download, now: now + 4 * HOUR }, db);
-    assert.equal(state().update, null);
-    // unreachable, or answering with something that is not a list: nothing breaks, nothing is put aside
-    const offline = async () => { throw new Error('offline'); };
-    assert.equal(await checkLists({ download: offline, now: now + 5 * HOUR }, db), 0);
-    assert.equal(state().checkProblem, null, 'the background check says nothing when the source cannot be reached');
-    assert.equal(state().checkedAt, now + 4 * HOUR, 'and the list does not count as checked');
-    assert.equal(await checkLists({ download: offline, force: true }, db), 0);
-    assert.match(state().checkProblem, /Couldn’t reach Pandarin\. Check your internet connection/, 'a check you asked for says so');
-    assert.equal(await checkLists({ download: async () => ({ text: '<html>moved</html>', etag: '"x"' }), force: true }, db), 0);
-    assert.equal(state().update, null);
-    assert.match(state().checkProblem, /This word list couldn’t be read\. Its format may have changed/);
-    await checkLists({ download: pandarin.download, force: true }, db);
-    assert.equal(state().checkProblem, null);
-  } finally { tidyLists(); }
-});
+  // a tag your own cards carry is not a name for a list: its cards would join your tag, and the tag could no longer be deleted
+  const tagged = createNote({ hanzi: '动词', english: 'verb', tags: ['Verbs'] }, db);
+  await fails(() => addLink(LINK, { name: 'verbs', trust: true, download: play() }, db), 409, /already use the tag “verbs”/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM word_lists').get().n, 0, 'refused, so nothing is stored');
+  deleteNote(tagged.id ?? tagged, db);
+  const added = await addLink(LINK, { name: '  Class\u200B  ', trust: true, download: play(FILE, { etag: '"v1"', modified: 'Mon' }) }, db);
+  assert.equal(added.title, 'Class'); // the name as stored (tidied), for the page to say
+  assert.match(added.id, /^link-[0-9a-f]{12}$/);
+  assert.deepEqual([added.total, added.cards, added.waiting, added.tag], [5, 1, 4, 'Class']);
+  assert.deepEqual(getSettings(db).linkHosts, ['lists.example']); // remembered
+  const row = db.prepare('SELECT url, etag, modified, title FROM word_lists WHERE id = ?').get(added.id);
+  assert.deepEqual({ ...row }, { url: LINK, etag: '"v1"', modified: 'Mon', title: 'Class' });
+  // your own card got the tag and kept its wording
+  assert.equal(getNote(own.id ?? own, db).english, 'my own wording');
+  assert.ok(getNote(own.id ?? own, db).tags.some((t) => (t.name ?? t) === 'Class'));
 
-test('taking a change in: the list, the cards that follow it, and a record of every word', async () => {
-  setSettings({ listNewPerDay: 9, oneNewLimit: false });
-  const pandarin = source(V1, '"v1"');
-  const own = createNote({ hanzi: '葡萄', english: 'grapes, my wording' }, db);   // a card you made yourself, on the list
-  const pear = createNote({ hanzi: '梨', english: 'pear, mine' }, db);            // one you made, which the list will gain
-  await fetchList('hsk-1', { download: pandarin.download }, db);
-  try {
-    const now = Date.now();
-    feedLists(now, db); // 苹果 香蕉 西瓜 橘子 become list cards
-    const idOf = (hanzi) => db.prepare('SELECT id FROM notes WHERE hanzi = ?').get(hanzi).id;
-    db.prepare("UPDATE notes SET english = 'a yellow fruit' WHERE hanzi = '香蕉'").run(); // you reworded this one
-    const schedule = () => db.prepare('SELECT id, state, due, stability, reps FROM cards ORDER BY id').all();
-    answer(nextCard(now, db).id, 3, { now }, db);
-    const scheduleBefore = schedule();
+  // on the page: among the lists, described by where it comes from
+  const shown = listLists(Date.now(), db).lists.find((l) => l.id === added.id);
+  assert.deepEqual([shown.title, shown.link, shown.source, shown.sourceUrl], ['Class', true, 'lists.example', LINK]);
+  assert.equal(shown.fetched.total, 5);
 
-    pandarin.set(V2, '"v2"');
-    await checkLists({ download: pandarin.download, now: now + HOUR }, db);
-    const preview = listUpdate('hsk-1', db).items;
-    const by = (items) => Object.fromEntries(items.map((i) => [i.hanzi, i]));
-    assert.deepEqual(Object.keys(by(preview)).sort(), ['苹果', '香蕉', '葡萄', '草莓', '梨'].sort(), 'only the words that differ');
-    const p = by(preview);
-    assert.deepEqual([p['苹果'].kind, p['苹果'].before, p['苹果'].after], ['changed', 'píng guǒ · apple', 'píng guǒ · apple (the fruit)']);
-    assert.deepEqual([p['苹果'].card, p['苹果'].cardBefore, p['苹果'].cardAfter, p['苹果'].noteId], ['updated', 'píng guǒ · apple', 'píng guǒ · apple (the fruit)', idOf('苹果')]);
-    assert.deepEqual([p['香蕉'].card, p['香蕉'].cardBefore, p['香蕉'].cardAfter], ['edited', 'xiāng jiāo · a yellow fruit', 'xiāng jiāo · a yellow fruit'], 'reworded by you: kept');
-    assert.deepEqual([p['葡萄'].kind, p['葡萄'].card, p['葡萄'].noteId], ['removed', 'own', own]);
-    assert.deepEqual([p['草莓'].kind, p['草莓'].card, p['草莓'].noteId], ['added', 'none', null]);
-    assert.deepEqual([p['梨'].kind, p['梨'].card, p['梨'].noteId], ['added', 'own', pear]);
-    assert.equal(db.prepare('SELECT english FROM notes WHERE hanzi = ?').get('苹果').english, 'apple', 'looking changes nothing');
-
-    const done = applyListUpdate('hsk-1', now + 2 * HOUR, db);
-    assert.equal(done.applied, 5);
-    assert.equal(done.list.update, null);
-    const english = (hanzi) => db.prepare('SELECT english FROM notes WHERE hanzi = ?').get(hanzi).english;
-    assert.deepEqual(['苹果', '香蕉', '葡萄', '梨', '西瓜'].map(english), ['apple (the fruit)', 'a yellow fruit', 'grapes, my wording', 'pear, mine', 'watermelon']);
-    assert.deepEqual(schedule(), scheduleBefore, 'no schedule moved');
-    // your copy of the list is the new one
-    assert.deepEqual(db.prepare("SELECT hanzi FROM list_words WHERE list_id = 'hsk-1'").all().map((w) => w.hanzi).sort(), ['苹果', '香蕉', '西瓜', '橘子', '草莓', '梨'].sort());
-    assert.equal(db.prepare("SELECT COUNT(*) n FROM list_words WHERE list_id = 'hsk-1' AND met IS NULL").get().n, 0, 'the new words are classified');
-    assert.ok(getNote(pear, db).tags.includes('HSK 1'), 'your card for a word the list gained joins the list');
-    assert.ok(getNote(own, db).tags.includes('HSK 1'), 'a card for a word the list dropped keeps its tag');
-    assert.equal(state().waiting, 1, 'the new word 草莓 waits to become a card');
-    // the record: one row per changed word, saying what the list and the card said before and after
-    const record = by(listChanges('hsk-1', db));
-    assert.equal(done.list.changesRecorded, 5);
-    assert.deepEqual({ ...record['苹果'], id: 0 }, {
-      id: 0, ts: now + 2 * HOUR, applied: true, kind: 'changed', hanzi: '苹果', before: 'píng guǒ · apple', after: 'píng guǒ · apple (the fruit)',
-      card: 'updated', cardBefore: 'píng guǒ · apple', cardAfter: 'píng guǒ · apple (the fruit)', noteId: idOf('苹果'), cardSince: null,
-    });
-    // a word that was no card when the change was taken in, and became one afterwards, is linked from the record
-    assert.equal(record['草莓'].cardSince, null);
-    feedLists(now + 3 * HOUR, db);
-    assert.equal(by(listChanges('hsk-1', db))['草莓'].cardSince, idOf('草莓'));
-    assert.deepEqual([record['香蕉'].card, record['葡萄'].kind, record['葡萄'].after, record['草莓'].before], ['edited', 'removed', '', '']);
-    // a card deleted later stays in the record, without a link
-    deleteNote(idOf('苹果'), db);
-    assert.equal(by(listChanges('hsk-1', db))['苹果'].noteId, null);
-    // nothing is waiting now, and the source says "unchanged" to the new fingerprint
-    assert.throws(() => applyListUpdate('hsk-1', now, db), (e) => e.status === 409);
-    await checkLists({ download: pandarin.download, now: now + 5 * HOUR }, db);
-    assert.equal(pandarin.asked.at(-1), '"v2"');
-    assert.equal(state().update, null);
-    // the record outlives the list
-    removeList('hsk-1', db);
-    assert.equal(db.prepare("SELECT COUNT(*) n FROM list_changes WHERE list_id = 'hsk-1'").get().n, 5);
-  } finally { tidyLists(); db.exec('DELETE FROM list_changes'); }
-});
-
-test('a change can be set aside: nothing is taken in, it is on the record, and it is offered again with the next change', async () => {
-  const pandarin = source(V1, '"v1"');
-  await fetchList('hsk-1', { download: pandarin.download }, db);
-  try {
-    const now = Date.now();
-    feedLists(now, db);
-    pandarin.set(V2, '"v2"');
-    await checkLists({ download: pandarin.download, now: now + HOUR }, db);
-    const after = ignoreListUpdate('hsk-1', now + 2 * HOUR, db);
-    assert.equal(after.list.update, null);
-    assert.equal(db.prepare('SELECT english FROM notes WHERE hanzi = ?').get('苹果').english, 'apple');
-    assert.equal(db.prepare("SELECT COUNT(*) n FROM list_words WHERE list_id = 'hsk-1'").get().n, 5, 'your copy of the list is as it was');
-    const record = listChanges('hsk-1', db);
-    assert.equal(record.length, 5);
-    assert.ok(record.every((c) => c.applied === false));
-    assert.deepEqual(record.find((c) => c.hanzi === '苹果').cardAfter, 'píng guǒ · apple', 'the record says the card was left as it was');
-    // asked again: the same version is not offered a second time …
-    await checkLists({ download: pandarin.download, now: now + 3 * HOUR }, db);
-    assert.equal(state().update, null);
-    // … but a further change is compared with your copy, so it brings back what was set aside
-    pandarin.set(V2 + '8,桃,táo,peach\n', '"v3"');
-    await checkLists({ download: pandarin.download, now: now + 4 * HOUR }, db);
-    assert.deepEqual(state().update, { foundAt: now + 4 * HOUR, added: 3, removed: 1, changed: 2 });
-  } finally { tidyLists(); db.exec('DELETE FROM list_changes'); }
-});
-
-test('a changed list updates a card that another list shares, in the merged meaning', async () => {
-  await fetchList('hsk-1', { download: source(FILE_1B, '"a"').download }, db);
-  await fetchList('hsk-3', { download: async () => FILE_3 }, db);
-  try {
-    const now = Date.now();
-    judgeWord('hsk-1', '只', false, now, db); // 只 becomes a list card with both lists' meanings
-    assert.equal(db.prepare("SELECT english FROM notes WHERE hanzi = '只'").get().english, 'measure word for animals; (zhǐ) only');
-    const changed = source(FILE_1B.replace('measure word for animals', 'measure word for animals and birds'), '"b"');
-    await checkLists({ download: async (entry, known) => (entry.id === 'hsk-1' ? changed.download(entry, known) : { unchanged: true }), now: now + HOUR }, db);
-    const [item] = listUpdate('hsk-1', db).items;
-    assert.deepEqual([item.hanzi, item.card, item.cardAfter], ['只', 'updated', 'zhī · measure word for animals and birds; (zhǐ) only']);
-    assert.equal(state('hsk-3').update, null);
-    applyListUpdate('hsk-1', now + HOUR, db);
-    assert.equal(db.prepare("SELECT english FROM notes WHERE hanzi = '只'").get().english, 'measure word for animals and birds; (zhǐ) only');
-  } finally { tidyLists(); db.exec('DELETE FROM list_changes'); }
-});
-
-test('a download is read only up to a size limit, whatever the server announces', async () => {
-  const { readUpTo, MAX_DOWNLOAD } = await import('../lib/list-sources.js');
-  assert.equal(MAX_DOWNLOAD, 10 * 1024 * 1024);
-  const tooLarge = (e) => e.tooLarge === true && e.status === 502 && /too large for a word list\. The limit is 1 MB/.test(e.message);
-  const MB = 1024 * 1024;
-  // within the limit: the text, Chinese included
-  assert.equal(await readUpTo(new Response('Word,Meaning\n你好,hello\n'), MB), 'Word,Meaning\n你好,hello\n');
-  assert.equal((await readUpTo(new Response('x'.repeat(MB)), MB)).length, MB, 'exactly the limit is allowed');
-  // announced as too large: refused before anything is read
-  await assert.rejects(readUpTo(new Response('small', { headers: { 'content-length': String(MB + 1) } }), MB), tooLarge);
-  // announces nothing, and keeps sending: given up as soon as the limit is passed, long before the end
-  let sent = 0, cancelled = false;
-  const endless = new ReadableStream({
-    pull(c) { sent++; c.enqueue(new Uint8Array(64 * 1024)); },
-    cancel() { cancelled = true; },
-  });
-  await assert.rejects(readUpTo(new Response(endless), MB), tooLarge);
-  assert.ok(cancelled && sent < 40, `stopped after ${sent} pieces of 64 KB`);
-});
-
-test('lists fetched before 便宜 was read correctly are repaired once, and the repair is in the record', async () => {
-  const FILE_READINGS = 'No.,Word,Pinyin,Meaning\n1,便宜,piányi,cheap\n2,重点,zhòngdiǎn,key point\n3,大夫,dàifu,doctor\n4,苹果,píngguǒ,apple\n5,东西,dōngxi,thing\n6,嗯,ǹg,mm; uh-huh\n7,告诉,gàosu,to tell\n';
-  setSettings({ newPerDay: 12, listNewPerDay: 40, oneNewLimit: false, directions: 'both', listening: true });
-  await fetchList('hsk-1', { download: async () => FILE_READINGS }, db);
-  try {
-    feedLists(quietDay(), db);
-    // as an older version left them: the app's first choice of reading, on the list's copy and on the cards
-    // 东西, 嗯 and 告诉 are what the first repair (mark without a number) still left wrong
-    const old = { 便宜: 'biàn yí', 重点: 'chóng diǎn', 大夫: 'dà fū', 东西: 'dōng xī', 嗯: 'en', 告诉: 'gào sù' };
-    for (const [hanzi, pinyin] of Object.entries(old)) {
-      db.prepare('UPDATE list_words SET pinyin = ? WHERE hanzi = ?').run(pinyin, hanzi);
-      db.prepare('UPDATE notes SET pinyin = ? WHERE hanzi = ?').run(pinyin, hanzi);
-    }
-    db.prepare("UPDATE notes SET pinyin = 'dài fu (mine)' WHERE hanzi = '重点'").run(); // pinyin you edited yourself
-    db.prepare("UPDATE notes SET pinyin = 'gào sù' , english = 'to tell (my wording)' WHERE hanzi = '告诉'").run(); // your meaning, the lists' old pinyin
-    db.prepare("DELETE FROM settings WHERE key LIKE 'repaired:list-readings%'").run();
-    db.prepare("INSERT INTO settings(key, value) VALUES('repaired:list-readings', '1')").run(); // the first repair has run: this one must run all the same
-    const schedule = () => JSON.stringify(db.prepare('SELECT id, state, due, stability, difficulty, reps FROM cards ORDER BY id').all());
-    const scheduled = schedule();
-    assert.equal(repairReadings(Date.now(), db), 6);
-    assert.equal(schedule(), scheduled, 'only the pinyin changes: nothing about when a card is due');
-    const card = (hanzi) => db.prepare('SELECT pinyin FROM notes WHERE hanzi = ?').get(hanzi).pinyin;
-    assert.deepEqual([card('便宜'), card('大夫'), card('苹果')], ['pián yi', 'dài fu', 'píng guǒ']);
-    assert.deepEqual([card('东西'), card('嗯'), card('告诉')], ['dōng xi', 'ǹg', 'gào su'], 'an unedited card a list made follows, a single character too');
-    assert.equal(db.prepare("SELECT english FROM notes WHERE hanzi = '告诉'").get().english, 'to tell (my wording)', 'your meaning is not touched');
-    assert.equal(card('重点'), 'dài fu (mine)'); // left alone
-    assert.equal(db.prepare("SELECT pinyin FROM list_words WHERE hanzi = '重点'").get().pinyin, 'zhòng diǎn'); // the list's copy is right all the same
-    const record = listChanges('hsk-1', db);
-    assert.deepEqual(record.map((c) => [c.hanzi, c.card]).sort(), [['便宜', 'updated'], ['大夫', 'updated'], ['重点', 'edited'], ['东西', 'updated'], ['嗯', 'updated'], ['告诉', 'updated']].sort());
-    assert.match(record.find((c) => c.hanzi === '便宜').before, /biàn yí/);
-    assert.match(record.find((c) => c.hanzi === '便宜').after, /pián yi/);
-    assert.equal(repairReadings(Date.now(), db), 0); // once only
-    assert.equal(listChanges('hsk-1', db).length, 6);
-    assert.equal(getNote(db.prepare("SELECT id FROM notes WHERE hanzi = '便宜'").get().id, db).english, 'cheap');
-  } finally {
-    removeList('hsk-1', db);
-    for (const n of db.prepare('SELECT id FROM notes').all()) deleteNote(n.id, db);
-    db.exec('DELETE FROM list_changes');
-    db.prepare("DELETE FROM settings WHERE key LIKE 'repaired:list-readings%'").run();
-    setSettings({ newPerDay: 12, listNewPerDay: 9, oneNewLimit: false });
+  // the same address twice, and the same name twice
+  await fails(() => addLink(LINK, { name: 'Other', download: play() }, db), 409, /You already have this list/);
+  // the same address written another way is the same list: the part after # never reaches a server, and a bare ? asks nothing
+  for (const same of [LINK + '#gid=0', LINK + '?', LINK + '?#x', LINK.replace('lists.example', 'LISTS.Example:443')]) {
+    await fails(() => addLink(same, { name: 'Other', download: play() }, db), 409, /You already have this list/);
   }
+  await fails(() => addLink('https://lists.example/second.csv', { name: 'class', download: play() }, db), 409, /You already have a word list called/);
+  // a second list from the same site: no question this time
+  const second = await addLink('https://lists.example/second.csv', { name: 'Second', download: play('Word,Meaning\n西瓜,watermelon\n') }, db);
+  assert.equal(second.total, 1);
+  assert.equal((await previewLink('https://lists.example/third.csv', { download: play() }, db)).counts.words, 5); // no question either
+  assert.equal((await previewLink(LINK, { download: play() }, db)).already, added.id);
+  // the name suggested for a new address is one nothing else has
+  assert.equal((await previewLink('https://lists.example/class.csv', { download: play() }, db)).name, 'class 2');
+  assert.equal((await previewLink('https://lists.example/Second.csv', { download: play() }, db)).name, 'Second 2');
+
+  // its words become cards in the file's order; the one whose meaning was guessed says "check"
+  const now = quietDay();
+  setSettings({ listNewPerDay: 9 });
+  feedLists(now, db);
+  const cards = db.prepare("SELECT hanzi, english, needs_check AS flagged FROM notes WHERE source = 'list' ORDER BY id").all();
+  // (the day's new cards are shared with the second list, so not all four arrive today)
+  const fromClass = cards.map((c) => c.hanzi).filter((hanzi) => hanzi !== '西瓜');
+  assert.ok(fromClass.length >= 3);
+  assert.deepEqual(fromClass, ['葡萄', '你好', '香蕉', '草莓'].slice(0, fromClass.length));
+  assert.equal(cards.find((c) => c.hanzi === '你好').flagged, 1);
+  assert.equal(cards.find((c) => c.hanzi === '葡萄').flagged, 0);
+  assert.equal(cards.find((c) => c.hanzi === '葡萄').english, 'grape');
+
+  // removing it keeps the cards and forgets the address; the site stays remembered
+  removeList(added.id, db);
+  assert.equal(listLists(Date.now(), db).lists.some((l) => l.id === added.id), false);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM notes WHERE source = 'list'").get().n, cards.length);
+}));
+
+test('a list of more than 20,000 words is added only after a second yes', () => clean(async () => {
+  // 20,001 different words, made of two characters each from a block of common ones
+  const lines = ['Word,Meaning'];
+  for (let i = 0; lines.length <= 20001; i++) lines.push(`${String.fromCodePoint(0x4e00 + Math.floor(i / 200))}${String.fromCodePoint(0x5000 + (i % 200))},word ${i}`);
+  const big = play(lines.join('\n'));
+  const seen = await previewLink(LINK, { trust: true, download: big }, db);
+  assert.equal(seen.counts.words, 20001);
+  assert.equal(seen.askSure, true);
+  assert.equal(seen.sample.length, 50); // the page gets the first rows, not all of them
+  await assert.rejects(() => addLink(LINK, { name: 'Huge', trust: true, download: big }, db), (e) => e.status === 409 && e.askSure === 20001 && /20,001 words/.test(e.message));
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM word_lists').get().n, 0);
+  assert.equal((await addLink(LINK, { name: 'Huge', trust: true, sure: true, download: big }, db)).total, 20001);
+}));
+
+test('a linked list hands its words out in the file’s order, and follows the file when only the order changes', () => clean(async () => {
+  const now = quietDay();
+  // 我们 is inside one of your cards, so a ready-made list would hand it out first; a teacher's order is kept
+  createNote({ hanzi: '我们去吧', english: 'let us go' }, db);
+  const ORDER = 'Word,Meaning\n苹果,apple\n香蕉,banana\n我们,we\n西瓜,watermelon\n';
+  const added = await addLink(LINK, { name: 'Class', trust: true, download: play(ORDER) }, db);
+  moreNow(added.id, now, db);
+  const made = () => db.prepare("SELECT hanzi FROM notes WHERE source = 'list' ORDER BY id").all().map((n) => n.hanzi);
+  assert.deepEqual(made(), ['苹果', '香蕉', '我们', '西瓜']);
+  // the same words in another order: no change to ask you about, and your copy takes the new order
+  for (const n of db.prepare("SELECT id FROM notes WHERE source = 'list'").all()) deleteNote(n.id, db);
+  const TURNED = 'Word,Meaning\n西瓜,watermelon\n我们,we\n香蕉,banana\n苹果,apple\n';
+  assert.equal(await checkLists({ download: async () => ({ text: TURNED, etag: '', modified: '' }), now: now + DAY, force: true }, db), 0);
+  assert.equal(listLists(now, db).lists.find((l) => l.id === added.id).fetched.update, null);
+  assert.deepEqual(db.prepare('SELECT hanzi FROM list_words WHERE list_id = ? ORDER BY position').all(added.id).map((w) => w.hanzi), ['西瓜', '我们', '香蕉', '苹果']);
+  moreNow(added.id, now + DAY, db);
+  assert.deepEqual(made(), ['西瓜', '我们', '香蕉', '苹果']);
+}));
+
+test('a list you removed can be added again under its name, though cards you already had carry its tag', () => clean(async () => {
+  setSettings({ linkHosts: ['lists.example'] });
+  const mine = createNote({ hanzi: '草莓', english: 'strawberry (my card)' }, db); // a card of your own for a word of the list
+  const first = await addLink(LINK, { name: 'Fruit', download: play() }, db);
+  const tagsOf = (id) => getNote(id.id ?? id, db).tags.map((t) => t.name ?? t);
+  assert.deepEqual(tagsOf(mine), ['Fruit'], 'your card joined the list, and so carries its tag');
+  removeList(first.id, db);
+  assert.deepEqual(tagsOf(mine), ['Fruit'], 'and keeps it when the list goes');
+  const again = await addLink(LINK, { name: 'Fruit', download: play() }, db);
+  assert.equal(again.title, 'Fruit');
+  // the name the preview proposes is not pushed away by those cards either
+  removeList(again.id, db);
+  const tagged = createNote({ hanzi: '苹果', english: 'apple', tags: ['my words'] }, db); // not on the list: a tag of yours
+  assert.equal((await previewLink(LINK, { download: play() }, db)).name, 'my words 2');
+  deleteNote(tagged.id ?? tagged, db);
+  deleteNote(mine.id ?? mine, db);
+}));
+
+test('two lists given the same name at the same moment: one is refused', () => clean(async () => {
+  setSettings({ linkHosts: ['lists.example'] });
+  const slow = (text) => async () => { await new Promise((r) => setTimeout(r, 20)); return { text, etag: '', modified: '' }; };
+  const both = await Promise.allSettled([
+    addLink('https://lists.example/one.csv', { name: 'Same', download: slow('Word,Meaning\n苹果,apple\n') }, db),
+    addLink('https://lists.example/two.csv', { name: 'same', download: slow('Word,Meaning\n香蕉,banana\n') }, db),
+  ]);
+  assert.deepEqual(both.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+  assert.match(both.find((r) => r.status === 'rejected').reason.message, /You already have a word list called/);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM word_lists').get().n, 1);
+}));
+
+// ---------- an older deck, and the routes ----------
+test('a deck from before this version gains the two columns and keeps its lists', () => {
+  const old = new DatabaseSync(':memory:');
+  old.exec(`CREATE TABLE word_lists(id TEXT PRIMARY KEY, title TEXT NOT NULL, tag TEXT NOT NULL, placement INTEGER NOT NULL DEFAULT 0,
+    paused INTEGER NOT NULL DEFAULT 0, added_at INTEGER NOT NULL, notice TEXT NOT NULL DEFAULT '', etag TEXT NOT NULL DEFAULT '',
+    checked_at INTEGER NOT NULL DEFAULT 0, pending TEXT NOT NULL DEFAULT '');
+    INSERT INTO word_lists(id, title, tag, added_at, etag) VALUES('hsk-1', 'HSK 1', 'HSK 1', 5, '"abc"');
+    PRAGMA user_version = 8;`);
+  migrate(old);
+  assert.deepEqual({ ...old.prepare('SELECT id, etag, url, modified FROM word_lists').get() }, { id: 'hsk-1', etag: '"abc"', url: '', modified: '' });
+  assert.equal(old.prepare('PRAGMA user_version').get().user_version, 9);
+  migrate(old); // again: nothing to do, and no error
+  old.close();
 });
+
+test('through the server, with the internet played: both site questions, the size question, and the stored list', () => clean(() => withServer(async ({ base }) => {
+  const post = async (path, body) => {
+    const res = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    return { status: res.status, body: await res.json() };
+  };
+  const huge = ['Word,Meaning'];
+  for (let i = 0; huge.length <= 20001; i++) huge.push(`${String.fromCodePoint(0x4e00 + Math.floor(i / 200))}${String.fromCodePoint(0x5000 + (i % 200))},word ${i}`);
+  const net = internet({ 'short.example': [PUBLIC], 'files.example': [OTHER] }, {
+    'https://short.example/w': moved('https://files.example/words.csv'),
+    'https://files.example/words.csv': file(FILE, { etag: '"v1"' }),
+    'https://files.example/huge.csv': file(huge.join('\n')),
+  });
+  playNetwork(net);
+  try {
+    // the first site: asked about before anything is sent
+    let seen = await post('/api/lists/link/preview', { url: 'https://short.example/w' });
+    assert.deepEqual([seen.status, seen.body.askTrust, net.calls.length], [409, 'short.example', 0]);
+    // yes to it: it is contacted, and passes the app on to a second site, which is asked about and not contacted
+    seen = await post('/api/lists/link/preview', { url: 'https://short.example/w', trust: ['short.example'] });
+    assert.deepEqual([seen.status, seen.body.askTrust, net.calls.map((c) => c.to).join()], [409, 'files.example', PUBLIC]);
+    assert.deepEqual(getSettings(db).linkHosts, []); // nothing came of it yet: nothing remembered
+    // yes to both: the preview, naming where the file came from
+    seen = await post('/api/lists/link/preview', { url: 'https://short.example/w', trust: ['short.example', 'files.example'] });
+    assert.deepEqual([seen.status, seen.body.from, seen.body.counts.words], [200, 'files.example', 5]);
+    assert.deepEqual(getSettings(db).linkHosts, ['short.example', 'files.example']);
+    // adding it: no question now, and the answer carries the id and the name as stored
+    const added = await post('/api/lists/link', { url: 'https://short.example/w', name: ' Class ' });
+    assert.deepEqual([added.status, added.body.title, added.body.total], [200, 'Class', 5]);
+    assert.equal(db.prepare('SELECT etag FROM word_lists WHERE id = ?').get(added.body.id).etag, '"v1"');
+    // a site agreed to in the request that adds (the page sends its yes again): accepted as a list of names
+    setSettings({ linkHosts: [] });
+    const refused = await post('/api/lists/link', { url: 'https://files.example/words.csv', name: 'Direct' });
+    assert.deepEqual([refused.status, refused.body.askTrust], [409, 'files.example']);
+    const direct = await post('/api/lists/link', { url: 'https://files.example/words.csv', name: 'Direct', trust: ['files.example'] });
+    assert.equal(direct.status, 200);
+    // an enormous list: the refusal says how many words, so the page can ask "add that many?"
+    const big = await post('/api/lists/link', { url: 'https://files.example/huge.csv', name: 'Huge' });
+    assert.deepEqual([big.status, big.body.askSure], [409, 20001]);
+    assert.equal((await post('/api/lists/link', { url: 'https://files.example/huge.csv', name: 'Huge', sure: true })).body.total, 20001);
+  } finally { playNetwork(); }
+})));

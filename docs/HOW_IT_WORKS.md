@@ -139,6 +139,7 @@ These live under `public/` because a browser can only load files from that folde
 | `scripts/compare-sibling.js`, `scripts/shared-files.js` | `npm run compare`: what differs from the sibling app, Spanishmaxxing, in the files the two share (see "The sibling app" below). The second file is the list of those files |
 | `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |
 | `test/helpers.js` | The set-up every test file shares: a throwaway data folder with a copy of the dictionary, the AI switched off, and the deck emptied after every test. Also the shared tools: `withNotes`, `withServer`, and a pretend AI (`withKeys`, `withFakeAi`) |
+| `test/list-helpers.js` | What the word-list tests share: sample list files, a pretend source that changes its list, a pretend internet, and the tidying up after a test. The tests are in `lists.test.js`, `list-sources.test.js`, `list-wording.test.js` and `list-updates.test.js`, one per file of `lib/`; `link.test.js` is the careful download alone |
 
 A note on JavaScript modules: `import { x } from './file.js'` pulls a function out of another file, and `export function x` makes it available. That is the only mechanism connecting the files.
 
@@ -428,7 +429,7 @@ Not suggesting what you already have does not depend on what the AI was shown: `
 
 A word list is somebody else's selection of useful words, here the levels of the HSK syllabus. Five decisions shape the code.
 
-The code is four files, and each builds only on the ones before it in this table. `list-updates.js` may import from all of the others and `list-sources.js` from none of them, so no two depend on each other and each can be read by itself.
+The code is four files, and each builds only on the ones before it in this table. `list-updates.js` may import from all of the others and `list-sources.js` from none of them, so no two depend on each other and each can be read by itself. A test in `test/list-sources.test.js` reads their import lines and fails if one points the wrong way.
 
 | File | What is in it | Functions named below |
 |---|---|---|

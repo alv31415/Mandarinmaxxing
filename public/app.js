@@ -40,9 +40,11 @@ let keyHandler = null;
 // one you mean to press with Enter or space, so those two keys are then left to the button. A button
 // you clicked with the mouse keeps the focus too, but there space still means "flip the card".
 let tabbed = false;
+// The `true` at the end: told on the way down to the element, before the element itself. A text box keeps its
+// key presses to itself (stopPropagation), so afterwards would be too late to see you leave it with Tab.
 document.addEventListener('mousedown', () => { tabbed = false; }, true);
+document.addEventListener('keydown', (e) => { if (e.key === 'Tab') tabbed = true; }, true);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Tab') tabbed = true;
   if (composing(e)) return; // a key that belongs to the Chinese keyboard: Escape there cancels the candidates, not the panel
   if (e.key === 'Escape') closePanel();
   if (e.target.closest?.('#panel')) return; // keys pressed inside the side panel are not for the page behind it

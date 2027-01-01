@@ -7,6 +7,7 @@ import { openDb, setSettings } from '../lib/db.js';
 import { createNote, deleteNote, getNote } from '../lib/notes.js';
 import { counts } from '../lib/scheduler.js';
 import { readCards, previewFile, importFile, filePinyin, ASK_ABOVE, MAX_FILE } from '../lib/cardfile.js';
+import { readTable } from '../lib/csv.js';
 
 const db = openDb();
 const tidy = () => { for (const n of db.prepare('SELECT id FROM notes').all()) deleteNote(n.id, db); };
@@ -185,4 +186,37 @@ test('a word with no meaning that the dictionary does not know is not made into 
   assert.deepEqual(db.prepare('SELECT hanzi FROM notes ORDER BY id').all().map((n) => n.hanzi), ['书'], 'no card with an empty meaning');
   // a file with nothing else in it says so, and adds nothing
   assert.throws(() => importFile('Word,Meaning\n㐀,\n'), (e) => e.status === 409);
+});
+
+// What lib/csv.js makes of a file, before the deck is asked anything: [the Chinese, the pinyin as written, the meaning] of each row.
+const brief = (text) => readTable(text).rows.map((r) => [r.hanzi, r.given, r.english]);
+
+test('a first line that is a card about words is not taken for column names', () => {
+  // 字, 中文, 单词 … are names a column may have, and they are also words people learn
+  assert.deepEqual(brief('字,zì,character\n书,shū,book\n'), [['字', 'zì', 'character'], ['书', 'shū', 'book']], 'its own pinyin beside it: no column is named that');
+  assert.deepEqual(brief('生词,sheng1 ci2,new word\n书,shu1,book\n'), [['生词', 'sheng1 ci2', 'new word'], ['书', 'shu1', 'book']], 'tones written as numbers');
+  assert.deepEqual(brief('中文,zhōng wén,Chinese\n书,shū,book\n')[0], ['中文', 'zhōng wén', 'Chinese']);
+  assert.deepEqual(brief('汉语;Hànyǔ;Chinese (the language)\n书;shū;book\n')[0], ['汉语', 'Hànyǔ', 'Chinese (the language)']);
+  // without pinyin: a Chinese name beside an English name for the same column is a word and its translation
+  assert.deepEqual(brief('单词,word\n书,book\n'), [['单词', '', 'word'], ['书', '', 'book']]);
+  assert.deepEqual(brief('中文,Chinese\n书,book\n')[0], ['中文', '', 'Chinese']);
+  assert.deepEqual(brief('拼音,pinyin\n书,book\n')[0], ['拼音', '', 'pinyin']);
+  // names after all: each names a different column, or the "pinyin" is the word Pinyin itself
+  assert.deepEqual(brief('中文,English\n书,book\n'), [['书', '', 'book']]);
+  assert.deepEqual(brief('汉字,拼音,意思\n书,shū,book\n'), [['书', 'shū', 'book']]);
+  assert.deepEqual(brief('词,Pīnyīn,Meaning\n书,shū,book\n'), [['书', '', 'book']]);
+  assert.deepEqual(brief('单词,Word,Meaning\n书,x,book\n'), [['书', '', 'book']], 'with a column for the meaning they are names');
+  // one known name and nothing to tell by: read as names, and the preview says so (FIRST_LINE_USED)
+  const unsure = readTable('字,zi,character\n书,shu,book\n');
+  assert.deepEqual([unsure.headerless, unsure.columns], [false, { word: '字', pinyin: null, meaning: null, notes: null, tags: null }]);
+  // and through to the deck: the first word becomes a card like the others
+  assert.deepEqual(status('字,zì,character\n书,shū,book\n'), [['字', 'new'], ['书', 'new']]);
+});
+
+test('the separator is the one that cuts the lines alike, not the one there is most of', () => {
+  assert.deepEqual(brief('打;to hit, to strike\n'), [['打', '', 'to hit, to strike']], 'both on the line: the first one in it');
+  assert.deepEqual(brief('打;dǎ;to hit, to strike, to beat, to fight\n书;shū;book\n'), [['打', 'dǎ', 'to hit, to strike, to beat, to fight'], ['书', 'shū', 'book']]);
+  assert.deepEqual(brief('打,to hit; to strike; to beat\n书,book\n'), [['打', '', 'to hit; to strike; to beat'], ['书', '', 'book']], 'the other way round');
+  assert.deepEqual(brief('打\tto hit, to strike\n'), [['打', '', 'to hit, to strike']], 'a tab is never part of a meaning');
+  assert.deepEqual(brief('Word;Meaning\n打;"to hit; to strike"\n书;book\n'), [['打', '', 'to hit; to strike'], ['书', '', 'book']], 'what is inside quotes is not counted');
 });

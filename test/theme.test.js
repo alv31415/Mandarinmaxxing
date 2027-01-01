@@ -45,6 +45,17 @@ test('any colour is used exactly as chosen, and is still there next time', () =>
   assert.deepEqual(style, {});
 });
 
+test('boxes follow your background and text, so that text in a box can be read', () => {
+  const { theme, style } = open();
+  theme.setOwn('accent', '#ffee00');
+  assert.equal(style['--surface'], undefined); // the set's boxes fit the set's background
+  theme.setOwn('bg', '#000000');
+  theme.setOwn('ink', '#ffffff');
+  assert.match(style['--surface'], /color-mix.*--ink.*--bg/);
+  theme.setOwn('surface', '#333333');
+  assert.equal(style['--surface'], '#333333');
+});
+
 test('light and dark keep their own colours, also when the computer changes by itself', () => {
   const { theme, style, system } = open();
   theme.setOwn('accent', '#ffee00');

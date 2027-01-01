@@ -17,6 +17,9 @@ export const AI_OFF = 'AI is off because the app was started with --no-ai.';
 /** The AI answered nothing we can use, for whatever reason: all you can do is try again. (lib/ai.js logs the reason.) */
 export const aiFailed = (name) => `${name} couldn’t answer. Please try again.`;
 
+/** In the preview of a file or a list: its first line has a Chinese name for the word but none for the meaning, so it might have been a card. */
+export const FIRST_LINE_USED = 'The first line was read as column names. If it’s a card, add a line above it that names the columns, for example: Word,Pinyin,Meaning';
+
 export const offline = (site) => `Couldn’t reach ${site}. Check your internet connection and try again.`;
 export const LIST_UNREADABLE = 'This word list couldn’t be read. Its format may have changed, so check for an app update.';
 /** A linked list whose site you haven't said yes to: nothing is asked of that site. The page puts an “Allow” button beside it. */

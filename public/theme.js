@@ -60,6 +60,7 @@
       values.muted ??= between(62);
       values.faint = between(40);
       values.line ??= between(14);
+      values.surface ??= between(5);
     }
     for (const name of [...CHOOSABLE, 'bar', 'accent-ink', 'faint']) {
       if (values[name]) root.style.setProperty('--' + name, values[name]); else root.style.removeProperty('--' + name);

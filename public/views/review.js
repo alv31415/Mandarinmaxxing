@@ -130,10 +130,14 @@ export async function reviewView(ctx) {
     if (!card || !flipped) return;
     await saving.run(async () => {
       // `reps` tells the server which version of the card we saw. It answers 409 if the card was
-      // answered since (a double press, another tab); then there is nothing to save, just move on.
+      // answered since (a double press, another tab), and 404 if the card was deleted there. Either way
+      // there is nothing to save, just move on.
       const answered = card.direction === 'listen' ? 'type' : mode; // listening cards are always typed
       const answer = { cardId: card.id, rating, mode: answered, durationMs: Date.now() - started, reps: card.reps };
-      try { await api('POST', '/review/answer', answer); } catch (e) { if (e.status !== 409) throw e; }
+      try { await api('POST', '/review/answer', answer); } catch (e) {
+        if (e.status === 404) toast(e.message); // say it: you graded a card, and it is gone
+        else if (e.status !== 409) throw e;
+      }
       await load();
     });
   }

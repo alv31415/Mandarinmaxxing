@@ -55,14 +55,26 @@ export async function textsView(ctx) {
       return;
     }
     const stillLatest = beginPreview();
-    const r = await api('POST', '/texts/preview', { title: title.value, text: body.value, ai, typed: typedSoFar() });
+    const sent = (lines || []).map((line) => line.input.value), sentTitle = title.value;
+    const r = await api('POST', '/texts/preview', { title: sentTitle, text: body.value, ai, typed: typedSoFar() });
     if (!stillLatest()) return;
+    // The AI takes a while, and the boxes stay open meanwhile. What you typed in one since is yours, and newer than the
+    // answer, so it stays. The boxes are drawn again below, so the cursor is put back where it was too.
+    const since = (lines || []).map((line, i) => (line.input.value !== sent[i] ? line.input.value : null));
+    const typingIn = (lines || []).findIndex((line) => line.input === document.activeElement);
+    const cursor = typingIn < 0 ? null : [lines[typingIn].input.selectionStart, lines[typingIn].input.selectionEnd];
     if (r.aiError) toast(r.aiError + (r.lines.some((l) => l.yours) ? ' Your translations are kept; the rest is the dictionary’s version.' : ' Showing the dictionary’s version.'));
-    lines = r.lines.map((line) => ({ ...line, input: h('input', { type: 'text', value: line.english, placeholder: 'English' }) }));
+    lines = r.lines.map((line, i) => {
+      const newer = since[i] ?? null;
+      // no verdict on a line you have changed since: it would be about your earlier wording
+      return { ...line, verdict: newer === null ? line.verdict : null, input: h('input', { type: 'text', value: newer ?? line.english, placeholder: 'English' }) };
+    });
     const kept = lines.filter((l) => l.verdict === 'kept').length, changed = lines.filter((l) => l.verdict === 'changed').length;
     if (kept || changed) toast(`${session.aiName} kept ${kept} of your ${plural(kept + changed, 'translation')} and changed ${changed}${changed ? ': see the notes under those lines' : ''}.`);
-    answered = ai && !r.aiError ? onScreen() : null;
+    const changedSince = title.value !== sentTitle || since.some((text) => text !== null); // the AI has not seen that
+    answered = ai && !r.aiError && !changedSince ? onScreen() : null;
     drawPreview(r.missing);
+    if (cursor && !lines[typingIn].noteId) { lines[typingIn].input.focus(); lines[typingIn].input.setSelectionRange(...cursor); }
   }
 
   /** Under a line you translated yourself, after the AI saw it: what the AI did with your wording, and a way back to it. */

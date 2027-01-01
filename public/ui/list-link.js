@@ -6,7 +6,8 @@
 import { h, fill } from './dom.js';
 import { api } from './api.js';
 import { toast, plural, withBusy } from './common.js';
-import { AUTO_TRANSLATED, IN_YOUR_CARDS } from '../shared/messages.js';
+import { AUTO_TRANSLATED, FIRST_LINE_USED, IN_YOUR_CARDS } from '../shared/messages.js';
+import { HAN } from '../shared/pinyin.js';
 
 /** The first words of the list as a table: what each would say as a card. */
 function wordTable(words) {
@@ -115,6 +116,7 @@ export function listLink({ checkSwitch, added, changed }) {
       h('p', {}, h('b', {}, `${plural(n.words, 'word')} from ${seen.site}. `),
         h('span', { class: 'muted' }, seen.headerless ? 'No column names found, so the columns were read in this order: ' : 'Columns read: ',
           read.map(([what, from]) => `${from} as ${what}`).join(', '), '.')),
+      !seen.headerless && !seen.columns.meaning && HAN.test(seen.columns.word ?? '') ? h('p', { class: 'small' }, FIRST_LINE_USED) : null,
       seen.from ? h('p', { class: 'small' }, `The link redirects to ${seen.from}, which is where the file came from.`) : null,
       n.have ? h('p', { class: 'small' }, `${n.have} of them ${n.have === 1 ? 'is' : 'are'} already in your cards, which won’t change.`) : null,
       n.guessed ? h('p', { class: 'small' }, `${plural(n.guessed, 'word')} ${n.guessed === 1 ? 'has no meaning, so it’ll' : 'have no meaning, so they’ll'} use the dictionary’s translation. ${n.guessed === 1 ? 'It’ll' : 'They’ll'} be marked for you to check.`) : null,

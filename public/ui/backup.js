@@ -4,6 +4,7 @@ import { h, fill } from './dom.js';
 import { api } from './api.js';
 import { plural, toast, withBusy } from './common.js';
 import { MAX_BACKUP } from '../shared/limits.js';
+import { latestOnly } from '../shared/latest-only.js';
 
 const dateOf = (ms) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 const timeOf = (ms) => new Date(ms).toLocaleString(undefined, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -25,26 +26,32 @@ export function backupBox() {
   const result = h('div', { 'aria-live': 'polite' }), earlier = h('div');
   const problem = (message) => fill(result, h('p', { class: 'problem' }, message));
   const input = h('input', { type: 'file', accept: '.db', hidden: true, onchange: () => { take(input.files[0]); input.value = ''; } }); // emptied, so that the same file can be chosen again
-  let turn = 0; // when a second file is chosen while the first is still being read, the second wins
+  const choose = h('button', { class: 'btn', type: 'button', onclick: () => input.click() }, 'Upload a backup');
+  const beginReading = latestOnly(); // when a second file is chosen while the first is still being read, the second wins
 
   async function take(file) {
     if (!file) return;
-    const mine = ++turn;
+    const stillLatest = beginReading();
     if (file.size > MAX_BACKUP) { problem(`${file.name} is too large to be a backup.`); return; }
     fill(result, h('p', { class: 'muted' }, `Reading ${file.name}…`));
     try {
       const seen = await api('POST', '/backup/preview', file);
-      if (mine === turn) show(file, seen);
-    } catch (e) { if (mine === turn) problem(e.message); }
+      if (stillLatest()) show(file, seen);
+    } catch (e) { if (stillLatest()) problem(e.message); }
   }
 
   function show(file, { backup, now }) {
     const empty = !now.cards && !now.reviews;
+    const cancel = h('button', { class: 'btn', type: 'button', onclick: () => fill(result) }, 'Cancel');
     const upload = async (button) => {
+      // From here on the deck may already have been replaced, so there is nothing left to cancel, and no
+      // moment to choose another file. (The deck you had can be brought back below.)
+      cancel.remove();
+      choose.disabled = true;
       try {
         const done = await withBusy(button, 'Uploading…', () => api('POST', '/backup', file));
         startAfresh(`Backup uploaded: ${plural(done.now.cards, 'card')}`);
-      } catch (e) { problem(e.message); }
+      } catch (e) { choose.disabled = false; problem(e.message); }
     };
     fill(result, h('div', { class: 'merged' },
       h('table', {},
@@ -54,7 +61,7 @@ export function backupBox() {
         'Anything you’ve added or reviewed since the backup won’t be in it. A copy of your current deck will be kept here in case you want it back.'),
       h('div', { class: 'row mt12' },
         h('button', { class: 'btn primary', type: 'button', onclick: (e) => upload(e.target) }, empty ? 'Use this backup' : 'Replace my deck with this backup'),
-        h('button', { class: 'btn', type: 'button', onclick: () => { turn++; fill(result); } }, 'Cancel'))));
+        cancel)));
   }
 
   async function drawEarlier() {
@@ -80,6 +87,6 @@ export function backupBox() {
     h('div', { class: 'row' },
       // an ordinary link: the browser saves what the server sends instead of showing it
       h('a', { class: 'btn', href: '/api/backup', download: '' }, 'Download a backup'),
-      h('button', { class: 'btn', type: 'button', onclick: () => input.click() }, 'Upload a backup'), input),
+      choose, input),
     result, earlier);
 }

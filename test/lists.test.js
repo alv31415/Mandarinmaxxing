@@ -442,7 +442,7 @@ test('two lists given the same name at the same moment: one is refused', () => c
 }));
 
 // ---------- an older deck, and the routes ----------
-test('a deck from before this version gains the two columns and keeps its lists', () => {
+test('a deck from before linked lists gains the columns added since and keeps its lists', () => {
   const old = new DatabaseSync(':memory:');
   old.exec(`CREATE TABLE word_lists(id TEXT PRIMARY KEY, title TEXT NOT NULL, tag TEXT NOT NULL, placement INTEGER NOT NULL DEFAULT 0,
     paused INTEGER NOT NULL DEFAULT 0, added_at INTEGER NOT NULL, notice TEXT NOT NULL DEFAULT '', etag TEXT NOT NULL DEFAULT '',
@@ -450,8 +450,8 @@ test('a deck from before this version gains the two columns and keeps its lists'
     INSERT INTO word_lists(id, title, tag, added_at, etag) VALUES('hsk-1', 'HSK 1', 'HSK 1', 5, '"abc"');
     PRAGMA user_version = 8;`);
   migrate(old);
-  assert.deepEqual({ ...old.prepare('SELECT id, etag, url, modified FROM word_lists').get() }, { id: 'hsk-1', etag: '"abc"', url: '', modified: '' });
-  assert.equal(old.prepare('PRAGMA user_version').get().user_version, 9);
+  assert.deepEqual({ ...old.prepare('SELECT id, etag, url, modified, ignored FROM word_lists').get() }, { id: 'hsk-1', etag: '"abc"', url: '', modified: '', ignored: '' });
+  assert.equal(old.prepare('PRAGMA user_version').get().user_version, 10);
   migrate(old); // again: nothing to do, and no error
   old.close();
 });

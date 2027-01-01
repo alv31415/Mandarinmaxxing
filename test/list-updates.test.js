@@ -154,6 +154,28 @@ test('a change can be set aside: nothing is taken in, it is on the record, and i
   } finally { tidyLists(); db.exec('DELETE FROM list_changes'); }
 });
 
+test('an update you ignored stays ignored when its source says nothing about versions, until the words change again', () => clean(async () => {
+  const YOURS = 'Word,Meaning\n猫,cat\n狗,dog\n', CHANGED = 'Word,Meaning\n猫,tomcat\n狗,dog\n', REORDERED = 'Word,Meaning\n狗,dog\n猫,tomcat\n';
+  let text = YOURS;
+  const download = async () => ({ text, etag: '', modified: '' }), check = () => checkLists({ download, force: true }, db);
+  const { id } = await addLink(LINK, { name: 'Animals', trust: true, download }, db);
+  text = CHANGED;
+  assert.equal(await check(), 1);
+  ignoreListUpdate(id, Date.now(), db);
+  text = REORDERED; // the same words in another order are still what you ignored
+  assert.deepEqual([await check(), listUpdate(id, db), listChanges(id, db).length], [0, null, 1]);
+  assert.deepEqual([await check(), listUpdate(id, db), listChanges(id, db).length], [0, null, 1], 'and at every check after that');
+  text = REORDERED + '鱼,fish\n';
+  assert.equal(await check(), 1);
+  assert.deepEqual(listUpdate(id, db).items.map((i) => i.key).sort(), ['猫', '鱼'], 'what you ignored comes back with the new change');
+  text = REORDERED; // the author takes the fish out again
+  await check();
+  assert.equal(listUpdate(id, db), null);
+  text = YOURS; await check(); // back to your copy: what you ignored is over …
+  text = CHANGED;
+  assert.equal(await check(), 1, '… so the same change made afresh is offered');
+}));
+
 test('a changed list updates a card that another list shares, in the merged meaning', async () => {
   await fetchList('hsk-1', { download: source(FILE_1B, '"a"').download }, db);
   await fetchList('hsk-3', { download: async () => FILE_3 }, db);

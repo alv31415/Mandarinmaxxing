@@ -171,3 +171,18 @@ test('characters nobody can see are dropped before a card is stored, however it 
   for (const row of db.prepare('SELECT hanzi, pinyin, english, notes FROM notes').all()) assert.ok(!/[\u200B\u00AD\u202E\uFEFF]/.test(Object.values(row).join('')), JSON.stringify(row));
   tidy();
 });
+
+test('a word with no meaning that the dictionary does not know is not made into a card', () => {
+  // 㐀 is a character the dictionary has no entry for; 书 has one, so its missing meaning can be filled in.
+  const FILE = 'Word,Meaning\n㐀,\n书,\n';
+  const { rows } = readCards(FILE);
+  assert.deepEqual(rows.map((r) => r.status), ['bad', 'new']);
+  assert.match(rows[0].why, /no meaning, and the dictionary does not know it/);
+  assert.equal(rows[1].guessed, true);
+  const seen = previewFile(FILE);
+  assert.deepEqual([seen.counts.new, seen.counts.bad, seen.notAdded.map((r) => r.hanzi)], [1, 1, ['㐀']]);
+  assert.equal(importFile(FILE).added, 1);
+  assert.deepEqual(db.prepare('SELECT hanzi FROM notes ORDER BY id').all().map((n) => n.hanzi), ['书'], 'no card with an empty meaning');
+  // a file with nothing else in it says so, and adds nothing
+  assert.throws(() => importFile('Word,Meaning\n㐀,\n'), (e) => e.status === 409);
+});

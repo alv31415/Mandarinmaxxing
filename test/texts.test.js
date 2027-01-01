@@ -316,3 +316,10 @@ test('a line saved with the dictionary\'s guess is marked "check"; one you wrote
     deleteText(other.id, { cards: true });
   } finally { deleteText(text.id, { cards: true }); }
 });
+
+test('a text says which tag its cards carry, so the page can name it', () => {
+  const { id } = createText({ title: '小诗', lines: [{ hanzi: '床前明月光', english: 'Before my bed, the bright moonlight' }] });
+  const text = getText(id);
+  assert.equal(text.tag, '小诗');
+  assert.equal(text.tag, listTags().find((t) => t.id === text.tagId).name);
+});

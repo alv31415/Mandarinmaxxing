@@ -248,7 +248,7 @@ export function wordLists() {
     if (placement && list.toCheck) { toast(`${name} added: ${plural(list.toCheck, 'word')} to check`); location.hash = '#/check/' + list.id; return; }
     toast(placement ? `${name} added. None of its words look familiar from your cards.` : `${name} added`);
     await draw();
-  } });
+  }, changed: () => draw() });
 
   async function draw(given = null) {
     const d = given ?? await api('GET', '/lists');

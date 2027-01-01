@@ -37,8 +37,9 @@ const SITE_QUESTION = 'If you add the list, the app will check it for updates wh
  * lists above it are redrawn), and sites(list), which shows the sites you have said yes to.
  *   checkSwitch  (checked, onchange) => element: the "Check what I already know first" switch of the other lists
  *   added        called with ({ name, placement, list }) once the list is stored, to redraw or to start the check
+ *   changed      called after a site was removed, because its lists are then no longer checked and say so
  */
-export function listLink({ checkSwitch, added }) {
+export function listLink({ checkSwitch, added, changed }) {
   // role and aria-live: a screen reader says what appears here (the preview, or why there is none) without being sent there
   const result = h('div', { role: 'status', 'aria-live': 'polite' });
   const known = h('div');
@@ -142,7 +143,8 @@ export function listLink({ checkSwitch, added }) {
   /** The sites you have said yes to, each with a way to take the yes back. */
   function sites(list = []) {
     const forget = async (site, button) => {
-      try { sites((await withBusy(button, 'Removing…', () => api('POST', '/lists/sites/forget', { site }))).sites); } catch (err) { toast(err.message); }
+      try { await withBusy(button, 'Removing…', () => api('POST', '/lists/sites/forget', { site })); } catch (err) { toast(err.message); return; }
+      await changed(); // the lists are drawn again, and this part with them
     };
     fill(known, !list.length ? null : h('details', {},
       h('summary', { class: 'muted small' }, `Allowed sites (${list.length})`),

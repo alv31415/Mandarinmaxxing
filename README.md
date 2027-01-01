@@ -250,7 +250,7 @@ Feel free to fork this project and make it your own, for another language, anoth
 
 - [How it works](docs/HOW_IT_WORKS.md) explains the code, and where to change what.
 - It's plain JavaScript, with no framework or build step.
-- [Spanishmaxxing](https://github.com/alv31415/Spanishmaxxing) started as a copy of this project.
+- [Spanishmaxxing](https://github.com/alv31415/Spanishmaxxing) started as a copy of this project. With both folders side by side, `npm run compare` shows where the two differ in the files they share.
 - Use `npm run sandbox` to try your changes and `npm test` to check them.
 - In your fork, change `REPO` in [public/shared/feedback.js](public/shared/feedback.js) so feedback goes to you.
 

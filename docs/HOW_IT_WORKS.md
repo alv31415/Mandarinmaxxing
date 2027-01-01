@@ -131,6 +131,7 @@ These live under `public/` because a browser can only load files from that folde
 | `scripts/polish.js` | Pinyin correction with the AI. Says how many cards it would send and asks first; only touches pinyin that is still the dictionary's guess; saves a copy of the deck before changing it; sends each card once, however often it is run |
 | `scripts/record-demo.js` | Films the tour shown in the README (`docs/demo.mp4` and `docs/demo.gif`) by clicking through the app on a throwaway example deck. It goes through the pages in the order of the menu. Needs ffmpeg, Chrome and the internet (it downloads the HSK 1 list as the app does); run it again after changing how the app looks |
 | `scripts/sandbox.js` | Running a safe test copy of the app |
+| `scripts/compare-sibling.js`, `scripts/shared-files.js` | `npm run compare`: what differs from the sibling app, Spanishmaxxing, in the files the two share (see "The sibling app" below). The second file is the list of those files |
 | `test/*.test.js` | Examples of how each piece is expected to behave, one file per area (`scheduler`, `notes`, `server`, …) |
 | `test/helpers.js` | The set-up every test file shares: a throwaway data folder with a copy of the dictionary, the AI switched off, and the deck emptied after every test. Also the shared tools: `withNotes`, `withServer`, and a pretend AI (`withKeys`, `withFakeAi`) |
 
@@ -735,13 +736,21 @@ The script looks before it wipes. `--reset` and `--copy` both begin by deleting 
 
 [Spanishmaxxing](https://github.com/alv31415/Spanishmaxxing) started as a copy of this repository and is kept in step by hand: there is no shared package, by choice, so each app stays one folder you can read from top to bottom. The price is a rule. **When you fix a bug in a file from this list, make the same fix in the other app**, or the two drift and the same bug has to be found twice.
 
-| How alike | Files |
-|---|---|
-| The same, or a few lines apart (names and the language) | `lib/errors.js`, `lib/fsrs.js`, `lib/tags.js`, `lib/opinions.js`, `lib/link.js` (the careful download of a linked list), `public/theme.js` and `public/ui/look.js` (the colours; the tone colours here are the stress colours there), `public/ui/backup.js`, `public/shared/messages.js`, `public/ui/dom.js`, `api.js`, `tags.js`, `opinion.js`, `hints.js`, `card-editor.js`, `tree.js`, `public/shared/one-at-a-time.js`, `latest-only.js`, `keys.js`, `feedback.js`, `tidy.js` (there, part of its own text cleaning), `align.js` (there, inside `typed-marks.js`), `tree-depth.js`, `tree-roles.js`, `scripts/download.js`, `libraries.js` |
-| The same design, written for each language | `lib/scheduler.js` (the queue, the daily limits, the stop-early reading), `lib/wordlists.js` (fetching, the change check, the size limit), `lib/texts.js` (lines, "what comes next", the refrain cue), `lib/ai.js` (providers, the cache, `CARDS_ARE_MATERIAL`), `lib/db.js` (the two files, migrations), `lib/cardfile.js` and `lib/csv.js` (cards from a CSV file), `lib/backup.js` (the checks on an uploaded file, the replacement, the earlier decks), `public/ui/list-link.js` (a list from a link), `public/views/settings.js` (the groups and their menu), `scripts/record-demo.js` (the tour, page by page), `scripts/sandbox.js`, `scripts/launch.js`, `public/views/review.js`, `public/shared/review-logic.js` |
-| This app only | Everything about characters: `lib/tones.js`, `lib/small-words.js`, `public/shared/pinyin.js`, the breakdown tree's contents |
+The list of those files is [scripts/shared-files.js](../scripts/shared-files.js), in two groups. It is kept there and not in a table here because a command reads it, so it cannot fall behind unnoticed.
 
-For the first row, `diff` between the two folders should print almost nothing, which makes it a quick check after a fix. For the second, the fix has to be rewritten, and the other app's tests say whether it took.
+| Group | What it means | After a fix |
+|---|---|---|
+| `NEARLY_IDENTICAL` | The same text in both apps, apart from names and the language: `lib/fsrs.js`, `lib/link.js`, `public/theme.js`, most of `public/ui/` and `public/shared/` | Make the same edit in the other app |
+| `SAME_DESIGN` | The same idea, written for each language: `lib/scheduler.js`, `lib/wordlists.js`, `lib/backup.js`, `public/views/settings.js`, `scripts/record-demo.js` and the like | Rewrite the fix there; the other app's tests say whether it took |
+| In neither group | This app only. Everything about characters: `lib/tones.js`, `lib/small-words.js`, `public/shared/pinyin.js` | Nothing |
+
+`npm run compare` ([scripts/compare-sibling.js](../scripts/compare-sibling.js)) does the looking. It expects the other app in the folder beside this one (or give its path: `npm run compare -- /path/to/Spanishmaxxing`), only reads it, and prints:
+
+- **For the nearly identical files, the lines that differ.** Before comparing, `neutral()` replaces what is bound to differ (the app's name, the language's name, the port) with the same word in both, so what is left is a real difference. Some are meant (the tone colours here are the stress colours there); a new one is a fix that has not crossed over yet.
+- **For the same-design files, which ones changed since the last comparison, and in which app**, with the commit messages. The text of these files differs everywhere, so comparing lines would say nothing; what matters is that one was touched and the other was not.
+- **Files that are listed but missing in one app, and files both apps have that neither group names.** The second means the list needs a new line.
+
+When you have read the changes and carried over what needed it, `npm run compare -- --done` writes the current commit of each app into `scripts/last-comparison.json`, and the next comparison starts from there. The command shows where to look; it does not judge whether two files still agree, so it does not replace reading them. `test/compare.test.js` checks that every listed file exists and that none is in both groups.
 
 ## 12. Debugging
 

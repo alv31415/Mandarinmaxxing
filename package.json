@@ -10,6 +10,7 @@
     "setup": "node scripts/setup.js",
     "import": "node scripts/import-deck.js",
     "sandbox": "node scripts/sandbox.js",
+    "compare": "node scripts/compare-sibling.js",
     "test": "node --test \"test/*.test.js\""
   },
   "engines": {

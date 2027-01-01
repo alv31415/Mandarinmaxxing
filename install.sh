@@ -103,8 +103,9 @@ else
     fetch_files
     UPDATED=1
   else
-    # not empty is fine in one case: .update.part alone says it is a first download of ours that was cut off
-    [ -z "$(ls -A "$APP" 2>/dev/null | grep -vx '.update.part')" ] || die "The folder $APP already exists and holds something else. Choose another with MANDARIN_DIR=/some/other/folder"
+    # not empty is fine in one case: .update.part says it is a first download of ours that was cut off.
+    # It may have been cut off while the files were being moved into place, so some of them can be there already.
+    [ -d "$APP/.update.part" ] || [ -z "$(ls -A "$APP" 2>/dev/null)" ] || die "The folder $APP already exists and holds something else. Choose another with MANDARIN_DIR=/some/other/folder"
     say "Downloading the app to $APP"
     mkdir -p "$APP" || die "The folder $APP could not be made. Choose another with MANDARIN_DIR=/some/other/folder"
     fetch_files

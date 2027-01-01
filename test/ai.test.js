@@ -3,7 +3,7 @@
 // Run all tests with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, rmdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { withNotes, withServer, withKeys, withFakeAi, fakeKey, REPLY } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { createHash } from 'node:crypto';
 import { aiState, askJson } from '../lib/ai.js';
@@ -40,8 +40,23 @@ test('several API keys are kept in .env, used at once, and never sent back', () 
   assert.deepEqual([hint(second, 'anthropic'), hint(second, 'google'), hint(second, 'openai')], ['…wxyz', '…9876', null]);
   assert.equal(readFileSync(envFile, 'utf8'), `PORT=5000\nANTHROPIC_API_KEY=${claude}\nGEMINI_API_KEY=${gemini}\n`, 'other lines are kept');
   assert.equal(statSync(envFile).mode & 0o777, 0o600, 'readable only by its owner');
+  assert.equal(existsSync(envFile + '.part'), false);
   assert.equal(process.env.GEMINI_API_KEY, gemini);
+  // .env is replaced, never written over: when the new contents cannot be written, the old ones are all still there
+  mkdirSync(envFile + '.part'); // in the way of the new file
+  const quiet = console.error;
+  console.error = () => {};
+  try { assert.equal((await put({ provider: 'openai', key: fakeKey('o') })).status, 500); } finally { console.error = quiet; rmdirSync(envFile + '.part'); }
+  assert.equal(readFileSync(envFile, 'utf8'), `PORT=5000\nANTHROPIC_API_KEY=${claude}\nGEMINI_API_KEY=${gemini}\n`);
   for (const text of [saved.text, second.text, await (await fetch(base + '/api/state')).text()]) assert.ok(!text.includes(claude) && !text.includes(gemini));
+  // .env may be a shortcut (symlink) to a file kept elsewhere: the key goes into that file, and the shortcut stays one
+  const elsewhere = envFile + '.elsewhere';
+  renameSync(envFile, elsewhere); symlinkSync(elsewhere, envFile);
+  assert.equal((await put({ provider: 'openai', key: fakeKey('o') })).status, 200);
+  assert.equal(lstatSync(envFile).isSymbolicLink(), true);
+  assert.match(readFileSync(elsewhere, 'utf8'), /^PORT=5000\n[^]*OPENAI_API_KEY=/);
+  assert.equal((await put({ provider: 'openai', key: '' })).status, 200);
+  rmSync(envFile); renameSync(elsewhere, envFile);
 
   assert.equal((await put({ provider: 'anthropic', key: 'not a key' })).status, 400);
   assert.equal((await put({ provider: 'anthropic', key: 'x'.repeat(30) + '\nEVIL=1' })).status, 400, 'cannot add other lines to .env');

@@ -33,7 +33,17 @@ import { fileURLToPath } from 'node:url';
 import { readFileSync, realpathSync } from 'node:fs';
 
 const PUBLIC = path.join(ROOT, 'public');
-const db = openDb();
+const db = openDeck();
+
+/** Opens the deck. If it cannot be used and the reason is meant to be read, it is said in a sentence, and the app stops. */
+function openDeck() {
+  try { return openDb(); } catch (e) {
+    if (!e.forUser) throw e;
+    if (e.cause) console.error(e.cause); // what went wrong underneath, for whoever reports it
+    console.error(`\n${e.message}\n`);
+    process.exit(1);
+  }
+}
 
 /** A number from the URL or the request body that must be a whole number, such as a card id. */
 const id = (value) => {

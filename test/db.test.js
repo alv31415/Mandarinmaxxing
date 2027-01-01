@@ -2,6 +2,10 @@
 // Run all tests with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import './helpers.js'; // first: it points the app at a throwaway data folder
 
 test('settings reject values that would break scheduling', async () => {
@@ -167,4 +171,125 @@ test('a deck made before the review queue had its indexes gets them when the app
     for (const name of NAMES) assert.ok(out.indexes.includes(name), name);
     assert.deepEqual([out.new, out.card, out.tagged], [1, '旧卡', '旧卡'], 'and the queue, which reads through them, works');
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// How a deck is opened: each run is a program of its own, as each start of the app is, on a deck in a folder of its own.
+/** Runs `code`, or a file of the app, with the deck in `dir`. */
+function atStart(dir, code, file = '-e') {
+  return spawnSync(process.execPath, file === '-e' ? ['--input-type=module', '-e', code] : [file], {
+    cwd: path.resolve(import.meta.dirname, '..'), encoding: 'utf8', timeout: 20000,
+    env: { ...process.env, MANDARIN_DATA_DIR: dir, MANDARIN_ENV_FILE: path.join(dir, '.env'), PORT: '0' },
+  });
+}
+const deckFolder = () => mkdtempSync(path.join(process.env.MANDARIN_DATA_DIR, 'deck-'));
+const copies = (dir) => (existsSync(path.join(dir, 'before-upgrade')) ? readdirSync(path.join(dir, 'before-upgrade')).sort() : []);
+const look = (file, sql) => { const db = new DatabaseSync(file, { readOnly: true }); try { return Object.values(db.prepare(sql).get())[0]; } finally { db.close(); } };
+const MAKE = "const { openDb, MIGRATIONS } = await import('./lib/db.js'); const { createNote } = await import('./lib/notes.js'); createNote({ hanzi: '桌子', pinyin: 'zhuōzi', english: 'table' });";
+
+test('a deck from a newer version of the app is refused in a sentence, and not touched', () => {
+  const dir = deckFolder(), deck = path.join(dir, 'user.db');
+  assert.equal(atStart(dir, MAKE + ' openDb().exec(`PRAGMA user_version = ${MIGRATIONS.length + 1}; DROP TABLE mixups`); openDb().close();').status, 0);
+  const before = readFileSync(deck);
+  const run = atStart(dir, '', 'server.js');
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /newer version of the app.*Update the app/);
+  assert.doesNotMatch(run.stderr, /^\s+at /m, 'without the page of error text');
+  assert.deepEqual(readFileSync(deck), before);
+  assert.deepEqual(copies(dir), []);
+});
+
+test('a deck that cannot be read is said to be so, and left as it is', () => {
+  const dir = deckFolder(), deck = path.join(dir, 'user.db');
+  writeFileSync(deck, 'not a database at all '.repeat(50));
+  const run = atStart(dir, '', 'server.js');
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /Your deck can’t be read\. What to do is in README\.md/);
+  assert.match(readFileSync(deck, 'utf8'), /^not a database/);
+});
+
+test('a deck that another program is using is said to be in use, not unreadable, and a start then makes no copy', () => {
+  const dir = deckFolder(), deck = path.join(dir, 'user.db');
+  assert.equal(atStart(dir, MAKE).status, 0);
+  // in the middle of an upgrade: this program plays the other one, holding the deck while the app starts
+  const other = new DatabaseSync(deck);
+  other.exec(`PRAGMA user_version = ${look(deck, 'PRAGMA user_version') - 1}; BEGIN IMMEDIATE; UPDATE notes SET english = english`);
+  let run = atStart(dir, '', 'server.js');
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /being used by another program\. Close that program/);
+  assert.doesNotMatch(run.stderr, /can’t be read|couldn’t be upgraded/);
+  assert.deepEqual(copies(dir), []);
+  // and while it is only being looked at: a file the app has not opened yet, such as a backup, locks readers out too
+  other.exec('ROLLBACK; PRAGMA journal_mode = DELETE; BEGIN EXCLUSIVE');
+  run = atStart(dir, '', 'server.js');
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /being used by another program/);
+  assert.doesNotMatch(run.stderr, /can’t be read/);
+  // and while that other program only reads it: the check at the start gets through, the lines after it do not
+  other.exec('ROLLBACK; BEGIN; SELECT * FROM notes');
+  run = atStart(dir, '', 'server.js');
+  other.exec('ROLLBACK'); other.close();
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /being used by another program\. Close that program and open the app again\.\n\n$/, 'the sentence comes last, after what SQLite said');
+});
+
+test('SQLite’s longer numbers for "busy" and "locked" count as in use too', async () => {
+  const { inUse } = await import('../lib/db.js');
+  assert.deepEqual([5, 6, 261, 517, 262].map((errcode) => inUse({ errcode })), [true, true, true, true, true]);
+  assert.deepEqual([1, 11, 26, 266, undefined].map((errcode) => inUse({ errcode })), [false, false, false, false, false]);
+  assert.equal(inUse(null), false);
+});
+
+test('a deck damaged beyond its first lines is said to be unreadable in a sentence', () => {
+  const dir = deckFolder(), deck = path.join(dir, 'user.db');
+  assert.equal(atStart(dir, MAKE + ' openDb().exec("PRAGMA wal_checkpoint(TRUNCATE)"); openDb().close();').status, 0);
+  // the first 100 bytes, which say "this is a database" and hold the version, stay; the list of tables after them is spoiled
+  const bytes = readFileSync(deck);
+  bytes.fill(0x5a, 100, 4096);
+  writeFileSync(deck, bytes);
+  const run = atStart(dir, '', 'server.js');
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /Your deck can’t be read\. What to do is in README\.md, under “If the app can’t open your deck”\.\n\n$/, 'the sentence comes last, after what SQLite said');
+  assert.deepEqual(readFileSync(deck), bytes, 'and it is left as it is');
+});
+
+test('the deck is copied before an upgrade, the last five copies are kept, and a start without one makes none', () => {
+  const dir = deckFolder(), deck = path.join(dir, 'user.db'), folder = path.join(dir, 'before-upgrade');
+  assert.equal(atStart(dir, MAKE).status, 0);
+  assert.deepEqual(copies(dir), [], 'a new deck needs no upgrade');
+  const upgrade = () => atStart(dir, "const { openDb, MIGRATIONS } = await import('./lib/db.js'); MIGRATIONS.push((db) => db.exec(\"UPDATE notes SET english = english || '+'\")); openDb();");
+  assert.equal(upgrade().status, 0);
+  const [copy] = copies(dir);
+  assert.equal(look(path.join(folder, copy), 'SELECT english FROM notes'), 'table', 'the copy is from before');
+  assert.equal(look(deck, 'SELECT english FROM notes'), 'table+');
+  assert.equal(upgrade().status, 0);
+  assert.deepEqual(copies(dir), [copy], 'it is up to date now: nothing to upgrade, nothing to copy');
+  // older copies make way, but not one dated in the future
+  const future = `deck-${Date.now() + 1e10}.db`;
+  for (const name of ['deck-1.db', 'deck-2.db', 'deck-3.db', 'deck-4.db', 'deck-5.db', future]) writeFileSync(path.join(folder, name), '');
+  const old = new DatabaseSync(deck); old.exec(`PRAGMA user_version = ${look(deck, 'PRAGMA user_version') - 1}`); old.close();
+  assert.equal(upgrade().status, 0);
+  const left = copies(dir);
+  assert.equal(left.length, 6);
+  assert.ok(left.includes(copy) && left.includes(future) && !left.includes('deck-1.db') && !left.includes('deck-2.db'), left.join(' '));
+  // an old copy that cannot be deleted (here a folder with something in it) does not stop the app: the upgrade is done
+  mkdirSync(path.join(folder, 'deck-0.db', 'x'), { recursive: true });
+  const again = new DatabaseSync(deck); again.exec(`PRAGMA user_version = ${look(deck, 'PRAGMA user_version') - 1}`); again.close();
+  const stuck = upgrade();
+  assert.equal(stuck.status, 0, stuck.stderr);
+  assert.match(stuck.stderr, /older copy in data\/before-upgrade could not be deleted/);
+});
+
+test('an upgrade that fails at start-up leaves the deck as it was before its first step', () => {
+  const dir = deckFolder(), deck = path.join(dir, 'user.db');
+  assert.equal(atStart(dir, MAKE).status, 0);
+  const version = look(deck, 'PRAGMA user_version');
+  const run = atStart(dir, `const { openDb, MIGRATIONS } = await import('./lib/db.js');
+    MIGRATIONS.push((db) => db.exec("UPDATE notes SET english = 'changed'"), (db) => db.exec('INSERT INTO nowhere VALUES(1)'));
+    try { openDb(); } catch (e) { console.log(JSON.stringify([e.forUser, e.message, e.cause.message])); }`);
+  const [forUser, message, cause] = JSON.parse(run.stdout);
+  assert.equal(forUser, true);
+  assert.match(message, /couldn’t be upgraded.*left as it was/);
+  assert.match(cause, /no such table: nowhere/);
+  assert.deepEqual([look(deck, 'PRAGMA user_version'), look(deck, 'SELECT english FROM notes')], [version, 'table']);
+  assert.deepEqual(copies(dir), [], 'a copy of a deck that did not change is not kept');
 });

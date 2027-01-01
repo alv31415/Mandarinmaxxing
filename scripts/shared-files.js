@@ -16,6 +16,7 @@
  * the port numbers. The comparison prints every other line that differs: it should print very little.
  */
 export const NEARLY_IDENTICAL = [
+  'lib/deck-copies.js',
   'lib/errors.js',
   'lib/fsrs.js',
   'lib/link.js',
@@ -24,6 +25,7 @@ export const NEARLY_IDENTICAL = [
   'lib/throwaway.js',
   'public/shared/align.js',
   'public/shared/feedback.js',
+  'public/shared/kept-translations.js',
   'public/shared/keys.js',
   'public/shared/latest-only.js',
   'public/shared/messages.js',
@@ -82,6 +84,7 @@ export const SAME_DESIGN = [
   'package.json',
   'public/app.js',
   'public/index.html',
+  'public/shared/draft.js',
   'public/shared/limits.js',
   'public/shared/review-logic.js',
   'public/shared/text-of.js',

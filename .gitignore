@@ -1,4 +1,5 @@
 .env
+.env.part
 node_modules/
 .node/
 .node.part/

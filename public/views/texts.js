@@ -6,6 +6,8 @@ import { api } from '../ui/api.js';
 import { session, toast, zh, plural, withBusy, dayLabel, askAi } from '../ui/common.js';
 import { oneSentencePerLine, linesOf } from '../shared/text-split.js';
 import { latestOnly } from '../shared/latest-only.js';
+import { keptTranslations } from '../shared/kept-translations.js';
+import { cardKey } from '../shared/pinyin.js';
 import { IN_YOUR_CARDS } from '../shared/messages.js';
 
 export async function textsView(ctx) {
@@ -19,35 +21,36 @@ export async function textsView(ctx) {
   let lines = null;                 // the previewed lines, once "Preview" was pressed
   const beginPreview = latestOnly(); // a preview that arrives after the text was edited again is dropped
 
+  // The translations of the lines previewed so far, yours and the AI's, so that they outlive a change of the text.
+  const kept = keptTranslations();
+  const remember = () => kept.remember((lines || []).filter((line) => !line.noteId).map((line) => {
+    const now = line.input.value.trim(), untouched = now === line.english;
+    return {
+      key: cardKey(line.hanzi),
+      text: untouched && line.guessed ? '' : now,          // the dictionary's guess is made afresh each time
+      mine: !untouched || line.yours === line.english,     // a box you left alone still counts as yours if what is in it is yours
+      hanzi: line.hanzi, pinyin: line.pinyin,              // the AI reads a line's pinyin too, so that is kept with its translation
+    };
+  }));
+
   // Each line of the box becomes one card, so the box itself is where you adjust the split:
   // press Enter to cut a line in two, Backspace to join two.
   const onEdit = () => {
     beginPreview();
+    remember();
     lines = null;
-    fill(previewBox);
-    const n = linesOf(body.value).length;
+    const now = linesOf(body.value), n = now.length;
+    fill(previewBox, kept.forLines(now.map(cardKey)).some(Boolean) ? h('p', { class: 'muted small' }, 'Press Preview to see your translations again.') : null);
     lineCount.textContent = n ? `${plural(n, 'line')}: each becomes a card` : '';
   };
   const splitSentences = () => { body.value = oneSentencePerLine(body.value); onEdit(); };
 
-  /**
-   * The translations you typed in the preview on screen, one per line ('' where the box still holds
-   * what the app put there). They are sent with the next preview, so that pressing "Preview" or
-   * "Translate with AI" again never throws your wording away (see previewText in lib/texts.js).
-   */
-  const typedSoFar = () => (lines || []).map((line) => {
-    if (line.noteId) return '';
-    const now = line.input.value.trim();
-    const untouched = now === line.english;
-    return !untouched || line.yours === line.english ? now : ''; // a box you left alone still counts if what is in it is yours
-  });
-
-  // What was on screen right after the AI last answered: the title and every box. While it is
+  // What was on screen right after the AI last answered: the title, the text and every box. While it is
   // still exactly that, asking the AI again would be the same question about the same lines, and
   // a second, paid request (a line the AI corrected no longer counts as typed by you, so the
   // request would not even match the saved answer). So nothing is sent until something is edited.
   let answered = null;
-  const onScreen = () => JSON.stringify([title.value, (lines || []).map((line) => (line.noteId ? '' : line.input.value))]);
+  const onScreen = () => JSON.stringify([title.value, body.value, (lines || []).map((line) => (line.noteId ? '' : line.input.value))]);
 
   async function preview(ai) {
     if (ai && lines && answered === onScreen()) {
@@ -56,23 +59,34 @@ export async function textsView(ctx) {
     }
     const stillLatest = beginPreview();
     const sent = (lines || []).map((line) => line.input.value), sentTitle = title.value;
-    const r = await api('POST', '/texts/preview', { title: sentTitle, text: body.value, ai, typed: typedSoFar() });
+    // Each line gets back the translation it had. Yours are sent along, so that the AI sees them and the server
+    // leaves them alone (previewText in lib/texts.js). The AI's own are put back below, where it gives no new one.
+    remember();
+    const had = kept.forLines(linesOf(body.value).map(cardKey));
+    const r = await api('POST', '/texts/preview', { title: sentTitle, text: body.value, ai, typed: had.map((t) => (t?.mine ? t.text : '')) });
     if (!stillLatest()) return;
     // The AI takes a while, and the boxes stay open meanwhile. What you typed in one since is yours, and newer than the
     // answer, so it stays. The boxes are drawn again below, so the cursor is put back where it was too.
     const since = (lines || []).map((line, i) => (line.input.value !== sent[i] ? line.input.value : null));
     const typingIn = (lines || []).findIndex((line) => line.input === document.activeElement);
     const cursor = typingIn < 0 ? null : [lines[typingIn].input.selectionStart, lines[typingIn].input.selectionEnd];
-    if (r.aiError) toast(r.aiError + (r.lines.some((l) => l.yours) ? ' Your translations are kept; the rest is the dictionary’s version.' : ' Showing the dictionary’s version.'));
-    lines = r.lines.map((line, i) => {
+    lines = r.lines.map((fromServer, i) => {
+      const restored = fromServer.guessed && had[i] ? { ...fromServer, english: had[i].text, guessed: false } : fromServer;
+      // The pinyin a line had stays with it, whoever wrote its English: the AI may have read a character better
+      // than the dictionary does (得 as děi), and changing the English does not change how the Chinese is said.
+      // Only for a line that reads exactly as it did, since pinyin is written with the line's punctuation, and
+      // not when the AI has just answered, because then the server's pinyin is the AI's newest.
+      const keepPinyin = had[i] && !fromServer.noteId && had[i].hanzi === fromServer.hanzi && !(ai && !r.aiError);
+      const line = keepPinyin ? { ...restored, pinyin: had[i].pinyin } : restored;
       const newer = since[i] ?? null;
       // no verdict on a line you have changed since: it would be about your earlier wording
       return { ...line, verdict: newer === null ? line.verdict : null, input: h('input', { type: 'text', value: newer ?? line.english, placeholder: 'English' }) };
     });
-    const kept = lines.filter((l) => l.verdict === 'kept').length, changed = lines.filter((l) => l.verdict === 'changed').length;
-    if (kept || changed) toast(`${session.aiName} kept ${kept} of your ${plural(kept + changed, 'translation')} and changed ${changed}${changed ? ': see the notes under those lines' : ''}.`);
+    if (r.aiError) toast(r.aiError + (lines.some((l) => !l.guessed && !l.noteId) ? ' The translations you had are kept; the rest is the dictionary’s version.' : ' Showing the dictionary’s version.'));
+    const same = lines.filter((l) => l.verdict === 'kept').length, changed = lines.filter((l) => l.verdict === 'changed').length;
+    if (same || changed) toast(`${session.aiName} kept ${same} of your ${plural(same + changed, 'translation')} and changed ${changed}${changed ? ': see the notes under those lines' : ''}.`);
     const changedSince = title.value !== sentTitle || since.some((text) => text !== null); // the AI has not seen that
-    answered = ai && !r.aiError && !changedSince ? onScreen() : null;
+    if (ai && !r.aiError && !changedSince) answered = onScreen();
     drawPreview(r.missing);
     if (cursor && !lines[typingIn].noteId) { lines[typingIn].input.focus(); lines[typingIn].input.setSelectionRange(...cursor); }
   }

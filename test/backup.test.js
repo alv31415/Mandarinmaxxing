@@ -4,7 +4,7 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { DAY, withServer } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { DatabaseSync } from 'node:sqlite';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openDb, backupFile, setSettings, getSettings, MIGRATIONS } from '../lib/db.js';
@@ -208,6 +208,30 @@ test('the last five replaced decks are kept, and an empty one is not', async () 
   assert.equal(earlierDecks().length, 5);
   db.exec('DELETE FROM notes; DELETE FROM reviews');
   assert.equal(uploadBackup(backup).kept, false);
+});
+
+test('copies dated in the future, from a day the clock was wrong, do not push out the deck just replaced', async () => {
+  const id = await fill(), backup = backupFile(), future = Date.now() + 400 * DAY;
+  mkdirSync(earlier, { recursive: true });
+  for (let i = 0; i < 6; i++) writeFileSync(path.join(earlier, `deck-${future + i}.db`), backup);
+  for (let i = 0; i < 7; i++) { updateNote(id, { english: `table ${i}` }); uploadBackup(backup); await new Promise((r) => setTimeout(r, 2)); }
+  const kept = earlierDecks().map((d) => d.at);
+  assert.equal(kept.filter((at) => at > Date.now()).length, 6, 'they stay, and are listed');
+  const real = kept.filter((at) => at <= Date.now());
+  assert.equal(real.length, 5);
+  bringBack(real[0]);
+  assert.equal(getNote(id).english, 'table 6', 'the newest is the deck that was replaced last');
+});
+
+test('an old copy that cannot be deleted does not turn a replaced deck into an error', async () => {
+  const id = await fill(), backup = backupFile();
+  mkdirSync(path.join(earlier, 'deck-1.db', 'x'), { recursive: true }); // the oldest "copy": a folder with something in it
+  const quiet = console.error, said = [];
+  console.error = (...words) => said.push(words.join(' '));
+  try {
+    for (let i = 0; i < 6; i++) { updateNote(id, { english: `table ${i}` }); assert.equal(uploadBackup(backup).kept, true); await new Promise((r) => setTimeout(r, 2)); }
+  } finally { console.error = quiet; }
+  assert.ok(said.some((line) => /older copy in data\/earlier could not be deleted/.test(line)));
 });
 
 test('over HTTP: download, look, upload and go back; another website cannot', () => withServer(async ({ base }) => {

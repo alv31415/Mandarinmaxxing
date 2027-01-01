@@ -10,6 +10,7 @@ import { oneAtATime } from '../shared/one-at-a-time.js';
 import { HAN } from '../shared/pinyin.js';
 import { latestOnly } from '../shared/latest-only.js';
 import { HAVE_CARD } from '../shared/messages.js';
+import { draftedBoxes } from '../shared/draft.js';
 
 /**
  * Builds the form.
@@ -76,13 +77,16 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     await askAi(draftButton, async () => {
       const r = await api('POST', '/draft', { hanzi });
       if (fields.hanzi.value.trim() !== hanzi) return; // the Chinese was changed meanwhile: this draft is for other text
-      fields.pinyin.value = r.pinyin;
-      fields.english.value = r.english + (r.literal ? ` (lit. ${r.literal})` : '');
-      if (r.note && !fields.notes.value) fields.notes.value = r.note;
-      edited = { pinyin: true, english: true }; // keep the draft even if the dictionary lookup returns later
-      status.textContent = r.source === 'ai'
-        ? `Drafted by ${session.aiName} — edit freely.`
-        : `${r.aiError} Used the dictionary.`;
+      const boxes = draftedBoxes(formValues(fields), r);
+      // the AI failed, and your own wording was left alone: the dictionary had no empty box to fill
+      const yours = (edited.pinyin || edited.english) && boxes.pinyin === fields.pinyin.value && boxes.english === fields.english.value;
+      fields.pinyin.value = boxes.pinyin;
+      fields.english.value = boxes.english;
+      fields.notes.value = boxes.notes;
+      if (r.source === 'ai') {
+        edited = { pinyin: true, english: true }; // keep the draft even if the dictionary lookup returns later
+        status.textContent = `Drafted by ${session.aiName} — edit freely.`;
+      } else status.textContent = yours ? r.aiError : `${r.aiError} Used the dictionary.`;
     }).catch((e) => toast(e.message));
   }
 

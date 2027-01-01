@@ -205,3 +205,33 @@ test('every file of the page can be read as JavaScript', async () => {
     try { execFileSync(process.execPath, ['--check', root + file], { stdio: 'pipe' }); } catch (e) { assert.fail(`${file}: ${String(e.stderr).split('\n').slice(0, 5).join(' ')}`); }
   }
 });
+
+test('a draft by the AI goes into the form; when the AI failed, the dictionary only fills an empty box', async () => {
+  const { draftedBoxes } = await import('../public/shared/draft.js');
+  const ai = { source: 'ai', pinyin: 'píngguǒ zhī', english: 'apple juice', literal: 'apple juice', note: 'also 苹果汁儿' };
+  const dictionary = { source: 'dictionary', pinyin: 'píngguǒ zhī', english: 'apple · juice', literal: '', note: '', aiError: 'offline' };
+  assert.deepEqual(draftedBoxes({ pinyin: 'mine', english: 'my words', notes: '' }, ai), { pinyin: 'píngguǒ zhī', english: 'apple juice (lit. apple juice)', notes: 'also 苹果汁儿' });
+  assert.equal(draftedBoxes({ pinyin: '', english: '', notes: 'my note' }, ai).notes, 'my note');
+  assert.deepEqual(draftedBoxes({ pinyin: 'ping2guo3 zhi1', english: 'my words', notes: 'my note' }, dictionary), { pinyin: 'ping2guo3 zhi1', english: 'my words', notes: 'my note' });
+  // each box on its own: the one you typed in stays, the empty one is filled
+  assert.deepEqual(draftedBoxes({ pinyin: '  ', english: 'my words', notes: '' }, dictionary), { pinyin: 'píngguǒ zhī', english: 'my words', notes: '' });
+  assert.deepEqual(draftedBoxes({ pinyin: 'mine', english: '', notes: '' }, dictionary), { pinyin: 'mine', english: 'apple · juice', notes: '' });
+});
+
+test('the translations of a text outlive a change of the text, each with its own line', async () => {
+  const { keptTranslations } = await import('../public/shared/kept-translations.js');
+  const kept = keptTranslations(), texts = (...keys) => kept.forLines(keys).map((t) => t?.text ?? null);
+  assert.deepEqual(texts('床前明月光'), [null]);
+  kept.remember([{ key: '床前明月光', text: 'moonlight before my bed', mine: true }, { key: '疑是地上霜', text: 'frost on the ground', mine: false }, { key: '举头望明月', text: '', mine: false }]);
+  assert.deepEqual(kept.forLines(['新的一行', '疑是地上霜', '床前明月光', '举头望明月']), [null, { text: 'frost on the ground', mine: false }, { text: 'moonlight before my bed', mine: true }, null], 'in any order, and with lines added');
+  kept.remember([{ key: '新的一行', text: 'a new line', mine: true }]); // the next preview held other lines
+  assert.deepEqual(texts('床前明月光', '新的一行'), ['moonlight before my bed', 'a new line'], 'a line that comes back still has its own');
+  kept.remember([{ key: '床前明月光', text: '', mine: false }]);
+  assert.deepEqual(texts('床前明月光'), [null], 'emptied by you: nothing to bring back');
+  // a refrain: each time it occurs can be translated differently, and a new one takes the last
+  kept.remember([{ key: '啊', text: 'oh', mine: true }, { key: '啊', text: 'alas', mine: true }]);
+  assert.deepEqual(texts('啊', '别的', '啊', '啊'), ['oh', null, 'alas', 'alas']);
+  // what else a line carries comes back with it: here the pinyin the AI read
+  kept.remember([{ key: '银行', text: 'bank', mine: false, hanzi: '银行。', pinyin: 'yínháng.' }]);
+  assert.deepEqual(kept.forLines(['银行']), [{ text: 'bank', mine: false, hanzi: '银行。', pinyin: 'yínháng.' }]);
+});

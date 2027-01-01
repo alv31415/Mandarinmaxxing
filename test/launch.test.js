@@ -123,7 +123,7 @@ test('setup: a damaged download is deleted, and the dictionary you had stays', a
 });
 
 // install.sh is run for real, but its download is a small made-up app (MANDARIN_TARBALL), and everything happens in a throwaway folder.
-test('install.sh: a first installation, an update that keeps what is yours, and a download that is cut short', { skip: process.platform === 'win32' }, () => {
+test('install.sh: a first installation, an update that keeps what is yours, a download that is cut short, and one cut off half-way that resumes', { skip: process.platform === 'win32' }, () => {
   const dir = folder('install'), app = path.join(dir, 'app'), script = readFileSync(new URL('../install.sh', import.meta.url));
   const at = (...names) => path.join(app, ...names), has = (...names) => existsSync(at(...names)), read = (...names) => readFileSync(at(...names), 'utf8');
   /** Packs these files as GitHub does: inside one folder. The two scripts install.sh runs only say that they ran. */
@@ -166,4 +166,12 @@ test('install.sh: a first installation, an update that keeps what is yours, and 
   assert.equal(taken.status, 1);
   assert.match(taken.stderr, /already exists and holds something else/);
   assert.deepEqual(readdirSync(app), ['thesis.txt']);
+
+  // A first installation that was cut off while its files were being moved into place: some are there, package.json
+  // (which goes last) is not, and .update.part says the folder is ours. Running it again finishes the job.
+  rmSync(app, { recursive: true }); mkdirSync(at('lib'), { recursive: true }); mkdirSync(at('.update.part'));
+  writeFileSync(at('lib', 'a.js'), 'half');
+  const resumed = install(two);
+  assert.equal(resumed.status, 0, resumed.stderr);
+  assert.deepEqual([read('lib', 'a.js'), read('server.js'), has('package.json'), has('.update.part')], ['new', '2', true, false]);
 });

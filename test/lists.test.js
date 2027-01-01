@@ -15,7 +15,6 @@ import { checkLists } from '../lib/list-updates.js';
 import { forgetSite } from '../lib/list-sources.js';
 
 const db = openDb();
-const FILE = LINK_FILE; // the sample file of a list from a link (list-helpers.js)
 
 // ---------- a ready-made list ----------
 test('a fetched list is stored most common first, without repeats or junk', async () => {
@@ -298,7 +297,7 @@ test('the preview says what the list holds and stores nothing', () => clean(asyn
   // a redirect to another site is followed only with a yes to that site too; both are then remembered
   const passedOn = async (_url, _etag, _modified, mayGo) => {
     if (!mayGo('cdn.example')) throw Object.assign(new Error('This link redirects to cdn.example, which you haven’t allowed.'), { status: 409, askTrust: 'cdn.example' });
-    return { text: FILE, etag: '', modified: '', from: 'https://cdn.example/x.csv', sites: ['lists.example', 'cdn.example'] };
+    return { text: LINK_FILE, etag: '', modified: '', from: 'https://cdn.example/x.csv', sites: ['lists.example', 'cdn.example'] };
   };
   await assert.rejects(() => previewLink(LINK, { download: passedOn }, db), (e) => e.status === 409 && e.askTrust === 'cdn.example');
   assert.deepEqual(getSettings(db).linkHosts, ['lists.example']);
@@ -328,7 +327,7 @@ test('adding asks once per site, and the list then behaves like a ready-made one
   await fails(() => addLink(LINK, { name: 'verbs', trust: true, download: play() }, db), 409, /already use the tag “verbs”/);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM word_lists').get().n, 0, 'refused, so nothing is stored');
   deleteNote(tagged.id ?? tagged, db);
-  const added = await addLink(LINK, { name: '  Class\u200B  ', trust: true, download: play(FILE, { etag: '"v1"', modified: 'Mon' }) }, db);
+  const added = await addLink(LINK, { name: '  Class\u200B  ', trust: true, download: play(LINK_FILE, { etag: '"v1"', modified: 'Mon' }) }, db);
   assert.equal(added.title, 'Class'); // the name as stored (tidied), for the page to say
   assert.match(added.id, /^link-[0-9a-f]{12}$/);
   assert.deepEqual([added.total, added.cards, added.waiting, added.tag], [5, 1, 4, 'Class']);
@@ -466,7 +465,7 @@ test('through the server, with the internet played: both site questions, the siz
   for (let i = 0; huge.length <= 20001; i++) huge.push(`${String.fromCodePoint(0x4e00 + Math.floor(i / 200))}${String.fromCodePoint(0x5000 + (i % 200))},word ${i}`);
   const net = internet({ 'short.example': [PUBLIC], 'files.example': [OTHER] }, {
     'https://short.example/w': moved('https://files.example/words.csv'),
-    'https://files.example/words.csv': file(FILE, { etag: '"v1"' }),
+    'https://files.example/words.csv': file(LINK_FILE, { etag: '"v1"' }),
     'https://files.example/huge.csv': file(huge.join('\n')),
   });
   playNetwork(net);

@@ -14,7 +14,6 @@ import { readList, readLinkList, forgetSite, allowSite } from '../lib/list-sourc
 import { parseCsv } from '../lib/csv.js';
 
 const db = openDb();
-const FILE = LINK_FILE; // the sample file of a list from a link (list-helpers.js)
 
 // ---------- a ready-made list's file ----------
 test('reading a list file: quoted fields, a word listed twice, the reading of a single character', () => {
@@ -73,7 +72,7 @@ test('a download is read only up to a size limit, whatever the server announces'
 
 // ---------- the file of a list from a link ----------
 test('a file from a link is read like a file you import: its own order, missing parts filled in, the rest said', () => {
-  const list = readLinkList(FILE);
+  const list = readLinkList(LINK_FILE);
   assert.deepEqual(list.words.map((w) => w.hanzi), ['葡萄', '的', '你好', '香蕉', '草莓']); // the file's order, not how common the words are
   assert.deepEqual(list.counts, { rows: 7, words: 5, twice: 1, bad: 1, guessed: 1, pinyinReplaced: 1 });
   assert.deepEqual([...list.replaced], ['香蕉']);
@@ -138,7 +137,7 @@ test('a long list is read in steps, so the app can answer other requests meanwhi
 // ---------- the address, and the sites you allowed ----------
 test('the link of a Google Sheet, as copied from the browser, leads to the sheet as a CSV file', () => clean(async () => {
   const id = '1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms', from = [];
-  const download = async (url, _etag, _modified, mayGo) => { from.push([url, mayGo('doc-08-4o-sheets.googleusercontent.com'), mayGo('evil.googleusercontent.com')]); return { text: FILE }; };
+  const download = async (url, _etag, _modified, mayGo) => { from.push([url, mayGo('doc-08-4o-sheets.googleusercontent.com'), mayGo('evil.googleusercontent.com')]); return { text: LINK_FILE }; };
   for (const [typed, file] of [
     [`d/${id}/edit?usp=sharing`, `d/${id}/export?format=csv`], [`d/${id}/edit?gid=12#gid=12`, `d/${id}/export?format=csv&gid=12`],
     ['d/e/2PACX-1v/pubhtml?gid=3&single=true', 'd/e/2PACX-1v/pub?output=csv&single=true&gid=3'], ['d/e/2PACX-1v/pub?output=csv', 'd/e/2PACX-1v/pub?output=csv'],
@@ -149,7 +148,7 @@ test('the link of a Google Sheet, as copied from the browser, leads to the sheet
     assert.deepEqual(from.pop(), [seen.url, true, false]);
   }
   // the sheet is stored under the file's address, so the same sheet copied in two ways is one list
-  const added = await addLink(`https://docs.google.com/spreadsheets/d/${id}/edit?usp=sharing`, { name: 'Sheet', download: async () => ({ text: FILE, from: 'https://doc-08-4o-sheets.googleusercontent.com/export/x' }) }, db);
+  const added = await addLink(`https://docs.google.com/spreadsheets/d/${id}/edit?usp=sharing`, { name: 'Sheet', download: async () => ({ text: LINK_FILE, from: 'https://doc-08-4o-sheets.googleusercontent.com/export/x' }) }, db);
   await fails(() => addLink(`https://docs.google.com/spreadsheets/d/${id}/view`, { name: 'Again', download }, db), 409, /already have/);
   const row = listLists(quietDay(), db).lists.find((l) => l.id === added.id);
   assert.deepEqual([row.sourceUrl, row.siteAgreed, row.askSite], [`https://docs.google.com/spreadsheets/d/${id}/export?format=csv`, true, null]);
@@ -167,7 +166,7 @@ test('a site whose name has an underscore, or is written in numbers, can be reme
 }));
 
 test('a linked list is asked about only at a site you allowed: forgetting the site stops the checks, “Allow” starts them again', () => clean(async () => {
-  const added = await addLink(LINK, { name: 'Class', trust: true, download: play(FILE, { etag: '"v1"' }) }, db);
+  const added = await addLink(LINK, { name: 'Class', trust: true, download: play(LINK_FILE, { etag: '"v1"' }) }, db);
   const state = () => listLists(Date.now(), db).lists.find((l) => l.id === added.id);
   let asked = 0;
   const source = async () => { asked++; return { unchanged: true }; };

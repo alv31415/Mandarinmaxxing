@@ -43,7 +43,7 @@ async function main() {
   if (!libraries.ok) {
     console.warn(libraries.problem === 'missing'
       ? 'The installation could not finish (offline?). The app still opens; only the AI features will be missing.'
-      : 'The newer libraries could not be installed (offline?). The app still opens with the ones it has; if an AI feature fails, open the app again when you are online.');
+      : 'The libraries could not be installed (offline?). The app still opens with the ones it has; if an AI feature fails, open the app again when you are online.');
   }
   // Builds the dictionary if it is not there yet; does nothing otherwise. Run with this same Node.
   const built = spawnSync(process.execPath, ['scripts/setup.js', '--if-missing'], { cwd: ROOT, stdio: 'inherit' });

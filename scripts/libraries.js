@@ -51,7 +51,7 @@ const npmInstall = (root, problem = 'missing') => spawnSync(`npm install --no-au
 export function ensureLibraries(root = ROOT, { install = npmInstall, log = console.log } = {}) {
   const problem = librariesProblem(root);
   if (!problem) return { problem, ok: true };
-  log(problem === 'missing' ? 'Preparing the app (first time only)…' : 'This version of the app uses newer libraries: installing them…');
+  log(problem === 'missing' ? 'Installing the app’s libraries…' : 'This version of the app asks for other libraries: installing them…');
   if (!install(root, problem)) return { problem, ok: false };
   // Written only after success, and worked out after the install (npm may tidy package-lock.json):
   // a failed install is simply tried again the next time.

@@ -13,7 +13,6 @@ import { fetchList, removeList, feedLists, judgeWord, listLists, addLink } from 
 import { repairReadings, checkLists, listUpdate, applyListUpdate, ignoreListUpdate, listChanges } from '../lib/list-updates.js';
 
 const db = openDb();
-const FILE = LINK_FILE; // the sample file of a list from a link (list-helpers.js)
 
 // ---------- a ready-made list ----------
 test('a change at the source is found without a download while there is none, and only put aside when there is one', async () => {
@@ -223,7 +222,7 @@ test('a linked list is asked for changes with whatever its server gives: a finge
   const source = async (entry, etag, modified) => { asked.push({ url: entry.url, link: entry.link, etag, modified }); return answer(); };
 
   // 1. a server that gives a fingerprint: it is sent back
-  const withTag = await addLink(LINK, { name: 'Tagged', trust: true, download: play(FILE, { etag: '"v1"' }) }, db);
+  const withTag = await addLink(LINK, { name: 'Tagged', trust: true, download: play(LINK_FILE, { etag: '"v1"' }) }, db);
   db.prepare('UPDATE word_lists SET checked_at = ? WHERE id = ?').run(now, withTag.id);
   assert.equal(await checkLists({ download: source, now: now + MIN }, db), 0);
   assert.equal(asked.length, 0); // asked a moment ago: not yet
@@ -231,7 +230,7 @@ test('a linked list is asked for changes with whatever its server gives: a finge
   assert.deepEqual(asked.pop(), { url: LINK, link: true, etag: '"v1"', modified: '' });
 
   // a changed file waits, and is taken in only when you say so; the new fingerprint and date are kept
-  const CHANGED = FILE.replace('草莓;cǎoméi;strawberry', '草莓;cǎoméi;a strawberry').replace('的;de;of\n', '') + '西瓜;xīguā;watermelon\n';
+  const CHANGED = LINK_FILE.replace('草莓;cǎoméi;strawberry', '草莓;cǎoméi;a strawberry').replace('的;de;of\n', '') + '西瓜;xīguā;watermelon\n';
   answer = () => ({ text: CHANGED, etag: '"v2"', modified: 'Tue' });
   assert.equal(await checkLists({ download: source, now: now + 2 * HOUR }, db), 1);
   const update = listUpdate(withTag.id, db);
@@ -246,7 +245,7 @@ test('a linked list is asked for changes with whatever its server gives: a finge
   removeList(withTag.id, db);
 
   // 2. a server that gives only a date
-  const withDate = await addLink(LINK, { name: 'Dated', download: play(FILE, { modified: 'Mon, 01 Jan 2026 00:00:00 GMT' }) }, db);
+  const withDate = await addLink(LINK, { name: 'Dated', download: play(LINK_FILE, { modified: 'Mon, 01 Jan 2026 00:00:00 GMT' }) }, db);
   db.prepare('UPDATE word_lists SET checked_at = ? WHERE id = ?').run(now, withDate.id);
   asked.length = 0;
   await checkLists({ download: source, now: now + HOUR }, db);
@@ -254,10 +253,10 @@ test('a linked list is asked for changes with whatever its server gives: a finge
   removeList(withDate.id, db);
 
   // 3. a server that gives neither: the whole file would have to be downloaded, so once a day, or when you ask
-  const bare = await addLink(LINK, { name: 'Bare', download: play(FILE) }, db);
+  const bare = await addLink(LINK, { name: 'Bare', download: play(LINK_FILE) }, db);
   db.prepare('UPDATE word_lists SET checked_at = ? WHERE id = ?').run(now, bare.id);
   asked.length = 0;
-  answer = () => ({ text: FILE, etag: '', modified: '' });
+  answer = () => ({ text: LINK_FILE, etag: '', modified: '' });
   await checkLists({ download: source, now: now + 5 * HOUR }, db);
   assert.equal(asked.length, 0);                                       // not within the day
   await checkLists({ download: source, now: now + 5 * HOUR, force: true }, db);
@@ -306,7 +305,7 @@ test('a word that leaves one linked list keeps its card, even if another linked 
 
 test('what is wrong with a list’s source is said on the list, and forgotten with the list', () => clean(async () => {
   const now = quietDay() + 800 * DAY; // a time no other test uses
-  const added = await addLink(LINK, { name: 'Class', trust: true, download: play(FILE, { etag: '"v1"' }) }, db);
+  const added = await addLink(LINK, { name: 'Class', trust: true, download: play(LINK_FILE, { etag: '"v1"' }) }, db);
   const state = () => listLists(now, db).lists.find((l) => l.link).fetched;
   const old = () => db.prepare('UPDATE word_lists SET checked_at = ?').run(now - DAY);
   old();
@@ -317,7 +316,7 @@ test('what is wrong with a list’s source is said on the list, and forgotten wi
   // really offline: the background check stays quiet, a check you asked for says so
   const offline = async () => { throw Object.assign(new Error('Couldn’t reach lists.example. Check your internet connection and try again.'), { status: 502 }); };
   removeList(added.id, db);
-  const again = await addLink(LINK, { name: 'Class', download: play(FILE, { etag: '"v1"' }) }, db);
+  const again = await addLink(LINK, { name: 'Class', download: play(LINK_FILE, { etag: '"v1"' }) }, db);
   assert.equal(state().checkProblem, null); // the same address added again starts clean
   old();
   await checkLists({ download: offline, now: now + HOUR }, db);
@@ -351,7 +350,7 @@ test('the "check" flag of a guessed meaning goes when the source gives a real on
 
 test('a source that cannot be reached is left alone for a while, not asked at every click', () => clean(async () => {
   const now = quietDay() + 400 * DAY; // a time no other test uses
-  const added = await addLink(LINK, { name: 'Class', trust: true, download: play(FILE, { etag: '"v1"' }) }, db);
+  const added = await addLink(LINK, { name: 'Class', trust: true, download: play(LINK_FILE, { etag: '"v1"' }) }, db);
   db.prepare('UPDATE word_lists SET checked_at = ? WHERE id = ?').run(now - DAY, added.id);
   let tries = 0;
   const dead = async () => { tries++; throw new Error('offline'); };
@@ -369,7 +368,7 @@ test('a source that cannot be reached is left alone for a while, not asked at ev
 
 test('"Check for changes now" pressed while the background check is running waits for it, and reports what was found', () => clean(() => withServer(async ({ base }) => {
   const post = async (path, body = {}) => (await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
-  let slow = 0, answer = file(FILE, { etag: '"v1"' });
+  let slow = 0, answer = file(LINK_FILE, { etag: '"v1"' });
   const net = internet({ 'files.example': [PUBLIC] }, { 'https://files.example/words.csv': async () => { if (slow) await new Promise((r) => setTimeout(r, slow)); return answer; } });
   playNetwork(net);
   const had = process.env.MANDARIN_NO_LIST_CHECK;
@@ -378,7 +377,7 @@ test('"Check for changes now" pressed while the background check is running wait
     assert.equal(added.total, 5);
     // the source changes, and is slow to answer
     db.prepare('UPDATE word_lists SET checked_at = 0').run();
-    answer = file(FILE + '西瓜;xīguā;watermelon\n', { etag: '"v2"' });
+    answer = file(LINK_FILE + '西瓜;xīguā;watermelon\n', { etag: '"v2"' });
     slow = 300;
     delete process.env.MANDARIN_NO_LIST_CHECK;   // the tests switch the background check off; here it is the thing being tried
     await fetch(base + '/api/state');            // opening the app starts the background check, which does not hold the page up

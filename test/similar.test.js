@@ -43,6 +43,23 @@ test('two words are compared by shape, by sound and by order', () => {
   assert.equal(compare(word('我是他的朋友', 'wǒ shì tā de péng you'), word('我是她的朋友', 'wǒ shì tā de péng you')), null);
 });
 
+test('ü and u are different sounds: 女 (nǚ) and 努 (nǔ) are not "the same sound"', () => {
+  assert.equal(compare({ key: '女', pinyin: 'nǚ' }, { key: '努', pinyin: 'nǔ' }), null);
+  assert.equal(compare({ key: '路', pinyin: 'lù' }, { key: '绿', pinyin: 'lǜ' }), null);
+  assert.equal(compare({ key: '旅行', pinyin: 'lǚ xíng' }, { key: '鲁行', pinyin: 'lǔ xíng' }), null);
+  assert.equal(compare({ key: '旅', pinyin: 'lǚ' }, { key: '绿', pinyin: 'lǜ' }).why, 'same sound, different tone');
+  assert.equal(compare({ key: '路', pinyin: 'lù' }, { key: '鹿', pinyin: 'lù' }).why, 'same sound');
+  // so meeting 女 does not hold 努 back for a day
+  const before = setSettings({});
+  setSettings({ mixUps: true, newPerDay: 20, oneNewLimit: false, directions: 'zh2en', listening: false });
+  const ids = [createNote({ hanzi: '女', pinyin: 'nǚ', english: 'woman' }), createNote({ hanzi: '努', pinyin: 'nǔ', english: 'to strive' })];
+  try {
+    const now = quietDay();
+    answer(nextCard(now).id, 4, { now });
+    assert.deepEqual([counts(now).new, counts(now).newHeldAlike], [1, 0]);
+  } finally { ids.forEach((id) => deleteNote(id)); setSettings({ mixUps: before.mixUps, newPerDay: before.newPerDay, oneNewLimit: before.oneNewLimit, directions: before.directions, listening: before.listening }); }
+});
+
 test('a card is shown beside the cards it resembles; a review only beside the ones already studied', () => {
   const he = add('他', 'tā', 'he'), she = add('她', 'tā', 'she'), it = add('它', 'tā', 'it');
   add('你好', 'nǐ hǎo', 'hello');
@@ -110,6 +127,9 @@ test('the routes: a card comes with its look-alikes, and a mix-up is recorded', 
     assert.equal((await sent.json()).mixup.noteId, she);
     const none = await fetch(`${base}/api/review/mixup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ noteId: he, typed: 'ta1' }) });
     assert.equal((await none.json()).mixup, null);
+    // the Add page's lookup takes the pinyin you typed, and the English goes with that reading
+    const asked = (more) => fetch(`${base}/api/breakdown?text=${encodeURIComponent('便宜')}${more}`).then((r) => r.json());
+    assert.deepEqual([(await asked('')).english, (await asked('&pinyin=' + encodeURIComponent('piányi'))).english.split(';')[0]], ['convenient', 'cheap']);
     const saved = await fetch(`${base}/api/settings`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mixUps: false }) });
     assert.equal((await saved.json()).mixUps, false);
   });

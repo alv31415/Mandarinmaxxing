@@ -166,6 +166,52 @@ test('where a card is in its life goes by the directions you study, and a review
   } finally { setSettings({ directions: before.directions, listening: before.listening }); }
 });
 
+test('when one card of an old look-alike pair goes, the other gets the ordinary key, so a file or a list finds it', async () => {
+  const { updateNote, deleteNote, freeKey } = await import('../lib/notes.js');
+  const { openDb } = await import('../lib/db.js');
+  const { previewFile, importFile } = await import('../lib/cardfile.js');
+  const { createText, deleteText } = await import('../lib/texts.js');
+  const db = openDb();
+  const keyOf = (id) => db.prepare('SELECT card_key FROM notes WHERE id = ?').get(id).card_key;
+  // as an older version stored a pair: 你好！ first, under the key 你好, and then 你好 under a key of its own
+  const pair = () => {
+    const first = createNote({ hanzi: '你好！', english: 'hello!' });
+    const second = Number(db.prepare("INSERT INTO notes(hanzi, card_key, pinyin, english, created_at) VALUES('你好', '', 'nǐ hǎo', 'hello', 0)").run().lastInsertRowid);
+    db.prepare('UPDATE notes SET card_key = ? WHERE id = ?').run('你好' + LOOKALIKE_MARK + second, second);
+    return [first, second];
+  };
+  const file = 'Word,Meaning\n你好,hi\n';
+  let [first, second] = pair();
+  try {
+    // deleted: before, the file then said "1 new card", and adding it failed with the database's own error
+    deleteNote(first);
+    assert.equal(keyOf(second), '你好');
+    assert.deepEqual([previewFile(file, db).counts.new, previewFile(file, db).counts.have], [0, 1]);
+    assert.throws(() => importFile(file, {}, db), { status: 409 });
+    assert.throws(() => createNote({ hanzi: '你好。', english: 'again' }), { status: 409 });
+    deleteNote(second);
+    // its characters changed: the key is free as well
+    [first, second] = pair();
+    updateNote(first, { hanzi: '您好！' });
+    assert.deepEqual([keyOf(first), keyOf(second)], ['您好', '你好']);
+    // while both are there, each keeps its key
+    deleteNote(first); deleteNote(second);
+    [first, second] = pair();
+    updateNote(first, { english: 'hello there' });
+    assert.deepEqual([keyOf(first), keyOf(second)], ['你好', '你好' + LOOKALIKE_MARK + second]);
+    freeKey('你好', db); // asked although the key is in use: nothing happens (handing it over now would give two cards one key)
+    assert.deepEqual([keyOf(first), keyOf(second)], ['你好', '你好' + LOOKALIKE_MARK + second]);
+    // the other card was made by a text, and goes with the text
+    deleteNote(first); deleteNote(second);
+    const text = createText({ title: '问候', lines: [{ hanzi: '你好！', english: 'hello!' }] });
+    first = db.prepare("SELECT id FROM notes WHERE card_key = '你好'").get().id;
+    second = Number(db.prepare("INSERT INTO notes(hanzi, card_key, pinyin, english, created_at) VALUES('「你好」', '', 'nǐ hǎo', 'hello', 0)").run().lastInsertRowid);
+    db.prepare('UPDATE notes SET card_key = ? WHERE id = ?').run('你好' + LOOKALIKE_MARK + second, second);
+    deleteText(text.id, { cards: true });
+    assert.deepEqual([db.prepare('SELECT 1 FROM notes WHERE id = ?').get(first), keyOf(second)], [undefined, '你好']);
+  } finally { for (const id of [first, second]) deleteNote(id); }
+});
+
 test('a plus or a hash straight after a letter or a digit is part of a card; anywhere else it is punctuation', async () => {
   const { cardKey } = await import('../public/shared/pinyin.js');
   assert.deepEqual(['学C', '学C++', '学C#', '学 c＋＋', 'A+级', '3+个', '你好#12', '你好+', '#你好', '学C ++', '卡拉OK#12', 'C++'].map(cardKey),

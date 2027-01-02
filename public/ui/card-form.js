@@ -38,7 +38,12 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
   // Pinyin and English are filled in automatically while you type the Chinese, but only until you
   // edit them yourself: `edited` remembers which of the two you have touched.
   let edited = { pinyin: false, english: false };
-  fields.pinyin.oninput = () => { edited.pinyin = true; };
+  // The pinyin you type says which word you mean: 便宜 is "convenient" read biànyí and "cheap" read piányi. So while
+  // the English is still the automatic one, it is looked up again for your pinyin (after a pause, as for the Chinese).
+  fields.pinyin.oninput = () => {
+    edited.pinyin = true;
+    if (!edited.english) lookUpSoon();
+  };
   fields.english.oninput = () => { edited.english = true; };
 
   const beginLookup = latestOnly(); // if you keep typing, only the newest lookup may update the form
@@ -57,7 +62,8 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
       awaitingLookup = false;
       return;
     }
-    const r = await api('GET', '/breakdown?text=' + encodeURIComponent(typed)).catch((e) => { console.error(e); return null; });
+    const mine = edited.pinyin ? '&pinyin=' + encodeURIComponent(fields.pinyin.value.trim()) : ''; // your own pinyin, for the English to go by
+    const r = await api('GET', '/breakdown?text=' + encodeURIComponent(typed) + mine).catch((e) => { console.error(e); return null; });
     if (!r || !stillLatest()) return;
     awaitingLookup = false;
     if (!edited.pinyin) fields.pinyin.value = r.pinyin;
@@ -120,13 +126,17 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
     fields.hanzi.focus();
   }
 
-  // Look up as you type, after a 200 ms pause.
+  // Look up as you type, after a 200 ms pause. (A function written with the word `function` can be used above
+  // the line it is written on, which is how the pinyin box further up calls this one.)
   let timer;
-  fields.hanzi.oninput = () => {
-    edited = { pinyin: false, english: false }; // new text: the automatic values apply again
-    awaitingLookup = true;
+  function lookUpSoon() {
+    awaitingLookup = true; // until the answer is in, a box you did not fill yourself is sent empty (see save)
     clearTimeout(timer);
     timer = setTimeout(lookUp, 200);
+  }
+  fields.hanzi.oninput = () => {
+    edited = { pinyin: false, english: false }; // new text: the automatic values apply again
+    lookUpSoon();
   };
 
   saveOnEnter([fields.hanzi, fields.pinyin, fields.english], save);

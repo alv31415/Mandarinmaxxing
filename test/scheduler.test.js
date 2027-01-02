@@ -377,3 +377,23 @@ test('a review answered today is not due again today, even on the day the clocks
   weak(plain);
   assert.equal(answer(id, 2, { now: plain }).due, plain + DAY);
 })));
+
+test('with "Easy to mix up" off, a phrase that is your own card and a line of a text is still one new card today', async () => {
+  const { createNote, deleteNote } = await import('../lib/notes.js');
+  const { createText, deleteText } = await import('../lib/texts.js');
+  const before = getSettings();
+  const lines = ['床前明月光', '疑是地上霜', '举头望明月'];
+  for (const mixUps of [false, true]) {
+    setSettings({ mixUps, newPerDay: 20, oneNewLimit: false, directions: 'both', listening: false });
+    const ids = lines.map((hanzi) => createNote({ hanzi, english: 'own' }));
+    const text = createText({ title: '静夜思', lines: lines.map((hanzi) => ({ hanzi, english: 'a line' })) });
+    try {
+      // each phrase has new cards in two pools (your own, and the text's "what comes next"), and gives one new card a day
+      const now = quietDay(), promised = counts(now).new;
+      let shown = 0;
+      for (let card; (card = nextCard(now)); answer(card.id, 4, { now })) if (card.state === 0) shown++;
+      assert.deepEqual([promised, shown], [3, 3], `mixUps ${mixUps}: before, 6 were promised with the setting off`);
+    } finally { deleteText(text.id, { cards: true }); ids.forEach((id) => deleteNote(id)); }
+  }
+  setSettings({ mixUps: before.mixUps, newPerDay: before.newPerDay, oneNewLimit: before.oneNewLimit, directions: before.directions, listening: before.listening });
+});

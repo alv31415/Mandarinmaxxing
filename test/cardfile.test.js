@@ -278,3 +278,158 @@ test('the separator is the one that cuts the lines alike, not the one there is m
   assert.deepEqual(brief('打\tto hit, to strike\n'), [['打', '', 'to hit, to strike']], 'a tab is never part of a meaning');
   assert.deepEqual(brief('Word;Meaning\n打;"to hit; to strike"\n书;book\n'), [['打', '', 'to hit; to strike'], ['书', '', 'book']], 'what is inside quotes is not counted');
 });
+
+test('a file without column names is read the way most of its rows are written, whatever one row does', () => {
+  const read = (text) => { const t = readTable(text); return [t.columns.pinyin, t.columns.meaning, ...t.rows.map((r) => [r.hanzi, r.given, r.english].join('|'))]; };
+  // an empty field at the end of one row: before, that made three columns of the file, and every meaning was read as pinyin
+  assert.deepEqual(read('你好,hello,\n谢谢,thanks\n'), [null, 'column 2', '你好||hello', '谢谢||thanks']);
+  // a comma inside one meaning: the other rows are read as before, and that row is pointed out
+  assert.deepEqual(read('苹果,apple\n打,to hit, to play\n香蕉,banana\n'), [null, 'column 2', '苹果||apple', '打||to hit', '香蕉||banana']);
+  assert.deepEqual(readTable('苹果,apple\n打,to hit, to play\n香蕉,banana\n').extra.rows, [2]);
+  // three columns are still a word, its pinyin and its meaning, also when a row leaves one out
+  assert.deepEqual(read('你好,nǐ hǎo,hello\n谢谢,,thanks\n苹果,píngguǒ,\n'), ['column 2', 'column 3', '你好|nǐ hǎo|hello', '谢谢||thanks', '苹果|píngguǒ|']);
+  // a word and its pinyin, with a meaning on one row only: that meaning is kept
+  assert.deepEqual(read('你好,nǐ hǎo\n谢谢,xièxie\n打,dǎ,to hit\n'), ['column 2', 'column 3', '你好|nǐ hǎo|', '谢谢|xièxie|', '打|dǎ|to hit']);
+  // mostly words alone: the meanings some rows have are still meanings
+  assert.deepEqual(read('你好\n谢谢,thanks\n苹果\n香蕉\n'), [null, 'column 2', '你好||', '谢谢||thanks', '苹果||', '香蕉||']);
+});
+
+test('a list of place names is not a list of pinyin, rows full of commas are meanings, and a fourth column is not a stray comma', () => {
+  const read = (text) => { const t = readTable(text); return [t.columns.pinyin, t.columns.meaning, ...t.rows.map((r) => [r.hanzi, r.given, r.english].join('|'))]; };
+  // "Beijing" is the pinyin of 北京 and its English. Before, such a file was taken for pinyin, and 广州 got the dictionary's "see 廣州市".
+  assert.deepEqual(read('北京,Beijing\n上海,Shanghai\n广州,Guangzhou\n'), [null, 'column 2', '北京||Beijing', '上海||Shanghai', '广州||Guangzhou']);
+  try { assert.deepEqual(previewFile('北京,Beijing\n上海,Shanghai\n广州,Guangzhou\n', db).sample.map((r) => [r.english, r.guessed]), [['Beijing', false], ['Shanghai', false], ['Guangzhou', false]]); } finally { tidy(); }
+  // among rows of pinyin a name is pinyin too: it is only left out of the count
+  assert.deepEqual(read('你好,ni hao\n北京,Beijing\n谢谢,xiexie\n').slice(0, 2), ['column 2', null]);
+  assert.deepEqual(read('你好,hello\n北京,Beijing\n谢谢,thanks\n').slice(0, 2), [null, 'column 2']);
+  // ...however many names there are: the two rows that can be told apart are both pinyin
+  assert.deepEqual(read('你好,ni hao\n北京,Beijing\n上海,Shanghai\n广州,Guangzhou\n谢谢,xiexie\n').slice(0, 2), ['column 2', null]);
+  // a meaning with a capital is not a name: "Thanks" is not how 谢谢 is read, so it counts against pinyin like any meaning
+  assert.deepEqual(read('你好,ni hao\n谢谢,Thanks\n再见,Goodbye\n').slice(0, 2), [null, 'column 2']);
+  // most rows have a comma in the meaning, and no second field is pinyin: it is the meaning. Before, 打 was "to play" with the pinyin "to hit".
+  const commas = '打,to hit, to play\n看,to see, to look\n好,good\n';
+  assert.deepEqual(read(commas), [null, 'column 2', '打||to hit', '看||to see', '好||good']);
+  assert.deepEqual(readTable(commas).extra.rows, [1, 2], 'and the two rows are pointed out');
+  // Three columns where no second field is clearly pinyin are still a word, its pinyin and its meaning, unless a
+  // second field has text of its own. (For a while each of these three lost its meaning to the second field.)
+  assert.deepEqual(read('谢谢,,thanks\n你好,,hello\n'), ['column 2', 'column 3', '谢谢||thanks', '你好||hello'], 'an empty pinyin column');
+  assert.deepEqual(read('你好,Ni hao,hello\n谢谢,Xiexie,thanks\n'), ['column 2', 'column 3', '你好|Ni hao|hello', '谢谢|Xiexie|thanks'], 'pinyin with a capital and no tones');
+  assert.deepEqual(read('北京,Beijing,the capital\n上海,Shanghai,a big city\n'), ['column 2', 'column 3', '北京|Beijing|the capital', '上海|Shanghai|a big city'], 'places with a third column');
+  for (const file of ['谢谢,,thanks\n你好,,hello\n', '你好,Ni hao,hello\n谢谢,Xiexie,thanks\n', '北京,Beijing,the capital\n上海,Shanghai,a big city\n']) {
+    assert.equal(readTable(file).extra.count, 0, 'and nothing is pointed out');
+  }
+  try {
+    assert.deepEqual(previewFile('你好,Ni hao,hello\n谢谢,,thanks\n北京,Beijing,the capital\n', db).sample.map((r) => [r.pinyin, r.english, r.guessed]),
+      [['nǐ hǎo', 'hello', false], ['xiè xie', 'thanks', false], ['běi jīng', 'the capital', false]]);
+  } finally { tidy(); }
+  // pinyin written with something else is still pinyin: a sentence's full stop, a hyphen, two readings, a curly apostrophe
+  for (const [row, meaning] of [['我是学生。,Wǒ shì xuésheng.,I am a student', 'I am a student'], ['你好,nǐ-hǎo,hello', 'hello'], ['谁,shéi/shuí,who', 'who'], ['女儿,nǚ’ér,daughter', 'daughter']]) {
+    const t = readTable(`${row}\n${row}\n`);
+    assert.deepEqual([t.columns.pinyin, t.columns.meaning, t.rows[0].english, t.extra.count], ['column 2', 'column 3', meaning, 0], row);
+  }
+  assert.deepEqual(read('我是学生。,Wǒ shì xuésheng.\n你好吗？,Nǐ hǎo ma?\n').slice(0, 2), ['column 2', null], 'and in two columns');
+  // three ways of writing the pinyin column that the app read before this rule, and must still read: between
+  // slashes, a dash where there is none, a note after it (with tones and without)
+  for (const second of ['/nǐ hǎo/', '/ni hao/', '(ni hao)', '-', '—', 'nǐ hǎo (v.)', 'ni hao (v.)', 'ni hao（动）', 'NI HAO', 'pinyin: ni hao', 'n/a', 'none']) {
+    const t = readTable(`你好,${second},hello\n你好,${second},hello\n`);
+    assert.deepEqual([t.columns.pinyin, t.columns.meaning, t.rows[0].english, t.extra.count], ['column 2', 'column 3', 'hello', 0], second);
+  }
+  // ...also when a row has no meaning, which is what a file of meanings full of commas has too. Here the pinyin
+  // differs from row to row, so it has to be recognised: between slashes or brackets, in capitals, with a note.
+  for (const write of [(p) => `/${p}/`, (p) => `(${p})`, (p) => p.toUpperCase(), (p) => `${p} (v.)`, (p) => `${p}（动）`]) {
+    const t = readTable(`你好,${write('ni hao')},hello\n谢谢,${write('xiexie')},thanks\n苹果,${write('pingguo')}\n`);
+    assert.deepEqual([t.columns.pinyin, t.columns.meaning, t.rows.map((r) => r.english)], ['column 2', 'column 3', ['hello', 'thanks', '']], write('ni hao'));
+  }
+  // one row of pinyin is enough to know the column, whatever the others hold and though a row is short
+  assert.deepEqual(read('你好,ni hao,hello\n苹果,pin guo,apple\n香蕉,xian jiao,banana\n谢谢,xiexie\n').slice(0, 2), ['column 2', 'column 3']);
+  // and with no short row, three fields are three columns even if no pinyin is recognised (two slips of the pen)
+  assert.deepEqual(read('苹果,pin guo,apple\n香蕉,xian jiao,banana\n').slice(0, 2), ['column 2', 'column 3']);
+  for (const second of ['/ni hao/', '(ni hao)', 'NI HAO', 'Ni hao', 'n/a', 'none', '-']) {
+    const t = readTable(`你好,${second},hello\n你好,${second},hello\n你好,${second}\n`);
+    assert.deepEqual([t.columns.pinyin, t.columns.meaning, t.rows[0].english], ['column 2', 'column 3', 'hello'], second);
+  }
+  try {
+    assert.deepEqual(previewFile('你好,/nǐ hǎo/,hello\n谢谢,-,thanks\n苹果,píngguǒ (n.),apple\n', db).sample.map((r) => [r.pinyin, r.english]),
+      [['nǐ hǎo', 'hello'], ['xiè xie', 'thanks'], ['píng guǒ', 'apple']]);
+  } finally { tidy(); }
+  assert.deepEqual(read('你好,-\n谢谢,thanks\n').slice(0, 2), [null, 'column 2'], 'in two columns a dash changes nothing');
+  // pinyin with tones is pinyin even when it is not how the dictionary reads the word (here, two slips of the pen)
+  assert.deepEqual(read('苹果,pín guǒ\n香蕉,xiāng jāo\n').slice(0, 2), ['column 2', null]);
+  // three columns, where only one row's toneless pinyin is recognised (the others have slips): still word, pinyin, meaning
+  assert.deepEqual(read('你好,ni hao,hello\n苹果,pin guo,apple\n香蕉,xian jiao,banana\n').slice(0, 2), ['column 2', 'column 3']);
+  // a word, its pinyin, its meaning and a note, on every row: nothing to point out
+  const four = readTable('你好,nǐ hǎo,hello,greeting\n谢谢,xièxie,thanks,polite\n');
+  assert.deepEqual([four.columns.pinyin, four.columns.meaning, four.extra.count, four.rows.map((r) => r.english)], ['column 2', 'column 3', 0, ['hello', 'thanks']]);
+});
+
+test('pinyin without tones in a two-column file is read as pinyin, when the dictionary reads the words that way', () => {
+  const file = '你好,ni hao\n谢谢,xiexie\n苹果,pingguo\n';
+  assert.deepEqual([readTable(file).columns.pinyin, readTable(file).columns.meaning], ['column 2', null]);
+  assert.deepEqual(readCards(file, db).rows.map((r) => [r.hanzi, r.pinyin, r.english, r.guessed]),
+    [['你好', 'nǐ hǎo', '', true], ['谢谢', 'xiè xie', '', true], ['苹果', 'píng guǒ', '', true]]);
+  assert.equal(previewFile(file, db).sample[0].english, 'hello; hi', 'and the meaning comes from the dictionary, not from the pinyin');
+  // English words that happen to be syllables are still meanings: the dictionary does not read 他 as "he", nor 男 as "man"
+  const english = readTable('他,he\n龙,long\n男,man\n');
+  assert.deepEqual([english.columns.pinyin, english.columns.meaning, english.rows.map((r) => r.english)], [null, 'column 2', ['he', 'long', 'man']]);
+});
+
+test('pinyin with other words in it does not fit: the card gets the dictionary’s pinyin, and the preview says so', () => {
+  const p = (given, hanzi) => { const r = filePinyin(given, hanzi); return [r.pinyin, r.fits]; };
+  assert.deepEqual(p('píngguǒ (fruit)', '苹果'), ['píng guǒ', false], 'before, this was two pieces for two characters: "píngguǒ fruit"');
+  assert.deepEqual(p('píngguǒ fruit', '苹果'), ['píng guǒ', false]);
+  assert.deepEqual(p('píng guǒ (fruit)', '苹果'), ['píng guǒ', false]);
+  assert.deepEqual([p('hǎo wánr', '好玩儿'), p('zhèr', '这儿'), p('ǹg', '嗯')], [['hǎo wán r', true], ['zhè r', true], ['ǹg', true]], 'real syllables still fit, a final r and a sound with no vowel too');
+  assert.deepEqual(p('nǎr', '哪'), ['nǎr', true], 'a syllable with an r added, for a character written without its 儿');
+  // 佛 is only "fú" in the table of characters, and "fó" in every word: the dictionary's syllables count as well
+  assert.deepEqual([p('fó jiào', '佛教'), p('Fó', '佛')], [['fó jiào', true], ['fó', true]]);
+  try {
+    const file = 'Word,Pinyin,Meaning\n苹果,píngguǒ (fruit),apple\n';
+    const seen = previewFile(file, db);
+    assert.deepEqual([seen.sample[0].pinyin, seen.sample[0].pinyinReplaced, seen.counts.pinyinReplaced], ['píng guǒ', true, 1]);
+    importFile(file, {}, db);
+    assert.equal(db.prepare("SELECT pinyin FROM notes WHERE hanzi = '苹果'").get().pinyin, 'píng guǒ');
+    const link = readLinkList(file);
+    assert.deepEqual([link.words[0].pinyin, link.counts.pinyinReplaced], ['píng guǒ', 1]);
+  } finally { tidy(); }
+});
+
+test('a meaning the dictionary supplies goes by the pinyin the file gives, and a word with letters is looked up whole', async () => {
+  const { autoEnglish, autoPinyin } = await import('../lib/dictionary.js');
+  // 便宜 is "biàn yí" (convenient) and "pián yi" (cheap): the reading chooses
+  assert.equal(autoEnglish('便宜').english, 'convenient');
+  for (const pinyin of ['piányi', 'pián yi', 'pian2 yi5', 'pianyi']) assert.match(autoEnglish('便宜', pinyin).english, /^cheap/, pinyin);
+  assert.equal(autoEnglish('便宜', 'biànyí').english, 'convenient');
+  assert.equal(autoEnglish('便宜', 'something else').english, 'convenient', 'a reading the dictionary does not have changes nothing');
+  assert.match(autoEnglish('大夫', 'dàifu').english, /doctor/);
+  // A character with two readings: the data has one line of meanings for both, so each reading gets its own.
+  // Before, 长 read zhǎng was "long, lasting" and 干 read gàn "arid, dry": the meaning of the other reading.
+  assert.deepEqual([autoEnglish('长', 'cháng').english, autoEnglish('长', 'zhǎng').english], ['long; length', 'to grow; chief; elder']);
+  assert.deepEqual([autoEnglish('干', 'gàn').english, autoEnglish('干', 'gān').english], ['to do; to work', 'dry']);
+  assert.deepEqual([autoEnglish('重', 'zhòng').english, autoEnglish('重', 'chóng').english], [autoEnglish('重').english, 'to repeat; repetition; again; re-']);
+  // the usual reading changes nothing: the app's own short meaning is better than the dictionary's first entry ("then" for 那 read nà)
+  for (const word of ['那', '当', '这', '与', '好', '长', '干', '便宜', '银行']) assert.equal(autoEnglish(word, autoPinyin(word)).english, autoEnglish(word).english, word);
+  assert.equal(autoPinyin('长'), 'cháng', 'by itself 长 is "long" far more often than "to grow"');
+  // a reading that is only a surname changes nothing either: 张 "Zhāng" is still "sheet", and 单 "Shàn" still "single"
+  for (const [word, name] of [['张', 'Zhāng'], ['单', 'Shàn']]) assert.equal(autoEnglish(word, name).english, autoEnglish(word).english, word);
+  assert.equal(autoEnglish('干', 'gan').english, autoEnglish('干').english, 'letters that fit two readings choose none');
+  // a reading the dictionary only points elsewhere for ("used in 上声", "used in names") keeps the useful meaning
+  assert.deepEqual([autoEnglish('上', 'shǎng').english, autoEnglish('绿', 'lù').english], [autoEnglish('上').english, autoEnglish('绿').english]);
+  assert.doesNotMatch(autoEnglish('上', 'shǎng').english + autoEnglish('绿', 'lù').english, /used in/);
+  // and the Add page asks with the pinyin you typed there
+  const { describe } = await import('../lib/lookup.js');
+  assert.deepEqual([describe('便宜').english, describe('便宜', 'piányi').english.split(';')[0], describe('便宜', 'piányi').pinyin], ['convenient', 'cheap', 'biàn yí']);
+  // T恤 is a T-shirt; 恤 alone is "to pity". AA制 is going Dutch; 制 alone is "system".
+  assert.deepEqual([autoEnglish('T恤'), autoEnglish('t恤'), autoEnglish('Ｔ恤')].map((m) => [m.english, m.exact]), Array(3).fill(['T-shirt', true]));
+  assert.match(autoEnglish('AA制').english, /split the bill|go Dutch/);
+  assert.equal(autoEnglish('X恤').exact, false, 'letters the dictionary does not know with it: the characters alone are a guess, not the entry');
+  try {
+    // from a file, in the preview and on the card; from a link; and typed on the Add page
+    const file = 'Word,Pinyin,Meaning\n便宜,piányi,\nT恤,,\nAA制,,\n';
+    assert.deepEqual(previewFile(file, db).sample.map((r) => [r.hanzi, r.english.split(';')[0], r.guessed]), [['便宜', 'cheap', true], ['T恤', 'T-shirt', true], ['AA制', 'to split the bill', true]]);
+    importFile(file, {}, db);
+    assert.deepEqual(db.prepare('SELECT english FROM notes ORDER BY id').all().map((n) => n.english.split(';')[0]), ['cheap', 'T-shirt', 'to split the bill']);
+    assert.match(readLinkList(file).words[0].senses[0].meaning, /^cheap/);
+    tidy();
+    assert.match(getNote(createNote({ hanzi: '便宜', pinyin: 'pián yi' }, db), db).english, /^cheap/);
+  } finally { tidy(); }
+});

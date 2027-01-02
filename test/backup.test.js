@@ -177,6 +177,18 @@ test('a backup from before word lists, tones and other later additions is brough
   assert.equal(listLists().lists.filter((l) => l.fetched).length, 0);
 });
 
+test('an old backup does not add listening cards while listening is off, and does when the backup has it on', async () => {
+  const id = createNote({ hanzi: '桌子', english: 'table' });
+  const listen = () => db.prepare("SELECT COUNT(*) n FROM cards WHERE direction = 'listen'").get().n;
+  // a backup from before listening cards (version 2 of the deck): two cards per note
+  const old = (settings) => altered(backupFile(), (d) => d.exec(`DELETE FROM cards WHERE direction = 'listen'; DELETE FROM settings WHERE key = 'listening'; ${settings} PRAGMA user_version = 2`));
+  uploadBackup(old(''));
+  assert.deepEqual([getSettings().listening, listen(), getNote(id).cards.length], [false, 0, 2], 'before, every note came back with a listening card nobody asked for');
+  uploadBackup(old("INSERT INTO settings VALUES('listening', 'true');"));
+  assert.deepEqual([getSettings().listening, listen()], [true, 1]);
+  setSettings({ listening: false });
+});
+
 test('a backup made before 便宜 was read correctly gets the pinyin corrections, and the record says so', async () => {
   await fill();
   const old = altered(backupFile(), (d) => d.exec("UPDATE list_words SET pinyin = 'biàn yí' WHERE hanzi = '便宜'; DELETE FROM settings WHERE key LIKE 'repaired:%'"));

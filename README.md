@@ -166,10 +166,10 @@ Word,Pinyin,Meaning
 我们去吃饭吧。,,let's go and eat
 ```
 
-- **Columns.** Only **Word** (or `Chinese`, `Hanzi`, `中文`) is required. **Pinyin**, **Meaning**, **Notes** and **Tags** (separated by `;`) are optional and can be in any order. If there are no column names, the app assumes Chinese, pinyin, meaning.
+- **Columns.** Only **Word** (or `Chinese`, `Hanzi`, `中文`) is required. **Pinyin**, **Meaning**, **Notes** and **Tags** (separated by `;`) are optional and can be in any order. If there are no column names, the app works the columns out from the rows: Chinese first, then pinyin (with or without tones) if most rows have it, then the meaning. A list of places with their English names (`北京,Beijing`) is read as words and meanings.
 - **Preview.** You'll see which cards will be added, and why any will be skipped, before you confirm. It also points out rows with more fields than the file has columns. That usually means a meaning has a comma in it and needs double quotes around it, as in the third line above.
-- **Missing pinyin and meanings** come from the dictionary, and the meanings are marked for you to check.
-- **Pinyin** can be written as `píng guǒ`, `píngguǒ` or `ping2 guo3`. If it doesn't fit the characters, the dictionary's is used instead.
+- **Missing pinyin and meanings** come from the dictionary, and the meanings are marked for you to check. If the file gives the pinyin, the meaning goes with that reading: 便宜 with `piányi` is "cheap".
+- **Pinyin** can be written as `píng guǒ`, `píngguǒ` or `ping2 guo3`. If it doesn't fit the characters, or has other words in it (`píngguǒ (fruit)`), the dictionary's is used instead, and the preview says so.
 
 Files can be up to 20 MB.
 

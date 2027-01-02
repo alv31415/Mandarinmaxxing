@@ -12,6 +12,7 @@
 //   - something is wider than the window
 // Then it is named, and the script ends with code 1. It looks at no colours and presses no buttons
 // that change anything, so a page that passes can still be wrong: this does not replace trying it.
+// (It does type one word into Add, to see the English follow the pinyin; see the end of this file.)
 //
 // The deck is a throwaway one in a temporary folder, the AI is off and the word list is a pretend
 // one, so nothing is sent anywhere and your own cards are never touched.
@@ -182,6 +183,19 @@ for (const [scheme, width] of LOOKS) {
   // and the pages no menu leads to
   for (const address of [`#/note/${note('中国')}`, `#/text/${text.id}`, `#/check/${list.id}`, `#/check/${list.id}?rest=1`]) await visit(address);
 }
+
+// One thing is typed, because no test without a browser can see it: on Add, the English follows the pinyin you
+// type. 便宜 is "convenient" as the dictionary reads it, and "cheap" read piányi. Nothing is saved.
+await check('#/add, with your own pinyin', async () => {
+  await run("document.querySelector('main').dataset.old = '1'; location.hash = '#/add'");
+  await until("document.querySelector('main:not([data-old]) input.entry')");
+  const box = (i) => `document.querySelectorAll('main input[type=text]')[${i}]`; // 0: the Chinese, 1: the pinyin, 2: the English
+  const type = async (i, text) => { await run(`${box(i)}.focus(); ${box(i)}.select()`); await send('Input.insertText', { text }); };
+  await type(0, '便宜');
+  await until(`${box(2)}.value === 'convenient'`);
+  await type(1, 'piányi');
+  await until(`${box(2)}.value.startsWith('cheap')`);
+});
 
 console.log(failed ? `${failed} of ${looks} looks at a page found something wrong.` : `Every page is fine: ${looks} looks, in light and dark, on a wide and a narrow window.`);
 process.exit(failed ? 1 : 0);

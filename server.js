@@ -236,7 +236,7 @@ const routes = [
   // ?cards=1 also deletes the line cards this text created
   ['DELETE', '/api/texts/:id', done(({ params, query }) => deleteText(id(params.id), { cards: query.get('cards') === '1' }))],
 
-  ['GET', '/api/breakdown', ({ query }) => describe(query.get('text'))],
+  ['GET', '/api/breakdown', ({ query }) => describe(query.get('text'), query.get('pinyin') ?? '')], // pinyin: what you typed in the form's pinyin box
   ['GET', '/api/char/:ch', ({ params }) => charDetail(params.ch)],
   // ?ai=saved gives the AI's sentence only if one is saved, else the dictionary's: it never sends a request
   ['GET', '/api/why', ({ query, fromPage }) => {

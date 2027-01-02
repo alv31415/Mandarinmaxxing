@@ -109,9 +109,8 @@ test('an old database is upgraded step by step, once, and a new one needs no ste
   assert.deepEqual(old.prepare('SELECT card_key FROM notes ORDER BY id').all().map((r) => r.card_key),
     ['你好', '谢谢', '你好|3']);                                                       // step 2: the look-alike is kept under its own key (its mark is step 12's)
   assert.throws(() => old.exec("INSERT INTO notes(hanzi, card_key, created_at) VALUES('谢谢！', '谢谢', 0)"), /UNIQUE/);
-  // step 3: each note gets a listening card, as a new card; the cards it had are untouched
-  assert.deepEqual(old.prepare("SELECT note_id, state FROM cards WHERE direction = 'listen' ORDER BY note_id").all().map((c) => [c.note_id, c.state]),
-    [[1, 0], [2, 0], [3, 0]]);
+  // step 3: no listening cards, because this deck's settings do not ask for them (the test below); the cards it had are untouched
+  assert.equal(old.prepare("SELECT COUNT(*) n FROM cards WHERE direction = 'listen'").get().n, 0);
   assert.equal(old.prepare('SELECT COUNT(*) n FROM cards WHERE state = 2').get().n, 2);
   // step 4: suggestions are marked 'ai', and the model chosen for Claude is kept as Claude's model
   assert.equal(old.prepare('SELECT source FROM suggestions').get().source, 'ai');
@@ -130,6 +129,47 @@ test('an old database is upgraded step by step, once, and a new one needs no ste
   const fresh = openDb();
   assert.equal(fresh.prepare('PRAGMA user_version').get().user_version, MIGRATIONS.length);
   assert.throws(() => fresh.exec("INSERT INTO notes(hanzi, card_key, created_at) VALUES('甲', 'k', 0), ('乙', 'k', 0)"), /UNIQUE/);
+});
+
+test('a deck from before listening cards gets them only if its settings say listening is on', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { migrate, MIGRATIONS } = await import('../lib/db.js');
+  const upgraded = (settings) => {
+    const old = new DatabaseSync(':memory:');
+    old.exec(`
+      CREATE TABLE notes (id INTEGER PRIMARY KEY, hanzi TEXT NOT NULL UNIQUE, card_key TEXT NOT NULL UNIQUE, pinyin TEXT NOT NULL DEFAULT '', english TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+      CREATE TABLE suggestions (id INTEGER PRIMARY KEY, hanzi TEXT NOT NULL UNIQUE, source TEXT NOT NULL, tag TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL);
+      CREATE TABLE cards (id INTEGER PRIMARY KEY, note_id INTEGER NOT NULL, direction TEXT NOT NULL, state INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL DEFAULT 0, UNIQUE(note_id, direction));
+      CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      INSERT INTO notes(hanzi, card_key, created_at) VALUES('你好', '你好', 0), ('谢谢', '谢谢', 0);
+      INSERT INTO cards(note_id, direction, state) VALUES(1, 'zh2en', 2), (1, 'en2zh', 2), (2, 'zh2en', 0), (2, 'en2zh', 0);
+      ${settings}
+      PRAGMA user_version = 2;`);
+    assert.equal(migrate(old), MIGRATIONS.length);
+    return old.prepare("SELECT note_id, direction, state FROM cards ORDER BY note_id, direction").all().map((c) => `${c.note_id} ${c.direction} ${c.state}`);
+  };
+  const had = ['1 en2zh 2', '1 zh2en 2', '2 en2zh 0', '2 zh2en 0'];
+  // no such setting yet, or off: the deck keeps the cards it had, and no more. Before, every note got a listening card.
+  assert.deepEqual(upgraded(''), had);
+  assert.deepEqual(upgraded("INSERT INTO settings VALUES('listening', 'false');"), had);
+  // on: every note gets one, as a new card
+  assert.deepEqual(upgraded("INSERT INTO settings VALUES('listening', 'true');"), ['1 en2zh 2', '1 listen 0', '1 zh2en 2', '2 en2zh 0', '2 listen 0', '2 zh2en 0']);
+});
+
+test('an old look-alike whose other card is gone gets the ordinary key back', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { migrate, MIGRATIONS, USER_SCHEMA } = await import('../lib/db.js');
+  const old = new DatabaseSync(':memory:');
+  old.exec(USER_SCHEMA);
+  old.exec(`INSERT INTO notes(id, hanzi, card_key, created_at) VALUES
+      (3, '你好！', '你好', 0), (12, '你好', '你好|12', 0),     -- both of a pair are there: nothing changes
+      (14, '谢谢', '谢谢|14', 0), (15, '谢谢。', '谢谢|15', 0), -- the first of three is gone: the older of the two left takes the key
+      (20, '再见', '再见|21', 0),                               -- not the mark of this card: left alone
+      (30, '学C|30', '学C', 0);                                 -- an ordinary card
+    PRAGMA user_version = 12;`);
+  assert.equal(migrate(old), MIGRATIONS.length);
+  assert.deepEqual(old.prepare('SELECT id, card_key FROM notes ORDER BY id').all().map((n) => `${n.id} ${n.card_key}`),
+    ['3 你好', '12 你好|12', '14 谢谢', '15 谢谢|15', '20 再见|21', '30 学C']);
 });
 
 test('the duplicate-card lookup uses the index, so it does not slow down as the deck grows', async () => {
@@ -156,23 +196,23 @@ test('an upgrade step that fails leaves no half-done step behind, and the upgrad
     INSERT INTO cards(note_id, direction) VALUES(1, 'zh2en'), (1, 'en2zh');
     INSERT INTO suggestions(hanzi, source, created_at) VALUES('旧', 'claude', 0);`);
   const version = () => old.prepare('PRAGMA user_version').get().user_version;
-  const listening = () => old.prepare("SELECT COUNT(*) n FROM cards WHERE direction = 'listen'").get().n;
+  const keyed = () => old.prepare("SELECT COUNT(*) n FROM pragma_table_info('notes') WHERE name = 'card_key'").get().n;
   const source = () => old.prepare('SELECT source FROM suggestions').get().source;
 
   assert.throws(() => migrate(old), /no such table: settings/);
   assert.equal(version(), 3, 'the three steps that worked are recorded as done');
-  assert.equal(listening(), 1, 'and what they did is kept (step 3: a listening card)');
+  assert.equal(keyed(), 1, 'and what they did is kept (step 2: the column for the key)');
   assert.equal(source(), 'claude', 'the first half of the failed step was taken back with it');
   assert.equal(old.isTransaction, false, 'nothing is left open');
 
   assert.throws(() => migrate(old), /no such table: settings/, 'trying again fails the same way, without redoing steps 1 to 3');
-  assert.equal(listening(), 1);
+  assert.equal(keyed(), 1);
 
   old.exec('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)'); // the cause is fixed
   assert.equal(migrate(old), MIGRATIONS.length);
   assert.equal(version(), MIGRATIONS.length);
   assert.equal(source(), 'ai', 'step 4 ran in full this time');
-  assert.equal(listening(), 1, 'step 3 did not run a second time');
+  assert.equal(keyed(), 1, 'steps 1 to 3 did not run a second time (step 2 would have failed: the column is there)');
 });
 
 test('a deck made before the review queue had its indexes gets them when the app next opens it', async () => {

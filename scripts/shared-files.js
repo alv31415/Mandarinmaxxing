@@ -42,6 +42,7 @@ export const NEARLY_IDENTICAL = [
   'public/ui/hints.js',
   'public/ui/look.js',
   'public/ui/opinion.js',
+  'public/ui/side-menu.js',
   'public/ui/tags.js',
   'public/ui/tree.js',
   'public/views/add.js',

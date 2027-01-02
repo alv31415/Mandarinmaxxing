@@ -223,7 +223,17 @@ for (const [scheme, width] of LOOKS) {
   const links = (menu) => run(`[...document.querySelectorAll('${menu} a')].map((a) => a.getAttribute('href'))`);
   for (const address of await links('#nav')) {
     if (address !== '#/review') await visit(address);
-    if (address === '#/settings') for (const group of await links('.settings .side')) await visit(group);
+    // A page with a menu at its side: each of its groups is looked at, and must be the one its link says.
+    const groups = await links('.sided .side');
+    if (['#/settings', '#/help'].includes(address) && groups.length < 2) await check(`${address}, its menu ${look}`, () => { throw new Error('no menu of groups at its side'); });
+    for (const group of groups) {
+      await check(`${group} ${look}`, async () => {
+        await run(`document.querySelector('main').dataset.old = '1'; location.hash = ${JSON.stringify(group)}`);
+        await until("document.querySelector('main:not([data-old])')");
+        const [chosen, title, name] = await run("(() => { const on = document.querySelector('.sided .side a.on'); return [on?.getAttribute('href'), on?.textContent, document.querySelector('.sided .pane h2')?.textContent]; })()");
+        if (chosen !== group || title !== name) throw new Error(`the menu leads to “${name}”, with ${chosen} marked as chosen`);
+      });
+    }
   }
   // and the pages no menu leads to
   for (const address of [`#/note/${note('中国')}`, `#/text/${text.id}`, `#/check/${list.id}`, `#/check/${list.id}?rest=1`]) await visit(address);

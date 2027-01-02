@@ -384,14 +384,14 @@ input.grow { flex: 1; min-width: 160px; width: auto; }   /* Settings: the API ke
 .own input { width: 40px; height: 30px; padding: 2px; border: 1px solid var(--faint); border-radius: 8px; background: none; cursor: pointer; }
 .btn.plain { background: #ffffff; color: #1c1b19; border-color: #1c1b19; }   /* the way back: readable whatever colours you chose */
 
-/* Settings: a menu of the groups at the side, the chosen group beside it. On a phone the menu lies across the top. */
-.settings { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 32px; align-items: start; }
-.settings .side { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 16px; }
-.settings .side a { padding: 7px 12px; border-radius: 8px; color: var(--muted); text-decoration: none; }
-.settings .side a:hover { color: var(--ink); }
-.settings .side a.on { background: var(--line); color: var(--ink); font-weight: 600; }
-.settings .pane > h2:first-child { margin-top: 0; }
+/* Settings and Help: a menu of the groups at the side, the chosen group beside it (ui/side-menu.js). On a phone the menu lies across the top. */
+.sided { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 32px; align-items: start; }
+.sided .side { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 16px; }
+.sided .side a { padding: 7px 12px; border-radius: 8px; color: var(--muted); text-decoration: none; }
+.sided .side a:hover { color: var(--ink); }
+.sided .side a.on { background: var(--line); color: var(--ink); font-weight: 600; }
+.sided .pane > h2:first-child { margin-top: 0; }
 @media (max-width: 560px) {
-  .settings { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .settings .side { flex-direction: row; flex-wrap: wrap; position: static; }
+  .sided { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .sided .side { flex-direction: row; flex-wrap: wrap; position: static; }
 }

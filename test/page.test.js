@@ -324,3 +324,12 @@ test('the Check page: a word that is gone is skipped, a list that is gone ends t
   const { judgeWord } = await import('../lib/wordlists.js');
   assert.throws(() => judgeWord(987654, 'x', true), (e) => judgeFailure(e, LIST) === 'leave');
 });
+
+test('a page with a menu at its side shows the group its address asks for, and the first one when it asks for none', async () => {
+  const { groupOf } = await import('../public/ui/side-menu.js');
+  const GROUPS = [['study', 'Studying'], ['look', 'Look']];
+  assert.equal(groupOf(GROUPS, 'look'), 'look');      // #/settings/look
+  assert.equal(groupOf(GROUPS, undefined), 'study');  // #/settings
+  assert.equal(groupOf(GROUPS, 'Look'), 'study');     // the name on screen is not the name in the address
+  assert.equal(groupOf(GROUPS, 'toString'), 'study'); // nor is anything every list happens to have
+});

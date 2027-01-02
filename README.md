@@ -98,7 +98,7 @@ This only works if you installed Node.js yourself. If the install script did it 
 
 ### First steps
 
-Start with the 16 example cards, add your own on the **Add** page, or get a [word list](#word-lists) from **Discover**. Press **?** in the header for help and keyboard shortcuts.
+Start with the 16 example cards, add your own on the **Add** page, or get a [word list](#word-lists) from **Discover**. Click **?** in the menu for help and keyboard shortcuts.
 
 ### Optional: AI features
 

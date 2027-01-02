@@ -81,6 +81,7 @@ Step 1 also sends how many times the card had been answered when you saw it. If 
 | File | Read it to understand |
 |---|---|
 | `public/theme.js`, `public/ui/look.js` | Light or dark and the colours: remembered and applied before the page is drawn; the controls in Settings |
+| `public/ui/side-menu.js` | The menu at the side of Settings and Help, with the chosen group shown beside it |
 | `public/index.html` | The fixed frame: header, navigation, and the empty `<main>` the pages are drawn into |
 | `public/app.js` | The router: which page to show for which address |
 | `public/views/*.js` | One file per page: `review`, `cards`, `note`, `add`, `texts` (the list and the paste form), `text` (one text), `discover`, `tones` (ear training), `check` (a word list's "check what I already know"), `stats`, `settings`, `help` |
@@ -744,6 +745,7 @@ The five tone colours (`--t1` to `--t5`, the fifth being the neutral tone) are n
 | Change colours, sizes, spacing | `public/style.css`, variables at the top (to change colours only for yourself: Settings → Look) |
 | Change what a card shows | `renderCard()` in `public/views/review.js` |
 | Change a keyboard shortcut | `reviewKeyAction()` in `public/shared/review-logic.js`, and the Help page |
+| Add a topic to Help | A paragraph in the group it belongs to in `public/views/help.js` (`PANES`), or a new group: a line in `GROUPS` and an entry in `PANES`. The menu and the address (`#/help/keys`) follow by themselves, as in Settings |
 | Change learning steps or intervals | `STEPS` and `schedule()` in `lib/fsrs.js` |
 | Change the order cards appear | `nextCard()` in `lib/scheduler.js` |
 | Fix a wrong reading for a character on its own | `PREFERRED_READING` in `lib/dictionary.js` |
@@ -757,7 +759,7 @@ The five tone colours (`--t1` to `--t5`, the fifth being the neutral tone) are n
 | Offer another word list | An entry in `CATALOGUE` in `lib/list-sources.js` (its address, and a description); if the file is not a CSV with `Word`, `Pinyin` and `Meaning` columns, teach `readList()` to read it |
 | Change the example cards for new users | `STARTER` in `lib/starter.js` |
 | Add a statistic | Compute it in `lib/stats.js`, draw it in `public/views/stats.js` |
-| Add a setting | A default and a validity rule in `lib/db.js`, a control in `public/views/settings.js`, inside the group it belongs to (`PANES`: the page shows one group at a time, chosen from the menu at its side, and each group has an address such as `#/settings/ai`). No database upgrade step is needed: settings are stored as key/value rows |
+| Add a setting | A default and a validity rule in `lib/db.js`, a control in `public/views/settings.js`, inside the group it belongs to (`PANES`: the page shows one group at a time, chosen from the menu at its side, and each group has an address such as `#/settings/ai`; `ui/side-menu.js` draws the menu). No database upgrade step is needed: settings are stored as key/value rows |
 | Add a field to cards | The column in `lib/db.js` (see below), then `lib/notes.js`, then the forms in `ui/card-form.js` (adding: shown by the Add page and by the side panel) and `ui/card-editor.js` (editing: shown by the card's page and by the side panel) |
 | Add a new page | A file in `public/views/`, an entry in `VIEWS` in `public/app.js`, a link in `index.html` |
 

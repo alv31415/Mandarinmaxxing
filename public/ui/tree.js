@@ -27,7 +27,7 @@ export function treeView(tree, state = newTreeState(session.settings.breakdownDe
     };
     const gloss = node.type === 'component' ? node.gloss?.split(/[;,]/)[0] : node.gloss; // components: first meaning only
     const button = h('button', { class: `node ${node.type} ${seen ? '' : 'unseen'}`, onclick: select },
-      h('span', { class: 'g' }, node.text),
+      h('span', { class: 'g', lang: 'zh-Hans' }, node.text),
       node.pinyin && h('span', { class: 'p' }, node.pinyin),
       gloss && h('span', { class: 'd' }, gloss),
       node.role && h('span', { class: 'r' }, node.role));

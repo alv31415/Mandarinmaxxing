@@ -143,6 +143,7 @@ Cards you already have are skipped, so it's safe to run twice. For cards from an
 - **Lookalikes.** Characters like 请 and 清, or 买 and 卖, are shown side by side so you stop mixing them up. The app also remembers the ones you've confused before.
 - **Words in context.** See each word in sentences from your other cards and texts. An AI can write more.
 - **Sentence explanations.** Get short notes on the small words of grammar (的, 了, 把, 就), written for learners. An AI can explain any sentence part by part.
+- **Works without a mouse.** Reach every button, link and box with Tab. Enter opens a link or presses a button, space also presses buttons, and Esc closes the side panel. Review also has its own shortcuts, listed on the Help page (**?** in the menu).
 
 | Page | What it's for |
 |---|---|
@@ -214,7 +215,7 @@ The sandbox uses your real API keys, so AI requests cost money unless you add `-
 
 To run the tests, use `npm test`. You'll need to have started the app once, so the dictionary is there.
 
-To check how the pages look, use `npm run check-pages`. It opens every page in light and dark, on a wide and a narrow window, and tells you which ones have an error or don't fit. It takes less than a minute and needs Chrome.
+To check how the pages look, use `npm run check-pages`. It opens every page in light and dark, on a wide and a narrow window, and tells you which ones have an error, don't fit, or would be hard to use with a screen reader. It takes less than a minute and needs Chrome.
 
 ## Troubleshooting
 

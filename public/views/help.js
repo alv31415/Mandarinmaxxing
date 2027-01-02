@@ -31,6 +31,9 @@ export function helpView(ctx) {
       row(kbd('t'), 'Switch between flipping cards and typing the answer.'),
       row(kbd('esc'), 'Close the side panel.')),
 
+    h('h2', {}, 'Without a mouse'),
+    h('p', {}, 'On every page, ', kbd('tab'), ' moves to the next button, link or box (with shift: the one before). ', kbd('enter'), ' opens a link or presses a button, and ', kbd('space'), ' also presses buttons. ', kbd('esc'), ' closes the side panel.'),
+
     h('h2', {}, 'Listening cards'),
     h('p', {}, 'Turn these on in Settings to hear a word and type it, in pinyin or in characters. If you don’t hear anything, click 🔊: browsers block sound until you’ve interacted with the page.'),
 

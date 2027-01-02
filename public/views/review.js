@@ -263,7 +263,7 @@ export async function reviewView(ctx) {
   /** The menu that switches between all cards and one tag. Nothing is drawn until a tag exists. */
   function scopePicker() {
     if (!tags.length) return null;
-    return h('select', { class: 'scope', title: 'Review all cards, or only one tag', onchange: (e) => chooseScope(Number(e.target.value)) },
+    return h('select', { class: 'scope', title: 'Review all cards, or only one tag', 'aria-label': 'Review all cards, or only one tag', onchange: (e) => chooseScope(Number(e.target.value)) },
       h('option', { value: 0, selected: !scope }, 'All cards'),
       tags.map((t) => h('option', { value: t.id, selected: t.id === scope }, `${t.name} (${t.count})`)));
   }
@@ -281,7 +281,7 @@ export async function reviewView(ctx) {
     ctx.onKey(null);
     ctx.hint(null);
     fill(page, h('div', { class: 'welcome' },
-      h('div', { class: 'zh' }, '你好'),
+      h('div', { class: 'zh', lang: 'zh-Hans' }, '你好'),
       h('p', {}, 'Welcome to Mandarinmaxxing!'),
       h('ul', {},
         h('li', {}, h('b', {}, 'Review. '), 'Cards come back just before you’d forget them.'),
@@ -305,7 +305,7 @@ export async function reviewView(ctx) {
     if (scope) headline = `Nothing is due in “${scopeName}”.`;
     else if (counts.doneToday) headline = `Done for now — ${plural(counts.doneToday, 'review')} today.`;
     fill(page, h('div', { class: 'done' },
-      h('div', { class: 'zh' }, '完成'),
+      h('div', { class: 'zh', lang: 'zh-Hans' }, '完成'),
       h('p', {}, headline),
       scope ? h('p', {}, scopePicker()) : null, // so you can switch back to all cards
       // the tag is remembered between visits, so without this line "nothing is due" could hide a full queue
@@ -359,7 +359,7 @@ export async function reviewView(ctx) {
     ];
 
     const input = !typing ? null : h('input', {
-      type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, autofocus: true,
+      type: 'text', 'aria-label': 'Your answer', autocomplete: 'off', autocapitalize: 'off', spellcheck: false, autofocus: true,
       value: draft, oninput: (e) => { draft = e.target.value; keepPlace(); },
       placeholder: zh2en ? 'Type the pinyin (ni3 hao3 or nǐ hǎo), then Enter'
         : listen ? 'Pinyin with tones (ni3 hao3 or nǐ hǎo) or characters, then Enter'

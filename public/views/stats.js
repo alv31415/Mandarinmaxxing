@@ -26,7 +26,7 @@ function partBars(rows, type) {
   return rows.map((r) => h('div', {
     class: 'hbar', 'data-tip': r.chars.join(' '), ...pressable(() => openPanel({ text: r.ch, type })),
   },
-    h('span', { class: 'zh' }, r.ch),
+    h('span', { class: 'zh', lang: 'zh-Hans' }, r.ch),
     h('span', { class: 'muted' }, (r.meaning || '').split(/[;,]/)[0]),
     h('span', { class: 'track' }, h('i', { style: `width:${(r.count / max) * 100}%` })),
     h('span', { class: 'n' }, r.count)));
@@ -76,7 +76,7 @@ export async function statsView(ctx) {
   ];
 
   const difficultyRow = (c) => h('tr', {},
-    h('td', { class: 'zh' }, h('a', { href: '#/note/' + c.note_id }, c.hanzi)),
+    h('td', { class: 'zh', lang: 'zh-Hans' }, h('a', { href: '#/note/' + c.note_id }, c.hanzi)),
     h('td', {}, directionLabel(c.direction)),
     h('td', {}, c.attempts),
     h('td', {}, c.failures),
@@ -87,8 +87,8 @@ export async function statsView(ctx) {
     : h('p', { class: 'muted' }, 'Appears after your first reviews.');
 
   const mixupRow = (m) => h('tr', {},
-    h('td', { class: 'zh' }, h('a', { href: '#/note/' + m.noteId }, m.hanzi)), h('td', {}, m.english),
-    h('td', { class: 'zh' }, m.otherId ? h('a', { href: '#/note/' + m.otherId }, m.otherHanzi) : m.otherHanzi), h('td', {}, m.otherEnglish),
+    h('td', { class: 'zh', lang: 'zh-Hans' }, h('a', { href: '#/note/' + m.noteId }, m.hanzi)), h('td', {}, m.english),
+    h('td', { class: 'zh', lang: 'zh-Hans' }, m.otherId ? h('a', { href: '#/note/' + m.otherId }, m.otherHanzi) : m.otherHanzi), h('td', {}, m.otherEnglish),
     h('td', {}, m.count));
   const mixups = !s.mixups.length ? null : [
     h('h2', {}, 'Words you mix up'),

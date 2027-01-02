@@ -21,7 +21,7 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
   const path = '/grammar?text=' + encodeURIComponent(text);
 
   // Chinese with its pinyin in brackets after it, the way the explanation text itself writes it.
-  const zhp = (hanzi, pinyin) => [h('span', { class: 'zh' }, hanzi), pinyin ? h('span', { class: 'py' }, ` (${pinyin})`) : null];
+  const zhp = (hanzi, pinyin) => [h('span', { class: 'zh', lang: 'zh-Hans' }, hanzi), pinyin ? h('span', { class: 'py' }, ` (${pinyin})`) : null];
 
   /**
    * One "Say it yourself" sentence. Each word is a button that opens the side panel on it, where it
@@ -52,7 +52,7 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
       button.replaceWith(have());
     };
     return h('div', { class: 'reuse' },
-      h('div', {}, h('span', { class: 'zh' }, pieces), e.pinyin ? h('span', { class: 'py' }, ` (${e.pinyin})`) : null),
+      h('div', {}, h('span', { class: 'zh', lang: 'zh-Hans' }, pieces), e.pinyin ? h('span', { class: 'py' }, ` (${e.pinyin})`) : null),
       h('div', { class: 'row' }, h('span', { class: 'muted' }, e.english),
         e.noteId ? have() : h('button', { type: 'button', class: 'btn quiet small', onclick: addCard }, 'Add as card')));
   };
@@ -102,11 +102,11 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
       ] : null,
       // offline: general notes on the common words in it
       notes.patterns.map((p) => h('div', { class: 'pattern' },
-        h('div', { class: 'zh' }, p.pattern),
+        h('div', { class: 'zh', lang: 'zh-Hans' }, p.pattern),
         h('div', { class: 'muted' }, p.note))),
       notes.words.length ? [
         h('div', { class: 'why-label mt16' }, 'Each word here'),
-        h('div', { class: 'roles' }, notes.words.map((w) => [h('span', { class: 'zh' }, w.text), h('span', { class: 'muted' }, w.role)])),
+        h('div', { class: 'roles' }, notes.words.map((w) => [h('span', { class: 'zh', lang: 'zh-Hans' }, w.text), h('span', { class: 'muted' }, w.role)])),
       ] : null,
       notes.source === 'dictionary' && notes.patterns.length ? h('p', { class: 'muted small' },
         'General notes on the common words in this sentence.',

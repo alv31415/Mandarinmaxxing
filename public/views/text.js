@@ -58,7 +58,7 @@ export async function textView(ctx) {
       h('h2', {}, `${plural(text.missing.length, 'word')} here you have no card for`),
       h('p', { class: 'muted small' }, 'Click a word to see it or add it as a card.'),
       h('div', { class: 'pills' }, text.missing.map((w) =>
-        h('button', { class: 'pill', title: `${w.pinyin} · ${w.gloss}`, onclick: () => openPanel({ text: w.text, type: 'word', pinyin: w.pinyin, gloss: w.gloss }) }, w.text))),
+        h('button', { class: 'pill', lang: 'zh-Hans', title: `${w.pinyin} · ${w.gloss}`, onclick: () => openPanel({ text: w.text, type: 'word', pinyin: w.pinyin, gloss: w.gloss }) }, w.text))),
     ] : null,
 
     h('div', { class: 'row mt20' },

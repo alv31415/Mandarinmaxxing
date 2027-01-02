@@ -58,7 +58,7 @@ export function opinionBar({ kind, text, context = '', question = 'Did this help
       onclick: () => { choosing = verdict; draw(); box.querySelector('input')?.focus(); },
     }, face);
     const reason = h('input', {
-      type: 'text', maxlength: 500, value: mine?.reason || '',
+      type: 'text', maxlength: 500, value: mine?.reason || '', 'aria-label': 'Your reason (optional)',
       placeholder: choosing > 0 ? 'What did you like? (optional)' : 'What could be better? (optional)',
       // the page behind may listen for keys (space and 1–4 on the Review page): typing here is not for it
       onkeydown: (e) => {

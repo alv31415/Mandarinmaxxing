@@ -7,7 +7,7 @@
 :root, [data-set="paper"] {
   --bg: light-dark(#fbfaf8, #171614); --surface: light-dark(#ffffff, #1f1e1b); --ink: light-dark(#1c1b19, #efece6);
   --muted: light-dark(#6f6b64, #a6a199); --faint: light-dark(#a39f97, #76726b); --line: light-dark(#e6e2da, #33312d);
-  --accent: light-dark(#257de0, #338ced); --accent-ink: light-dark(#ffffff, #0d0d0c); --bar: light-dark(#257de0, #338ced);
+  --accent: light-dark(#1d72d3, #338ced); --accent-ink: light-dark(#ffffff, #0d0d0c); --bar: light-dark(#1d72d3, #338ced);
 }
 [data-set="ocean"] {
   --bg: light-dark(#f5f8fa, #10171d); --surface: light-dark(#ffffff, #172028); --ink: light-dark(#16212b, #e6edf2);
@@ -72,7 +72,9 @@ input[type=text], input[type=search], input[type=number], input[type=url], texta
   width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 9px 12px; outline: none; }
 input:focus, textarea:focus, select:focus { border-color: var(--accent); }
 label { display: block; font-size: 13px; color: var(--muted); margin: 14px 0 4px; }
-kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--faint); margin-left: 6px; }
+/* A shortcut hint takes the colour of the words beside it, so it is as readable as they are in every kind of
+   button, light and dark. Its outline is the same colour, half see-through, which keeps it the quieter of the two. */
+kbd { font: 11px ui-monospace, monospace; border: 1px solid color-mix(in srgb, currentColor 50%, transparent); border-radius: 4px; padding: 0 4px; color: inherit; margin-left: 6px; }
 
 /* Chinese text */
 .zh { font-family: var(--hanzi); }
@@ -231,6 +233,8 @@ td.zh { font-size: 17px; }
 /* a problem stays until closed, and can be several lines long: less round, no wider than the window, with its × on the right */
 #toast.stays { display: flex; align-items: flex-start; gap: 12px; border-radius: 12px; width: max-content; max-width: min(560px, calc(100vw - 32px)); }
 #toast[hidden] { display: none; }
+/* There for a screen reader, not for the eye: one dot in size, with nothing of it showing. (display: none would hide it from the screen reader too.) */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 #toast button { background: none; border: 0; padding: 0 2px; color: inherit; font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
 @media (max-width: 560px) {
   .card { padding: 32px 16px; } .card .zh.big { font-size: 40px; }

@@ -135,7 +135,7 @@ export async function settingsView(ctx) {
    * An emptied box saves nothing and gets its number back: empty must not mean 0, which would
    * switch new cards off.
    */
-  const limitBox = (key) => h('input', { type: 'number', min: 0, max: 500, value: s[key], onchange: async (e) => {
+  const limitBox = (key) => h('input', { id: key, type: 'number', min: 0, max: 500, value: s[key], onchange: async (e) => {
     const box = e.target, typed = box.value.trim() === '' ? NaN : Number(box.value);
     if (!Number.isFinite(typed)) { box.value = session.settings[key]; return; }
     const n = Math.min(500, Math.max(0, Math.round(typed)));
@@ -154,29 +154,29 @@ export async function settingsView(ctx) {
   // What each group holds. They are functions, so only the group that is shown gets built.
   const PANES = {
     study: () => [
-      h('label', {}, 'New cards per day (your own cards)'),
+      h('label', { for: 'newPerDay' }, 'New cards per day (your own cards)'),
       limitBox('newPerDay'),
-      h('label', {}, 'New cards per day (word lists)'),
+      h('label', { for: 'listNewPerDay' }, 'New cards per day (word lists)'),
       limitBox('listNewPerDay'),
-      h('label', {}, 'New cards per day (texts)'),
+      h('label', { for: 'textNewPerDay' }, 'New cards per day (texts)'),
       limitBox('textNewPerDay'),
       checkBox(s.oneNewLimit, (e) => saveFrom(e.target, 'oneNewLimit', e.target.checked).then(drawLoad),
         'Use the first limit for everything'),
       h('p', { class: 'muted small' }, '10 new cards is about 5 new words, since you learn each one in both directions.'),
       load,
-      h('label', {}, 'Directions to study'),
-      h('select', { onchange: (e) => saveFrom(e.target, 'directions', e.target.value) }, options(DIRECTIONS, s.directions)),
+      h('label', { for: 'directions' }, 'Directions to study'),
+      h('select', { id: 'directions', onchange: (e) => saveFrom(e.target, 'directions', e.target.value) }, options(DIRECTIONS, s.directions)),
       checkbox('listening', 'Listening cards (hear the Chinese and type it)'),
       h('p', { class: 'muted small mt6' }, 'You’ll get a listening card for every word and line in your deck, a few each day. If you turn this off, your progress is kept in case you come back to them.'),
-      h('label', {}, 'How likely you should be to remember a card when it comes back'),
-      h('select', { onchange: (e) => saveFrom(e.target, 'retention', Number(e.target.value)) }, options(RETENTION, s.retention)),
+      h('label', { for: 'retention' }, 'How likely you should be to remember a card when it comes back'),
+      h('select', { id: 'retention', onchange: (e) => saveFrom(e.target, 'retention', Number(e.target.value)) }, options(RETENTION, s.retention)),
       h('div', { class: 'spacer' }),
       checkbox('mixUps', 'Point out words that are easy to mix up'),
       h('p', { class: 'muted small mt6' }, 'Also introduces similar words, like 买 and 卖, on different days.'),
     ],
     cards: () => [
-      h('label', {}, 'When you open a breakdown, show'),
-      h('select', { onchange: (e) => saveFrom(e.target, 'breakdownDepth', e.target.value) },
+      h('label', { for: 'breakdownDepth' }, 'When you open a breakdown, show'),
+      h('select', { id: 'breakdownDepth', onchange: (e) => saveFrom(e.target, 'breakdownDepth', e.target.value) },
         options(DEPTHS.map(([depth, , longLabel]) => [depth, longLabel]), s.breakdownDepth)),
       h('div', { class: 'spacer' }),
       checkbox('showPinyinOnFront', 'Show pinyin on the question side of Chinese → English cards'),
@@ -190,7 +190,7 @@ export async function settingsView(ctx) {
       checkBox(s.toneColors, (e) => saveFrom(e.target, 'toneColors', e.target.checked).then((saved) => saved && ctx.reload()), 'Colour characters and pinyin by tone'),
       h('h2', {}, 'What the tone colours mean'),
       h('table', {}, TONE_SAMPLES.map(([syllable, tone, name]) => h('tr', {},
-        h('td', { class: 'zh tone-samples' + (s.toneColors ? ' tones' : '') }, h('span', { class: 't' + tone }, syllable)),
+        h('td', { class: 'zh tone-samples' + (s.toneColors ? ' tones' : ''), lang: 'zh-Hans' }, h('span', { class: 't' + tone }, syllable)),
         h('td', {}, name), h('td', { class: 'muted' }, TONE_SOUNDS[tone] + (SAID_ALONE[tone] ?? ''))))),
     ],
     ai: () => [

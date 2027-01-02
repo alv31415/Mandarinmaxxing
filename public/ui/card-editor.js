@@ -3,7 +3,7 @@
 // "Open card" or "Edit" while doing something else.
 import { h } from './dom.js';
 import { api } from './api.js';
-import { session, toast, problem, fmtDue, directionLabel, formValues, saveOnEnter, escapeTo, deckChanged } from './common.js';
+import { session, toast, problem, fmtDue, directionLabel, formValues, saveOnEnter, escapeTo, deckChanged, labelled } from './common.js';
 import { tagEditor } from './tags.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
 
@@ -34,7 +34,7 @@ export function memoryTable(note) {
 export async function cardEditor({ note, onSaved, onDeleted, onCancel = null, extra = null }) {
   const tags = tagEditor(note.tags, await api('GET', '/tags'));
   const fields = {
-    hanzi: h('input', { type: 'text', value: note.hanzi, class: 'zh' }),
+    hanzi: h('input', { type: 'text', value: note.hanzi, class: 'zh', lang: 'zh-Hans' }),
     pinyin: h('input', { type: 'text', value: note.pinyin }),
     english: h('input', { type: 'text', value: note.english }),
     notes: h('textarea', { rows: 2, value: note.notes }),
@@ -69,10 +69,10 @@ export async function cardEditor({ note, onSaved, onDeleted, onCancel = null, ex
 
   saveOnEnter([fields.hanzi, fields.pinyin, fields.english], save);
   const el = h('div', { class: 'cardform' },
-    h('label', {}, 'Chinese'), fields.hanzi,
-    h('label', {}, 'Pinyin (one syllable per character)'), fields.pinyin,
-    h('label', {}, 'English'), fields.english,
-    h('label', {}, 'Notes'), fields.notes,
+    labelled('Chinese', fields.hanzi),
+    labelled('Pinyin (one syllable per character)', fields.pinyin),
+    labelled('English', fields.english),
+    labelled('Notes', fields.notes),
     h('label', {}, 'Tags (click to switch on or off; a card can have several)'), tags.el,
     h('div', { class: 'row spread mt16' },
       h('div', { class: 'row' },

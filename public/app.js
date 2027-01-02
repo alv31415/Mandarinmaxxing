@@ -171,6 +171,7 @@ async function route(redraw = false) {
 
   const page = h('main', { id: 'app' });
   let hint = hasHint(viewName) ? viewName : null;
+  let title = null; // what a page without a heading asks its tab to be called (ctx.title)
   let onScreen = false;
 
   // What a view receives. Everything a view does to the app outside its own page goes through here,
@@ -185,6 +186,7 @@ async function route(redraw = false) {
     onSamePage: (handler) => { if (isCurrent()) samePageHandler = handler; },
     kept: saved?.state ?? null,             // what this page asked to keep when it was last left (see ctx.keep), or null
     keep: (getState) => { if (isCurrent()) shown.keep = getState; }, // getState() is called when the page is left
+    title: (text) => { title = text; },
     hint: (hintName) => { hint = hintName; if (onScreen && isCurrent()) showHint(hint); },
     // Draws the page again. Often asked for after waiting for the server, and you may have gone to another page
     // meanwhile: that one must not be drawn again, because what you had typed in it would be lost. (The step is
@@ -219,6 +221,11 @@ async function route(redraw = false) {
   onScreen = true;
   shown.onScreen = true;
   showHint(hint);
+  // The browser tab is named after the page, so that several tabs, the history and a screen reader can tell
+  // pages apart: by what the page asked for (a card's page: its word), by its heading, or by its tab in the top bar
+  // when it has neither (Review).
+  const heading = title || page.querySelector('h1')?.textContent || $(`#nav a[href="#/${navName}"]`).textContent;
+  document.title = `${heading} · Mandarinmaxxing`;
   if (redraw) { scrollTo(0, scrolled); return; }
   page.querySelector('[autofocus]')?.focus(); // a view marks the box to type in; it can only take focus once on screen
   // Back or Forward: where this step was left. A page that keeps its state: where the page was left. Otherwise the top.

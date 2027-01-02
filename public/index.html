@@ -10,7 +10,7 @@
 </head>
 <body>
   <header>
-    <a class="brand" href="#/review">西瓜头</a>
+    <a class="brand" href="#/review" lang="zh-Hans">西瓜头</a>
     <nav id="nav">
       <a href="#/review">Review</a>
       <a href="#/cards">Cards</a>
@@ -28,6 +28,10 @@
   <aside id="panel" hidden></aside>
   <div id="tip" hidden></div>
   <div id="toast" hidden></div>
+  <!-- The message in #toast once more, for a screen reader: it reads out what is put into these two.
+       role="status" waits for a pause; role="alert" (something went wrong) is said at once. Neither is seen. -->
+  <div id="said" class="unseen" role="status"></div>
+  <div id="alarm" class="unseen" role="alert"></div>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

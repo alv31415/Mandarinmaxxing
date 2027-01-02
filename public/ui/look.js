@@ -25,12 +25,13 @@ export function lookBox() {
 
   let refresh = () => {};
   function draw() {
-    const picker = ([name, label]) => {
+    // `lang`: the language of the label, when it is not English
+    const picker = ([name, label], lang) => {
       const input = h('input', { type: 'color', 'aria-label': label, oninput: (e) => { theme.setOwn(name, e.target.value); refresh(); } });
       const back = h('button', { class: 'btn quiet small', type: 'button', onclick: () => { theme.setOwn(name, null); refresh(); } }, 'Undo');
-      return { name, input, back, el: h('div', { class: 'own' }, h('label', {}, input, label), back) };
+      return { name, input, back, el: h('div', { class: 'own' }, h('label', { lang }, input, label), back) };
     };
-    const general = theme.COLOURS.map(picker), tones = theme.TONES.map(picker), pickers = [...general, ...tones];
+    const general = theme.COLOURS.map((c) => picker(c)), tones = theme.TONES.map((t) => picker(t)), pickers = [...general, ...tones];
     const clear = h('button', { class: 'btn plain', type: 'button', onclick: () => { theme.clearOwn(); refresh(); } }, `Reset my ${theme.look()} mode colours`);
     // Changes the values and not the elements: a chooser that is open would close if its input were drawn again.
     refresh = () => {

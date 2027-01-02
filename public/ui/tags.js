@@ -33,7 +33,7 @@ export function tagEditor(selected = [], all = []) {
     draw();
     input.focus();
   };
-  const input = h('input', { type: 'text', class: 'newtag', placeholder: 'New tag, then Enter', maxlength: 40, onkeydown: addTyped });
+  const input = h('input', { type: 'text', class: 'newtag', 'aria-label': 'New tag', placeholder: 'New tag, then Enter', maxlength: 40, onkeydown: addTyped });
 
   const toggle = (name) => {
     if (chosen.has(name)) chosen.delete(name); else chosen.add(name);

@@ -74,6 +74,7 @@ export async function noteView(ctx) {
     extra: session.ai ? h('button', { class: 'btn', onclick: suggestRelated }, 'Suggest related') : null,
   });
 
+  ctx.title(note.hanzi); // the page has no heading: its word is drawn large, with more than its letters in it
   fill(ctx.page,
     h('p', {}, h('a', { class: 'muted small', href: '#/cards' }, '← Cards')),
     h('div', { class: 'center card-title' }, zh(note.hanzi, note.pinyin), speakButton(note.hanzi)),

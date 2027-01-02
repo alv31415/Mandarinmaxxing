@@ -29,7 +29,7 @@ function whyBox(text, offline) {
     h('div', { class: 'why-label' }, 'Why it’s built this way'), body, opinion);
   // shows an answer; only the AI's can be judged (the dictionary's is not written to anyone's taste)
   const show = (r) => {
-    body.textContent = r.why;
+    fill(body, r.why);
     fill(opinion, ...(r.source !== 'ai' ? [] : [opinionBar({
       kind: 'why', text: r.why, context: text,
       rewrite: async (another) => {
@@ -50,7 +50,7 @@ function whyBox(text, offline) {
     }).catch((err) => problem(err.message)) }, `Ask ${session.aiName} why`);
     /** The dictionary's answer (or nothing) with the button under it. */
     const offerButton = (why = offline) => {
-      body.textContent = why || '';
+      fill(body, why || '');
       box.hidden = false;
       fill(opinion, askButton);
     };
@@ -73,8 +73,50 @@ function whyBox(text, offline) {
 const panel = $('#panel');
 const beginPanel = latestOnly(); // only the newest thing clicked may fill the panel
 
+// ---------- the panel and the keyboard ----------
+// Asked for with Enter on a button you reached with Tab, the panel takes the keyboard: the next Tab is then inside
+// it, and not wherever the page happens to go on. It keeps the keyboard for as long as keys are what you use in
+// it, and closing it gives the keyboard back to that button. Asked for with the mouse, or clicked in, the panel
+// leaves the keyboard alone: on Review, space and 1 to 4 must go on grading.
+let keyLast = false; // was the last thing used a key (true) or the mouse (false)?
+// The `true` at the end: told on the way down to the element, so before the click or key press asks for the panel.
+document.addEventListener('mousedown', () => { keyLast = false; }, true);
+document.addEventListener('keydown', () => { keyLast = true; }, true);
+
+/**
+ * Where the panel is being asked for from, if a key did the asking: a button of the page, or anything in the
+ * panel itself (Enter in one of its boxes saves, and shows the panel again). null after a click, and for a
+ * shortcut of the page, when no button has the keyboard. To be asked first thing, before anything is waited for.
+ */
+function keyedFrom() {
+  if (!keyLast) return null;
+  const at = document.activeElement;
+  return panel.contains(at) ? at : at?.closest('button, a, [role="button"]') ?? null;
+}
+
+// The button of the page that the panel was asked for from with a key. While there is one, the panel has the
+// keyboard, and closing goes back to it.
+let opener = null;
+
+/**
+ * Shows the panel with `children` in it: the one way anything gets into the panel.
+ * `from`: what keyedFrom() said when the panel was asked for.
+ */
+function showPanel(from, ...children) {
+  // A key on a button of the page: the panel has the keyboard from now on. A key inside the panel: nothing
+  // changes. The mouse (null): it no longer has.
+  if (!(from && panel.contains(from))) opener = from;
+  panel.hidden = false;
+  // fill(), never the browser's own function for this: that one writes the word "null" for a part that is absent (test/page.test.js keeps it out)
+  fill(panel, children);
+  if (opener) panel.querySelector('button').focus(); // the first button is Close
+}
+
 export function closePanel() {
   beginPanel(); // anything still loading for the panel is now out of date
+  // back to where the keyboard came from, if it is still in the panel and that button is still on the page
+  if (opener?.isConnected && panel.contains(document.activeElement)) opener.focus();
+  opener = null;
   panel.hidden = true;
   fill(panel);
 }
@@ -88,8 +130,7 @@ const panelHeader = (label) => h('div', { class: 'row spread' },
 export async function openPanel(node) {
   const stillLatest = beginPanel();
   const text = node.text;
-  panel.hidden = false;
-  fill(panel, panelHeader(node.type === 'char' ? 'character' : node.type));
+  showPanel(keyedFrom(), panelHeader(node.type === 'char' ? 'character' : node.type));
 
   // Adding or opening a card happens here in the panel, so the page behind it (a review in
   // progress, say) is left alone. Afterwards the panel shows this same item again.
@@ -121,7 +162,7 @@ export async function openPanel(node) {
   const noMeaning = h('span', { class: 'muted' }, 'A building block with no meaning of its own.');
   const canBeCard = HAN.test(text) && d.definition;
   add(panel,
-    h('div', { class: 'glyph' }, text, HAN.test(text) ? speakButton(text) : null),
+    h('div', { class: 'glyph', lang: 'zh-Hans' }, text, HAN.test(text) ? speakButton(text) : null),
     h('p', {}, h('b', {}, d.pinyin.join(', ')), d.pinyin.length ? ' · ' : '', d.definition || noMeaning),
     // a small word of grammar: what it does when it stands by itself in a sentence, which the line above (the character's own meaning) often hides
     d.asWord?.length ? h('p', { class: 'asword' }, h('span', { class: 'muted small' }, 'By itself in a sentence: '),
@@ -131,17 +172,17 @@ export async function openPanel(node) {
     d.notes.length ? [
       h('h2', {}, `In ${d.notes.length} of your cards`),
       h('div', { class: 'pills' }, d.notes.map((n) =>
-        h('button', { class: 'pill', title: n.english, onclick: () => openCardPanel(n.id, { back, onDeleted: forget }) }, n.hanzi))),
+        h('button', { class: 'pill', lang: 'zh-Hans', title: n.english, onclick: () => openCardPanel(n.id, { back, onDeleted: forget }) }, n.hanzi))),
     ] : null,
     d.inChars.length ? [
       h('h2', {}, `Inside ${plural(d.inChars.length, 'character')} you know`),
       h('div', { class: 'pills' }, d.inChars.map((c) =>
-        h('button', { class: 'pill', onclick: () => openPanel({ text: c, type: 'char' }) }, c))),
+        h('button', { class: 'pill', lang: 'zh-Hans', onclick: () => openPanel({ text: c, type: 'char' }) }, c))),
     ] : null,
     d.words.length ? [
       h('h2', {}, 'Common words with it'),
       d.words.map((w) => h('div', { class: 'wordrow' },
-        h('span', { class: 'zh' }, w.simp),
+        h('span', { class: 'zh', lang: 'zh-Hans' }, w.simp),
         h('span', { class: 'muted' }, `${w.pinyin} · ${w.meaning}`),
         w.known
           ? h('span', { class: 'chip' }, IN_YOUR_CARDS)
@@ -152,9 +193,10 @@ export async function openPanel(node) {
 /** Replaces the panel's content with the form for adding `hanzi`. onSaved gets the new card; onCancel redraws what was there before. */
 async function showAddForm(hanzi, { onSaved, onCancel }) {
   const stillLatest = beginPanel();
+  const from = keyedFrom();
   const form = await cardForm({ text: hanzi, onSaved, onCancel });
   if (!stillLatest()) return;
-  fill(panel, panelHeader('new card'),
+  showPanel(from, panelHeader('new card'),
     form.el);
   form.focus();
 }
@@ -167,6 +209,7 @@ async function showAddForm(hanzi, { onSaved, onCancel }) {
  */
 export async function openCardPanel(noteId, { back = closePanel, focus = false, onDeleted = () => {} } = {}) {
   const stillLatest = beginPanel();
+  const from = keyedFrom();
   const data = await apiOrNull('/notes/' + noteId);
   if (!data) {
     if (stillLatest()) problem(gone('card'));
@@ -176,9 +219,7 @@ export async function openCardPanel(noteId, { back = closePanel, focus = false, 
   // After a delete there is nothing to go back to: the item behind may be the deleted card itself.
   const editor = await cardEditor({ note, onSaved: back, onCancel: back, onDeleted: () => { onDeleted(note.id); closePanel(); } });
   if (!stillLatest()) return;
-  panel.hidden = false;
-  // fill(), never the browser's own function for this: that one writes the word "null" for a part that is absent (test/page.test.js keeps it out)
-  fill(panel,
+  showPanel(from,
     panelHeader('your card'),
     h('div', { class: 'glyph' }, zh(note.hanzi, note.pinyin), speakButton(note.hanzi)),
     h('p', {}, note.english),

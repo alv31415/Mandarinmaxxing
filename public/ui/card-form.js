@@ -3,7 +3,7 @@
 // here appears in both.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { session, toast, problem, formValues, saveOnEnter, escapeTo, deckChanged, askAi } from './common.js';
+import { session, toast, problem, formValues, saveOnEnter, escapeTo, deckChanged, askAi, labelled } from './common.js';
 import { tagEditor } from './tags.js';
 import { compareBox } from './compare.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
@@ -24,7 +24,7 @@ import { draftedBoxes } from '../shared/draft.js';
  */
 export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = null, onCancel = null, autofocus = false } = {}) {
   const fields = {
-    hanzi: h('input', { type: 'text', class: 'zh entry', placeholder: '输入中文…', autofocus, value: text }),
+    hanzi: h('input', { type: 'text', class: 'zh entry', lang: 'zh-Hans', 'aria-label': 'Chinese', placeholder: '输入中文…', autofocus, value: text }),
     pinyin: h('input', { type: 'text' }),
     english: h('input', { type: 'text' }),
     notes: h('textarea', { rows: 2 }),
@@ -143,9 +143,9 @@ export async function cardForm({ text = '', onBreakdown = () => {}, onSaved = nu
 
   const el = h('div', { class: 'cardform' },
     fields.hanzi,
-    h('label', {}, 'Pinyin'), fields.pinyin,
-    h('label', {}, 'English'), fields.english,
-    h('label', {}, 'Notes (optional)'), fields.notes,
+    labelled('Pinyin', fields.pinyin),
+    labelled('English', fields.english),
+    labelled('Notes (optional)', fields.notes),
     h('label', {}, 'Tags (optional)'), tags.el,
     h('div', { class: 'row mt16' },
       saveButton,

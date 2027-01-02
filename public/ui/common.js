@@ -18,16 +18,32 @@ export const session = {
 
 // ---------- messages ----------
 let toastTimer;
-const hideMessage = () => { $('#toast').hidden = true; };
+const hideMessage = () => { $('#toast').hidden = true; fill($('#said')); fill($('#alarm')); };
 /** Puts a message at the bottom of the screen, in place of the one before. `stays`: until it is closed, and it gets a button for that. */
 function say(message, stays) {
   const el = $('#toast');
   clearTimeout(toastTimer);
-  fill(el, h('span', {}, message), stays ? h('button', { title: 'Close this message', onclick: hideMessage }, '×') : null);
+  fill(el, h('span', {}, message), stays ? h('button', { title: 'Close this message', 'aria-label': 'Close this message', onclick: hideMessage }, '×') : null);
   el.classList.toggle('stays', stays);
   el.hidden = false;
+  // The same words for someone who cannot see them (the two parts are in index.html). A screen reader reads
+  // out what is newly put into such a part, so each message goes in as a new piece, also when it repeats the last one.
+  fill($('#said'), stays ? null : h('span', {}, message));
+  fill($('#alarm'), stays ? h('span', {}, message) : null);
   if (!stays) toastTimer = setTimeout(hideMessage, 2600);
 }
+let boxes = 0;
+/**
+ * A label and the box it names, tied together:  labelled('English', fields.english)
+ * Tied means that a screen reader says "English" when you reach the box, and that a click on the word puts you
+ * in it. The tie is the box's id, repeated in the label's `for`. The id is a number counted up here, because a
+ * card's form can be on screen twice (on the page and in the side panel) and an id must not be.
+ */
+export function labelled(text, box) {
+  box.id ||= 'box' + ++boxes;
+  return [h('label', { for: box.id }, text), box];
+}
+
 /** A short message that something was done ("Saved"). It goes away by itself after a moment. */
 export const toast = (message) => say(message, false);
 /**

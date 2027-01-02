@@ -19,7 +19,7 @@ const HINTS = {
     'Listen to a word, then press two numbers for the tones you heard. Pairs you mishear come back sooner, each time with a different word.',
   ],
   discover: () => [
-    'Add a word list from HSK 1 to 9, or pick from the suggestions below. An AI can also suggest words based on your cards and interests.',
+    'Add a word list from HSK 1 to 9, or your own from a link, or pick from the suggestions below. An AI can also suggest words based on your cards and interests.',
   ],
 };
 

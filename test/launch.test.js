@@ -175,3 +175,20 @@ test('install.sh: a first installation, an update that keeps what is yours, a do
   assert.equal(resumed.status, 0, resumed.stderr);
   assert.deepEqual([read('lib', 'a.js'), read('server.js'), has('package.json'), has('.update.part')], ['new', '2', true, false]);
 });
+
+test('every environment variable the app reads is explained in the guide', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const read = (file) => readFileSync(path.join(root, file), 'utf8');
+  const code = ['server.js', 'install.sh', 'start.command',
+    ...['lib', 'scripts'].flatMap((dir) => readdirSync(path.join(root, dir)).filter((f) => f.endsWith('.js')).map((f) => path.join(dir, f)))];
+  // how a variable is read: process.env.NAME or process.env['NAME'] in JavaScript, $NAME or ${NAME} in a shell script,
+  // and env: 'NAME' for an AI provider's key
+  const names = new Set(code.flatMap((file) => [...read(file).matchAll(/process\.env(?:\.|\[')([A-Z][A-Z_0-9]*)|\$\{?(MANDARIN_[A-Z_]+)|env: '([A-Z_]+)'/g)].map((m) => m[1] || m[2] || m[3])));
+  assert.ok(names.size >= 15, 'the variables were found: ' + [...names].join(' '));
+  // The section is the part of the guide between its heading and the next one. Only the first column of its table
+  // counts (what is between the first two | of a row): a name that is merely mentioned in another row explains nothing.
+  const section = read('docs/HOW_IT_WORKS.md').split('### Environment variables')[1].split('\n### ')[0];
+  const firstColumn = section.split('\n').filter((line) => line.startsWith('| ')).map((line) => line.split('|')[1]).join('\n');
+  const missing = [...names].filter((name) => !new RegExp('`' + name + '(=1)?`').test(firstColumn));
+  assert.deepEqual(missing, []);
+});

@@ -19,11 +19,11 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findChrome, openBrowser, sleep, throwaway } from './browser.js';
+import { DAY } from '../lib/fsrs.js'; // only numbers and sums in that file: it opens no deck
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.resolve(process.argv[2] || path.join(ROOT, 'docs', 'demo.mp4'));
 const WIDTH = 960, HEIGHT = 600, SCALE = 2; // the page is laid out at 960x600 and filmed at twice that
-const DAY = 86_400_000;
 
 const chrome = findChrome();
 if (spawnSync('ffmpeg', ['-version']).status !== 0) { console.error('ffmpeg is needed to make the video.'); process.exit(1); }

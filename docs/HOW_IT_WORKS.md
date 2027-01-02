@@ -722,7 +722,7 @@ Keys pressed inside the panel never reach the page behind it, so typing "3" in a
 **Reading the app with a screen reader, or with tired eyes.** Six things are kept true, and `npm run check-pages` looks for each of them:
 
 - **Every box has a name.** A screen reader says a box's name when you reach it, and a placeholder is not one. Where words stand beside the box, they are a `<label>` tied to it: `labelled('English', box)` in `ui/common.js` gives the box an id and repeats it in the label's `for`, which also makes a click on the word put you in the box. Settings writes the `for` and `id` out by hand. A box with no words beside it (the search box, the answer box on Review) has an `aria-label`, a name that is said and not shown.
-- **Messages are said aloud.** A screen reader reads out what is newly put into a part of the page marked `role="status"` or `role="alert"`, and only if that part was there already. So `index.html` has two such parts that are never seen (`.unseen` in `style.css`), and `say()` in `ui/common.js` puts each message into one of them as well as into the visible one: a failure into the alert, which is said at once, anything else into the status, which waits for a pause.
+- **Messages are said aloud.** A screen reader reads out what is newly put into a part of the page marked `role="status"` or `role="alert"`, and only if that part was there already. So `index.html` has two such parts that are never seen (`.spoken-only` in `style.css`), and `say()` in `ui/common.js` puts each message into one of them as well as into the visible one: a failure into the alert, which is said at once, anything else into the status, which waits for a pause.
 - **The browser tab is named after the page** ("Cards · Mandarinmaxxing"): by what the page asked for with `ctx.title()` (a card's page: its word), by the page's heading, or by its tab in the top bar when it has neither. The router sets it when the page comes on screen (`route()` in `app.js`).
 - **The side panel takes the keyboard, and gives it back.** Opened with Enter from a button you reached with Tab, the panel puts you on its Close button, so the next Tab is inside it; before, you had to tab through the rest of the page first. Escape puts you back on the button you came from. Opened with the mouse, nothing moves, because on Review space and 1 to 4 must go on grading (`showPanel()` in `ui/panel.js`, the one way anything gets into the panel; the file notes whether a key or the mouse was used last). The panel keeps the keyboard for as long as keys are what you use in it: Enter on one of its buttons shows the next thing and leaves you in the panel, while a click anywhere in it hands the keyboard back to the page.
 - **A shortcut hint is as easy to read as the words beside it.** It takes their colour (`kbd` in `style.css`), where it used to have a paler one of its own that nearly vanished on a coloured button. And those words are easy to read themselves: in every set of colours, light and dark, the words on a coloured button and the words in that colour stand out from what is behind them by at least 4.5 to 1, the usual measure for small text (`test/theme.test.js` works it out from the stylesheet).
@@ -793,6 +793,31 @@ How it works: `lib/db.js` decides where the data lives from an environment varia
 
 The script looks before it wipes. `--reset` deletes the sandbox's deck (the `user.db` files in `data/sandbox/`), and `--copy` replaces it: the copy is written under another name first, so if there is no real deck yet, or the copying fails, the sandbox keeps what it held. A sandbox that is already open is still using those files, so deleting them under it would break it. The script therefore first tries to take the port for a moment (`portFree()`). If the port is taken, it says a sandbox is probably open already, touches nothing, and stops. `MANDARIN_SANDBOX_DIR` moves the sandbox folder elsewhere; the tests use it so that they never touch your own sandbox.
 
+### Environment variables
+
+An environment variable is a named value handed to a program when it starts: `PORT=4800 npm start` starts the app with `PORT` set to 4800, for that one run. The app needs none of them. They exist so that a test, the sandbox or a script can point the same code at another folder, and so that you can switch a part off for a run. These are the ones the app's own code reads:
+
+| Variable | What it does | Without it |
+|---|---|---|
+| `PORT` | The port the app listens on: `PORT=4800 npm start` | 4747 (the sandbox: 4748) |
+| `MANDARIN_DATA_DIR` | The folder that holds your deck (`user.db`) and the copies made of it. The sandbox and every test set it, which is how they stay away from your deck | `data/` in the app's folder |
+| `MANDARIN_REF_DB` | The dictionary file. Set together with `MANDARIN_DATA_DIR`, so that a throwaway folder can use the real dictionary without copying it | `reference.db` in the data folder |
+| `MANDARIN_ENV_FILE` | The file the API keys are read from and saved to. The tests set it, so that they never touch your keys | `.env` in the app's folder |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` | The API key of each AI provider. They are normally in `.env`, put there by Settings. One set in the shell works too, but the one in `.env` wins | That provider is not set up |
+| `MANDARIN_NO_AI=1` | Switches the AI off for this run, whatever `.env` holds: the app behaves as if there were no key. `npm run sandbox -- --no-ai` sets it | The AI is used if a key is set |
+| `MANDARIN_NO_BROWSER=1` | `npm start` does not open the browser | The browser opens at the app |
+| `MANDARIN_NO_LIST_CHECK=1` | The app does not look on the internet for changes to your word lists when it is opened | It looks, quietly |
+| `MANDARIN_SANDBOX` | Set by `npm run sandbox`, not by hand: the page shows its "sandbox" label, and API keys cannot be changed | The real app |
+| `MANDARIN_SANDBOX_DIR` | Where the sandbox keeps its deck | `data/sandbox/` |
+| `MANDARIN_DIR` | For `install.sh`: the folder to install into | `Mandarinmaxxing` in your home folder |
+| `MANDARIN_REPO`, `MANDARIN_TARBALL` | For `install.sh`: where to download the app from. The tests use them to install from a file on this computer | This app's page on GitHub |
+| `CHROME` | For `npm run check-pages` and the tour recording: where Chrome is, if it is not found by itself | Google Chrome in its usual place |
+| `NODE_TEST_CONTEXT` | Set by Node itself while tests run, never by hand. `lib/throwaway.js` reads it to refuse your real deck, keys and sandbox during a test | Not a test |
+
+`test/launch.test.js` reads the code for the variables it uses and fails if one is missing from this table.
+
+Two more are read by the AI libraries and not by the app's code: `ANTHROPIC_BASE_URL` and `OPENAI_BASE_URL`. Each names another address to send that provider's requests to, and the API key goes with them. The app never sets them. If one is set in your shell for another tool, the app's requests go to that address too, so start the app from a shell without it.
+
 ### Recording the tour again
 
 The tour in the README (`docs/demo.mp4` and `docs/demo.gif`) is filmed by `scripts/record-demo.js`. Git keeps every version of every file for good, and it cannot store a video as "what changed": each new recording adds its whole size, about 13 MB for the two files, to what anyone who copies the project with git has to download. So there is a rule:
@@ -820,6 +845,8 @@ The list of those files is [scripts/shared-files.js](../scripts/shared-files.js)
 - **For the same-design files, which ones changed since the last comparison, and in which app**, with the commit messages. The text of these files differs everywhere, so comparing lines would say nothing; what matters is that one was touched and the other was not.
 - **Files that are listed but missing in one app, and files both apps have that neither group names.** The second means the list needs a new line.
 
+**Differences that are meant.** Most of the lines it prints are the language showing through, and they stay: the examples in comments, the colours (tones here, stress there), what a typed answer is compared by, the wording of a few messages. The longest is `scripts/check-pages.js`. Each app fills the throwaway deck with its own cards and looks for its own language's mark, and this one also types into Add to see the English follow the pinyin, which Spanish has no use for. The rest of that file is the same in both, and a new check goes into both.
+
 When you have read the changes and carried over what needed it, `npm run compare -- --done` writes the current commit of each app into `scripts/last-comparison.json`, and the next comparison starts from there. The command shows where to look; it does not judge whether two files still agree, so it does not replace reading them. `test/compare.test.js` checks that every listed file exists and that none is in both groups.
 
 ## 12. Debugging
@@ -829,7 +856,7 @@ When you have read the changes and carried over what needed it, `npm run compare
 - **See what the server returns** by opening an API address directly, for example <http://localhost:4747/api/stats>.
 - **Inspect the data** with `sqlite3 data/user.db`.
 - **Check you broke nothing** with `npm test`. The tests run against a temporary copy and never touch your cards, and the AI is switched off for them, so they cost nothing.
-- **Check the pages** with `npm run check-pages` after changing how one looks or works. The tests above never draw a page; this opens each one in a real Chrome, in light and dark, on a wide and a narrow window, and names those with an error, a failed request, text that was never filled in ("undefined"), something wider than the window, a box without a name, a shortcut hint paler than the words beside it, a tab without the page's name or Chinese text without its mark. It finds the pages through the menus, so a new page is included by itself. One that no menu leads to has to be added at the end of `scripts/check-pages.js`. It also types one word into Add (便宜, then the pinyin "piányi") and waits for the English to become "cheap": that the form reacts to your pinyin is something no test without a browser can see. Nothing is saved.
+- **Check the pages** with `npm run check-pages` after changing how one looks or works. The tests above never draw a page; this opens each one in a real Chrome, in light and dark, on a wide and a narrow window, and names those with an error, a failed request, text that was never filled in ("undefined"), something wider than the window, a button or link that a click cannot reach, a box without a name, a shortcut hint paler than the words beside it, a tab without the page's name or Chinese text without its mark. It finds the pages through the menus, so a new page is included by itself. One that no menu leads to has to be added at the end of `scripts/check-pages.js`. It also types into Add twice: a word you don't have (没关系), to see it drawn in the breakdown and open the side panel when clicked, and 便宜 with the pinyin "piányi", waiting for the English to become "cheap". Neither can be seen by a test without a browser. Nothing is saved.
 - **A message popped up at the bottom of the page**: that is a request the server refused or could not complete. The same message, with more detail, is in the browser console; if the terminal also printed an error, it is a bug on the server side.
 - **Find which file draws something** by its text: search the `public/` folder for the words you see on screen.
 - **After editing server code**, stop and restart `npm start`. Changes to files in `public/` only need a page reload.

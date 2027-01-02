@@ -3,7 +3,7 @@
 // the top of lib/texts.js.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { session, toast, zh, plural, withBusy, dayLabel, askAi } from '../ui/common.js';
+import { session, toast, problem, zh, plural, withBusy, dayLabel, askAi } from '../ui/common.js';
 import { oneSentencePerLine, linesOf } from '../shared/text-split.js';
 import { latestOnly } from '../shared/latest-only.js';
 import { keptTranslations } from '../shared/kept-translations.js';
@@ -82,7 +82,7 @@ export async function textsView(ctx) {
       // no verdict on a line you have changed since: it would be about your earlier wording
       return { ...line, verdict: newer === null ? line.verdict : null, input: h('input', { type: 'text', value: newer ?? line.english, placeholder: 'English' }) };
     });
-    if (r.aiError) toast(r.aiError + (lines.some((l) => !l.guessed && !l.noteId) ? ' The translations you had are kept; the rest is the dictionary’s version.' : ' Showing the dictionary’s version.'));
+    if (r.aiError) problem(r.aiError + (lines.some((l) => !l.guessed && !l.noteId) ? ' The translations you had are kept; the rest is the dictionary’s version.' : ' Showing the dictionary’s version.'));
     const same = lines.filter((l) => l.verdict === 'kept').length, changed = lines.filter((l) => l.verdict === 'changed').length;
     if (same || changed) toast(`${session.aiName} kept ${same} of your ${plural(same + changed, 'translation')} and changed ${changed}${changed ? ': see the notes under those lines' : ''}.`);
     const changedSince = title.value !== sentTitle || since.some((text) => text !== null); // the AI has not seen that
@@ -142,7 +142,7 @@ export async function textsView(ctx) {
       // You are taken to the new text, unless you went to another page while it was being saved.
       if (ctx.isCurrent()) location.hash = '#/text/' + r.id;
     } catch (e) {
-      toast(e.message); // e.g. "Give the text a title."
+      problem(e.message); // e.g. "Give the text a title."
       saving = false;
     }
   }

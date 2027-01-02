@@ -4,7 +4,7 @@
 // version is shown in its place, and until you say you keep it you can ask for another or go back.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { session, toast } from './common.js';
+import { session, toast, problem } from './common.js';
 import { isSubmitEnter, composing } from '../shared/keys.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
 
@@ -31,7 +31,7 @@ export function opinionBar({ kind, text, context = '', question = 'Did this help
   const saving = oneAtATime(); // Enter and the Save button pressed together save once
 
   async function save(verdict, reason) {
-    const saved = await saving.run(() => api('POST', '/opinions', { kind, verdict, reason, text, context }).catch((e) => { toast(e.message); }));
+    const saved = await saving.run(() => api('POST', '/opinions', { kind, verdict, reason, text, context }).catch((e) => { problem(e.message); }));
     if (!saved) return; // it failed, or this press was the second one and did nothing
     mine = saved;
     choosing = 0;
@@ -42,13 +42,13 @@ export function opinionBar({ kind, text, context = '', question = 'Did this help
 
   async function again() {
     busy = true; draw();
-    try { await rewrite(undecided); } catch (e) { toast(e.message); }
+    try { await rewrite(undecided); } catch (e) { problem(e.message); }
     busy = false; draw();
   }
 
   async function back() {
     busy = true; draw();
-    try { await undo(); } catch (e) { toast(e.message); }
+    try { await undo(); } catch (e) { problem(e.message); }
     busy = false; draw();
   }
 
@@ -100,5 +100,5 @@ export function opinionBar({ kind, text, context = '', question = 'Did this help
  */
 export async function undoRewrite(key) {
   const r = await api('POST', '/answers/undo', { key });
-  if (!r.ok) toast('The previous version is no longer kept.');
+  if (!r.ok) problem('The previous version is no longer kept.');
 }

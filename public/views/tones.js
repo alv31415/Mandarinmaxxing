@@ -5,11 +5,13 @@
 // Like Review, the page keeps a few variables and redraws itself from them.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { toast, zh, kbd, fmtDue, goAdd } from '../ui/common.js';
+import { problem, zh, kbd, fmtDue, goAdd } from '../ui/common.js';
 import { speak, speakButton, canSpeak, hasVoice } from '../ui/speak.js';
 import { NO_VOICE } from '../shared/messages.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
 import { latestOnly } from '../shared/latest-only.js';
+import { keyOf } from '../shared/keys.js';
+import { whenClockReaches, soonest } from '../shared/when.js';
 import { TONE_SOUNDS } from '../shared/pinyin.js';
 
 // How each tone is drawn on its button: the number, the shape of the tone mark, and how it sounds.
@@ -70,11 +72,11 @@ export async function tonesView(ctx) {
       });
     } catch (e) { failed = e; }
     if (q !== asked) { // you moved on meanwhile; the counts above the card came with the new question
-      if (failed && failed.status !== 409) toast(failed.message); // but an answer that was not saved is still said
+      if (failed && failed.status !== 409) problem(failed.message); // but an answer that was not saved is still said
       return;
     }
     if (failed?.status === 409) { await load(); return; } // answered already (another tab): just move on
-    if (failed) { toast(failed.message); picked = []; } else {
+    if (failed) { problem(failed.message); picked = []; } else {
       result = { ...verdict, heard };
       if (!asked.practice) state.doneToday += 1; // the line of counts above the card
     }
@@ -132,7 +134,9 @@ export async function tonesView(ctx) {
         TONES.slice(0, 4).map(([first, mark, word]) => h('tr', {}, h('th', {}, `${first} ${mark} ${word}`), TONES.map(([second]) => cell(first, second)))))));
   }
 
+  let stopWaiting = () => {}; // ends the wait that "nothing more to hear" starts
   function draw() {
+    stopWaiting();
     const counts = h('div', { class: 'counts' },
       h('span', {}, h('b', {}, state.due), ' to hear now'),
       h('span', {}, h('b', {}, state.fresh), ` new ${state.fresh === 1 ? 'pair' : 'pairs'} today`),
@@ -144,6 +148,8 @@ export async function tonesView(ctx) {
       return;
     }
     if (!q) {
+      // look again when the next pair is due, or when the day ends (new pairs come then), whichever is first
+      stopWaiting = whenClockReaches(soonest([state.nextDue, state.dayEnds]), ctx.isCurrent, () => { if (!q) load(); });
       fill(ctx.page, heading,
         h('p', { class: 'center' }, state.nextDue
           ? `Nothing more to hear for now. The next pair comes back ${fmtDue(state.nextDue)}.`
@@ -201,13 +207,16 @@ export async function tonesView(ctx) {
 
   ctx.onKey((e) => {
     if (e.repeat || !q || silent) return; // a held key acts once
-    if (e.key === ' ' || e.key === 'Enter') {
+    const key = keyOf(e); // "s" also with Caps Lock on
+    if (key === ' ' || key === 'Enter') {
       e.preventDefault();
       if (!introduced) start(); else if (result) load(); else hear();
-    } else if (e.key === 's') hear(true);
-    else if (e.key === 'Backspace' && !result && picked.length === 1) { picked = []; draw(); }
-    else if (/^[1-5]$/.test(e.key)) pick(Number(e.key));
+    } else if (key === 's') hear(true);
+    else if (key === 'Backspace' && !result && picked.length === 1) { picked = []; draw(); }
+    else if (/^[1-5]$/.test(key)) pick(Number(key));
   });
+  // "Tones" clicked in the top bar while "nothing more to hear" is on screen: look again. (Not during a question: it would be replaced by another.)
+  ctx.onSamePage(() => { if (!q) load(); });
 
   await load();
 }

@@ -47,7 +47,7 @@ export function throwaway(name) {
  *   run(expression)        works out some JavaScript inside the page and returns its value
  *   until(expression, tries)  waits until that JavaScript is true, looking 20 times a second; gives up after
  *                          `tries` looks (100, about 5 seconds, unless you say otherwise: a download needs longer)
- *   press(key)             presses and releases a key
+ *   press(key, text)       presses and releases a key; `text` is what it types, when that is not the key itself ('\r' for Enter)
  */
 export async function openBrowser({ chrome = findChrome(), dir, width, height, scale = 1, patience = 30_000 }) {
   browser = spawn(chrome, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${dir}`, `--window-size=${width},${height}`,
@@ -82,8 +82,11 @@ export async function openBrowser({ chrome = findChrome(), dir, width, height, s
     for (let i = 0; i < tries; i++) { if (await run(`Boolean(${expression})`)) return; await sleep(50); }
     throw new Error('Waited too long for: ' + expression);
   }
-  async function press(key, text = key) {
-    await send('Input.dispatchKeyEvent', { type: 'keyDown', key, text });
+  // A key that types something (a letter, a digit, space) is sent with its text. One that does not (Escape) has
+  // none, and Chrome wants that said with another type of event and the key's number.
+  const CODES = { Escape: 27, Backspace: 8, Tab: 9, ArrowUp: 38, ArrowDown: 40 };
+  async function press(key, text = key.length === 1 ? key : '') {
+    await send('Input.dispatchKeyEvent', text ? { type: 'keyDown', key, text } : { type: 'rawKeyDown', key, windowsVirtualKeyCode: CODES[key] });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key });
   }
   return { send, run, until, press, on: (event, handler) => handlers.set(event, handler) };

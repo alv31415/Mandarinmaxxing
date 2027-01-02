@@ -3,7 +3,7 @@
 // here, so that the page behind (a review in progress, say) is left as it is.
 import { $, h, add, fill } from './dom.js';
 import { api, apiOrNull } from './api.js';
-import { session, zh, toast, plural, askAi } from './common.js';
+import { session, zh, problem, plural, askAi } from './common.js';
 import { cardEditor, memoryTable } from './card-editor.js';
 import { cardForm } from './card-form.js';
 import { speakButton } from './speak.js';
@@ -34,7 +34,7 @@ function whyBox(text, offline) {
       kind: 'why', text: r.why, context: text,
       rewrite: async (another) => {
         const next = await api('POST', '/why/rewrite', { text, current: r.why, again: another });
-        if (next.source === 'ai') show(next); else toast(next.aiError || aiFailed(session.aiName));
+        if (next.source === 'ai') show(next); else problem(next.aiError || aiFailed(session.aiName));
       },
       // a rewrite just made: the one it replaced can be put back, and is then what is asked for again
       undo: r.undo ? async () => { await undoRewrite(r.undo); show(await api('GET', '/why?text=' + encodeURIComponent(text))); } : null,
@@ -46,8 +46,8 @@ function whyBox(text, offline) {
     const giveUp = (e) => { if (e) console.error(e); if (!offline) box.hidden = true; };
     const askButton = h('button', { class: 'btn quiet small', onclick: (e) => askAi(e.target, async () => {
       const r = await api('GET', path);
-      if (r.source === 'ai') show(r); else toast(r.aiError || aiFailed(session.aiName));
-    }).catch((err) => toast(err.message)) }, `Ask ${session.aiName} why`);
+      if (r.source === 'ai') show(r); else problem(r.aiError || aiFailed(session.aiName));
+    }).catch((err) => problem(err.message)) }, `Ask ${session.aiName} why`);
     /** The dictionary's answer (or nothing) with the button under it. */
     const offerButton = (why = offline) => {
       body.textContent = why || '';
@@ -169,7 +169,7 @@ export async function openCardPanel(noteId, { back = closePanel, focus = false, 
   const stillLatest = beginPanel();
   const data = await apiOrNull('/notes/' + noteId);
   if (!data) {
-    if (stillLatest()) toast(gone('card'));
+    if (stillLatest()) problem(gone('card'));
     return;
   }
   const { note, examples, lookalikes } = data;

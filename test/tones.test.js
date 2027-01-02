@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { quietDay, withServer, inZone } from './helpers.js'; // first: it points the app at a throwaway data folder
 import { openDb } from '../lib/db.js';
 import { createNote } from '../lib/notes.js';
-import { dayStart, shiftDay } from '../lib/scheduler.js';
+import { dayStart, dayEnd, shiftDay } from '../lib/scheduler.js';
 import { wordTones, nextTone, practiceTone, answerTone, toneState, PAIRS, describePair } from '../lib/tones.js';
 
 const MIN = 60000, DAY = 24 * 60 * MIN;
@@ -72,6 +72,7 @@ test('new pairs are introduced a few a day, asked with changing words, and sched
   const done = nextTone({ now });
   assert.deepEqual([done.question, done.due, done.fresh], [null, 0, 0]);
   assert.ok(done.nextDue > now + DAY / 2, 'the pairs are now due in days, not minutes');
+  assert.equal(done.dayEnds, dayEnd(now), 'and the page is told when today ends, to look again for new pairs');
 
   // the next day: three more new pairs; a learned pair that is due comes before them
   const tomorrow = now + 2 * DAY;

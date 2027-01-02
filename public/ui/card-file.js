@@ -3,7 +3,7 @@
 import { h, fill } from './dom.js';
 import { textOf } from '../shared/text-of.js';
 import { api } from './api.js';
-import { toast, plural, withBusy, deckChanged, session } from './common.js';
+import { problem, plural, withBusy, deckChanged, session } from './common.js';
 import { tagEditor } from './tags.js';
 import { ASK_ABOVE, MAX_FILE } from '../shared/limits.js';
 import { AUTO_TRANSLATED, IN_YOUR_CARDS, columnsRead, extraFields, firstLineDoubt } from '../shared/messages.js';
@@ -69,7 +69,7 @@ export function cardFile(allTags = []) {
       let done;
       try {
         done = await withBusy(button, 'Adding…', () => api('POST', '/notes/file', { text, tags: tags.get(), sure: n.new > ASK_ABOVE }));
-      } catch (e) { toast(e.message); return; }
+      } catch (e) { problem(e.message); return; }
       const limit = session.settings.newPerDay;
       fill(result, h('p', {}, h('b', {}, `${plural(done.added, 'card')} added from ${file.name}. `),
         `You’ll see them in Review, up to ${plural(limit, 'new card')} a day. `, h('a', { href: '#/cards' }, 'See your cards')));

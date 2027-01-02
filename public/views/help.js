@@ -28,7 +28,8 @@ export function helpView(ctx) {
       row(kbd('b'), 'Show or hide how the characters are built (once the answer is showing).'),
       row(kbd('p'), 'Play the Chinese again, once the answer is showing (shift-click the 🔊 button to hear it slowly).'),
       row(kbd('↑'), 'On a listening card, while you type: hear it again (with shift: slowly).'),
-      row(kbd('t'), 'Switch between flipping cards and typing the answer.')),
+      row(kbd('t'), 'Switch between flipping cards and typing the answer.'),
+      row(kbd('esc'), 'Close the side panel.')),
 
     h('h2', {}, 'Listening cards'),
     h('p', {}, 'Turn these on in Settings to hear a word and type it, in pinyin or in characters. If you don’t hear anything, click 🔊: browsers block sound until you’ve interacted with the page.'),

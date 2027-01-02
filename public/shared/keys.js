@@ -16,6 +16,15 @@ export function isSubmitEnter(e) {
 }
 
 /**
+ * The key that was pressed, for a shortcut: a letter is given in small letters. With Caps Lock on, the "u" key
+ * arrives as "U", and the shortcut is the key, not the letter it would type. Other keys ("Enter", "ArrowUp",
+ * " ") are given as they are.
+ */
+export function keyOf(e) {
+  return e.key.length === 1 ? e.key.toLowerCase() : e.key;
+}
+
+/**
  * Does this key press belong to the Chinese keyboard, which is showing its candidates? Then it is
  * not for the app: Enter confirms the characters, Escape cancels them.
  */

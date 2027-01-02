@@ -12,7 +12,8 @@
 //   - something is wider than the window
 // Then it is named, and the script ends with code 1. It looks at no colours and presses no buttons
 // that change anything, so a page that passes can still be wrong: this does not replace trying it.
-// (It does type one word into Add, to see the English follow the pinyin; see the end of this file.)
+// (It does try two things about keys in Review, and types one word into Add to see the English follow the
+// pinyin; see the end of this file.)
 //
 // The deck is a throwaway one in a temporary folder, the AI is off and the word list is a pretend
 // one, so nothing is sent anywhere and your own cards are never touched.
@@ -183,6 +184,52 @@ for (const [scheme, width] of LOOKS) {
   // and the pages no menu leads to
   for (const address of [`#/note/${note('中国')}`, `#/text/${text.id}`, `#/check/${list.id}`, `#/check/${list.id}?rest=1`]) await visit(address);
 }
+
+// Two things about keys are pressed for real, because no test without a browser can see them. (One card is
+// answered on the way, in the throwaway deck.)
+//   - a shortcut works with Caps Lock on: the browser then reports "T" for the t key
+//   - Escape closes the side panel also from the box an answer is typed in, which keeps every other key to itself
+//   - clicking "Review" in the top bar leaves the card you are on alone, with what you have typed
+//   - "… isn't running" stays while the app gives no answer, and goes away with the first answer
+await check('#/review, the keys', async () => {
+  await run("document.querySelector('main').dataset.old = '1'; location.hash = '#/review'");
+  await until("document.querySelector('main:not([data-old]) .card')");
+  await press('T'); // typing mode on: from the next card on, there is a box to type the answer in
+  // the card is as the looks above left it, with its answer showing; if it is not, show the answer
+  await until("document.querySelector('.grades, .typed input')");
+  if (await run("!document.querySelector('.grades')")) await press('Enter', '\r');
+  await until("document.querySelector('.grades')");
+  await run("[...document.querySelectorAll('main button')].find((b) => b.textContent === 'Edit').click()");
+  await until("!document.querySelector('#panel').hidden");
+  await run("document.querySelector('.grades button').click()"); // the next card comes with its box, and the panel is still open
+  await until("document.activeElement?.closest('.typed')");
+  await press('Escape');
+  await until("document.querySelector('#panel').hidden");
+
+  await send('Input.insertText', { text: 'abc' });
+  await run("window.box = document.querySelector('.typed input'); document.querySelector('#nav a[href=\"#/review\"]').click()");
+  await sleep(400); // time enough for a new card to have been fetched and drawn, if the click asked for one
+  if (!(await run("document.querySelector('.typed input') === window.box && window.box.value === 'abc'"))) throw new Error('clicking Review replaced the card');
+
+  // The app "stops": every request fails, as it does when nothing listens. U (undo) is a request.
+  await run("window.realFetch = window.fetch; window.fetch = () => Promise.reject(new TypeError('Failed to fetch')); document.activeElement.blur()");
+  await press('u');
+  await until("document.querySelector('#toast.stays:not([hidden])')?.textContent.includes('running')");
+  await sleep(3000); // longer than a passing message lasts
+  if (await run("document.querySelector('#toast').hidden")) throw new Error('the message went away by itself');
+  for (const one of found) if (one.includes('isn’t running')) found.delete(one); // the failure asked for above: not something wrong
+  // It "starts" again: the next page opened gets its answer, and the message is no longer true.
+  await run("window.fetch = window.realFetch; location.hash = '#/help'; location.hash = '#/stats'");
+  await until("document.querySelector('#toast').hidden");
+  // Any other message about a failure is still true after an answer, and stays.
+  await run("import('/ui/common.js').then((m) => m.problem('Another message'))");
+  await until("!document.querySelector('#toast').hidden");
+  await run("document.querySelector('main').dataset.old = '1'; location.hash = '#/help'");
+  await until("document.querySelector('main:not([data-old]) h1')");
+  await settled();
+  if (await run("document.querySelector('#toast').hidden")) throw new Error('an answer took another message away');
+  await run("document.querySelector('#toast button').click()");
+});
 
 // One thing is typed, because no test without a browser can see it: on Add, the English follows the pinyin you
 // type. 便宜 is "convenient" as the dictionary reads it, and "cheap" read piányi. Nothing is saved.

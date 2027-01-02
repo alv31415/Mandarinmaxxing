@@ -1,7 +1,7 @@
 // The Stats page. All numbers come from one request, GET /api/stats (lib/stats.js); this file only draws them.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { dayLabel, directionLabel, plural, hskLevel } from '../ui/common.js';
+import { dayLabel, directionLabel, plural, hskLevel, pressable } from '../ui/common.js';
 import { openPanel } from '../ui/panel.js';
 
 const percent = (fraction) => Math.round(fraction * 100) + '%';
@@ -24,7 +24,7 @@ function dayBars(rows, value, tooltip) {
 function partBars(rows, type) {
   const max = Math.max(1, ...rows.map((r) => r.count));
   return rows.map((r) => h('div', {
-    class: 'hbar', 'data-tip': r.chars.join(' '), onclick: () => openPanel({ text: r.ch, type }),
+    class: 'hbar', 'data-tip': r.chars.join(' '), ...pressable(() => openPanel({ text: r.ch, type })),
   },
     h('span', { class: 'zh' }, r.ch),
     h('span', { class: 'muted' }, (r.meaning || '').split(/[;,]/)[0]),

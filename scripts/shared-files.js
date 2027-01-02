@@ -33,6 +33,7 @@ export const NEARLY_IDENTICAL = [
   'public/shared/tidy.js',
   'public/shared/tree-depth.js',
   'public/shared/tree-roles.js',
+  'public/shared/when.js',
   'public/theme.js',
   'public/ui/api.js',
   'public/ui/backup.js',

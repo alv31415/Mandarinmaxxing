@@ -74,6 +74,9 @@ test('/api/review/counts gives the same numbers as /api/review/next, without the
   assert.equal('card' in numbers, false);
   assert.deepEqual(numbers, rest);
   assert.equal((await get('/api/review/counts?tag=999999')).tag, null, 'an unknown tag falls back to all cards');
+  // when today ends (04:00 tomorrow): the "done" screen looks again then, for the new cards of the next day
+  const { dayEnd } = await import('../lib/scheduler.js');
+  assert.equal(numbers.dayEnds, dayEnd(Date.now()));
 }));
 
 test('a remembered tag is only that tag while it still has the name it was remembered with', () => withServer(async ({ base }) => {

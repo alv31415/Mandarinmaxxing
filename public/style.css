@@ -228,6 +228,10 @@ td.zh { font-size: 17px; }
 
 #tip { position: fixed; z-index: 30; background: var(--ink); color: var(--bg); font-size: 12px; padding: 4px 8px; border-radius: 6px; pointer-events: none; white-space: nowrap; }
 #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 99px; font-size: 14px; z-index: 40; }
+/* a problem stays until closed, and can be several lines long: less round, no wider than the window, with its × on the right */
+#toast.stays { display: flex; align-items: flex-start; gap: 12px; border-radius: 12px; width: max-content; max-width: min(560px, calc(100vw - 32px)); }
+#toast[hidden] { display: none; }
+#toast button { background: none; border: 0; padding: 0 2px; color: inherit; font: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
 @media (max-width: 560px) {
   .card { padding: 32px 16px; } .card .zh.big { font-size: 40px; }
   .item { grid-template-columns: 1fr auto; } .item .mid { grid-column: 1 / -1; grid-row: 2; }
@@ -265,8 +269,8 @@ textarea.passage { font-size: 20px; line-height: 1.7; }
 .line { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: start; padding: 12px 4px; border-bottom: 1px solid var(--line); }
 .line .n { color: var(--faint); font-size: 12px; padding-top: 22px; font-variant-numeric: tabular-nums; }
 .line .zh { font-size: 24px; line-height: 2; }
-.line .body { cursor: pointer; }
-.line .body:hover .zh { color: var(--accent); }
+.line button.body { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.line button.body:hover .zh { color: var(--accent); }
 .line input { margin-top: 4px; }
 .line .line-note { margin-top: 4px; }
 .line .chip { margin-left: 6px; }

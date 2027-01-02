@@ -8,7 +8,7 @@ import { openDb, getSettings, setSettings, backupFile, ROOT } from './lib/db.js'
 import { previewBackup, uploadBackup, earlierDecks, bringBack } from './lib/backup.js';
 import { MAX_BACKUP } from './public/shared/limits.js';
 import { createNote, updateNote, deleteNote, getNote, listNotes } from './lib/notes.js';
-import { nextCard, answer, undo, counts, nextDue } from './lib/scheduler.js';
+import { nextCard, answer, undo, counts, nextDue, dayEnd } from './lib/scheduler.js';
 import { breakdown, charDetail } from './lib/breakdown.js';
 import { describe, draft, why } from './lib/lookup.js';
 import { stats } from './lib/stats.js';
@@ -136,7 +136,8 @@ const reviewNumbers = (now, tag) => {
   // when the tag has nothing left, because the tag choice is remembered from one day to the next.
   const showable = (c) => c.learning + c.review + c.new;
   const elsewhere = tag ? Math.max(0, showable(counts(now, db, null, { why: 'never' })) - showable(inScope)) : 0;
-  return { counts: inScope, nextDue: nextDue(db, tag), listProblem, elsewhere };
+  // dayEnds: 04:00 tomorrow, when new cards and the day's list words can come. The "done" screen looks again then.
+  return { counts: inScope, nextDue: nextDue(db, tag), dayEnds: dayEnd(now), listProblem, elsewhere };
 };
 
 // Two shapes that recur in the table of routes below.

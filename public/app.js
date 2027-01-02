@@ -6,8 +6,8 @@
 //   ui/*.js      building blocks the views share (h() to make elements, api() to call the server, …)
 //   shared/*.js  logic with no page in it, also imported by the server and the tests
 import { $, h, fill } from './ui/dom.js';
-import { api } from './ui/api.js';
-import { session, toast, installTooltips } from './ui/common.js';
+import { api, whenTheAppAnswers } from './ui/api.js';
+import { session, toast, problem, unsay, installTooltips } from './ui/common.js';
 import { hasHint, showHint } from './ui/hints.js';
 import { closePanel } from './ui/panel.js';
 import { hush } from './ui/speak.js';
@@ -25,7 +25,7 @@ import { settingsView } from './views/settings.js';
 import { helpView } from './views/help.js';
 import { checkView } from './views/check.js';
 import { tonesView } from './views/tones.js';
-import { SOMETHING_WRONG } from './shared/messages.js';
+import { SOMETHING_WRONG, APP_STOPPED } from './shared/messages.js';
 
 // address -> view. '#/note/12' uses the 'note' view with 12 as its argument.
 const VIEWS = {
@@ -49,7 +49,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closePanel();
   if (e.target.closest?.('#panel')) return; // keys pressed inside the side panel are not for the page behind it
   if (!keyHandler || e.metaKey || e.ctrlKey || e.altKey) return; // leave browser shortcuts such as Cmd+R alone
-  if (tabbed && (e.key === 'Enter' || e.key === ' ') && e.target.closest?.('button, a[href], summary')) return;
+  if (tabbed && (e.key === 'Enter' || e.key === ' ') && e.target.closest?.('button, [role="button"], a[href], summary')) return;
   keyHandler(e);
 });
 
@@ -57,6 +57,15 @@ document.addEventListener('keydown', (e) => {
 // A view sets it with ctx.onDeckChanged().
 let deckChangedHandler = null;
 document.addEventListener('deckchanged', () => deckChangedHandler?.());
+
+// What the page on screen does when its own link in the top bar is clicked. The address does not change then,
+// so by itself nothing would happen. A page that can be out of date says what to do with ctx.onSamePage():
+// Review looks whether a card has come due. (Not every page is drawn again: what you had typed on Add would be lost.)
+let samePageHandler = null;
+$('header').addEventListener('click', (e) => {
+  const link = e.target.closest('a[href]');
+  if (link && link.getAttribute('href') === (location.hash || '#/review')) samePageHandler?.();
+});
 
 // ---------- coming back to a page as you left it ----------
 // Two things are remembered, both only while the app is open in this browser tab:
@@ -91,9 +100,12 @@ function noteLeaving() {
 
 // Safety net: if any click or key handler fails (network down, server refusal) and nothing caught
 // it, say so on screen instead of failing silently. Views still catch the errors they can explain better.
+// "… isn't running" is true only until the app is opened again: the first answer from it takes the message away.
+whenTheAppAnswers(() => unsay(APP_STOPPED));
+
 addEventListener('unhandledrejection', (e) => {
   console.error(e.reason);
-  toast(e.reason?.message || SOMETHING_WRONG);
+  problem(e.reason?.message || SOMETHING_WRONG);
 });
 
 installTooltips();
@@ -148,6 +160,7 @@ async function route(redraw = false) {
   shown = redraw ? { ...shown } : { step, page: pathPart, keep: null, onScreen: false };
   keyHandler = null;
   deckChangedHandler = null;
+  samePageHandler = null;
   if (!redraw) {
     closePanel();
     hush(); // stop a sentence still being read out on the page being left (a redraw leaves nothing: "Play it all" goes on)
@@ -169,6 +182,7 @@ async function route(redraw = false) {
     isCurrent,
     onKey: (handler) => { if (isCurrent()) keyHandler = handler; },
     onDeckChanged: (handler) => { if (isCurrent()) deckChangedHandler = handler; },
+    onSamePage: (handler) => { if (isCurrent()) samePageHandler = handler; },
     kept: saved?.state ?? null,             // what this page asked to keep when it was last left (see ctx.keep), or null
     keep: (getState) => { if (isCurrent()) shown.keep = getState; }, // getState() is called when the page is left
     hint: (hintName) => { hint = hintName; if (onScreen && isCurrent()) showHint(hint); },
@@ -196,7 +210,7 @@ async function route(redraw = false) {
     await VIEWS[viewName](ctx);
   } catch (e) {
     console.error(e);
-    fill(page, h('p', {}, e.status ? e.message : SOMETHING_WRONG));
+    fill(page, h('p', {}, e.status || e.stopped ? e.message : SOMETHING_WRONG)); // the server's explanation, or that the app is not running
   }
   if (!isCurrent()) return;
 

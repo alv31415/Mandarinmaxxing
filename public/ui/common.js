@@ -1,5 +1,5 @@
 // Small pieces used by several pages: what we know about the session, messages, Chinese text, labels.
-import { $, h } from './dom.js';
+import { $, h, fill } from './dom.js';
 import { HAN, toneOf } from '../shared/pinyin.js';
 import { isSubmitEnter, composing } from '../shared/keys.js';
 
@@ -18,13 +18,26 @@ export const session = {
 
 // ---------- messages ----------
 let toastTimer;
-/** A short message at the bottom of the screen that fades after a moment. */
-export function toast(message) {
+const hideMessage = () => { $('#toast').hidden = true; };
+/** Puts a message at the bottom of the screen, in place of the one before. `stays`: until it is closed, and it gets a button for that. */
+function say(message, stays) {
   const el = $('#toast');
-  el.textContent = message;
-  el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.hidden = true; }, 2600);
+  fill(el, h('span', {}, message), stays ? h('button', { title: 'Close this message', onclick: hideMessage }, '×') : null);
+  el.classList.toggle('stays', stays);
+  el.hidden = false;
+  if (!stays) toastTimer = setTimeout(hideMessage, 2600);
+}
+/** A short message that something was done ("Saved"). It goes away by itself after a moment. */
+export const toast = (message) => say(message, false);
+/**
+ * A message that something went wrong. It stays until you close it, until the next message takes its
+ * place, or until unsay() takes it back: an explanation ("This tag belongs to the word list …") takes longer to read than a moment.
+ */
+export const problem = (message) => say(message, true);
+/** Takes `message` off the screen if it is the one showing: for a message that has stopped being true. */
+export function unsay(message) {
+  if ($('#toast span')?.textContent === message) hideMessage();
 }
 
 /** Hover tooltips: any element with a data-tip attribute shows that text next to the mouse. */
@@ -188,6 +201,21 @@ export const outsideLink = (href, label, attrs = {}) => h('a', { ...attrs, href,
 
 /** HSK level as it is written: 1 to 6, and "7–9" for the advanced band, which the data keeps as level 7. */
 export const hskLevel = (level) => (level === 7 ? '7–9' : level);
+
+/**
+ * The attributes that make a <div> work like a button: { ...pressable(open) } in the attributes of h().
+ * A div with only a click listener can be used with a mouse and nothing else. These add the three things a real
+ * button has: the Tab key stops on it (tabindex), a screen reader calls it a button (role), and Enter or space
+ * press it. Used where a real <button> would not do: a bar of a chart on Stats is a row of a grid.
+ */
+export const pressable = (press) => ({
+  role: 'button', tabindex: 0, onclick: press,
+  onkeydown: (e) => {
+    if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return; // not a key pressed on a button inside it
+    e.preventDefault(); // space would scroll the page
+    press(e);
+  },
+});
 
 /** Escape pressed anywhere inside `el` runs `cancel`, and goes no further (it would otherwise close the whole side panel). */
 export function escapeTo(el, cancel) {

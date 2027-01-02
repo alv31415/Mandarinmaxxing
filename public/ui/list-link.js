@@ -5,7 +5,7 @@
 // from this site (asked before the site is contacted at all), and, for an enormous file, do you want that many words.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { toast, plural, withBusy } from './common.js';
+import { problem, plural, withBusy } from './common.js';
 import { AUTO_TRANSLATED, IN_YOUR_CARDS, columnsRead, extraFields, firstLineDoubt } from '../shared/messages.js';
 import { latestOnly } from '../shared/latest-only.js';
 
@@ -105,7 +105,7 @@ export function listLink({ checkSwitch, added, changed }) {
             return send(true);
           }
         });
-      } catch (err) { toast(err.message); return; }
+      } catch (err) { problem(err.message); return; }
       if (!list) return;
       beginPreview(); // a preview still on its way must not appear over the list just added
       address.value = '';
@@ -146,7 +146,7 @@ export function listLink({ checkSwitch, added, changed }) {
   /** The sites you have said yes to, each with a way to take the yes back. */
   function sites(list = []) {
     const forget = async (site, button) => {
-      try { await withBusy(button, 'Removing…', () => api('POST', '/lists/sites/forget', { site })); } catch (err) { toast(err.message); return; }
+      try { await withBusy(button, 'Removing…', () => api('POST', '/lists/sites/forget', { site })); } catch (err) { problem(err.message); return; }
       await changed(); // the lists are drawn again, and this part with them
     };
     fill(known, !list.length ? null : h('details', {},

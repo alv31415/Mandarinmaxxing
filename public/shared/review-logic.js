@@ -24,6 +24,19 @@ export function reviewKeyAction({ key, repeat = false, typing = false }, { flipp
   return null;
 }
 
+/**
+ * What the Check page does when the server refuses a verdict on a word: 'next', 'leave' or 'say'.
+ *   next   there is nothing left to decide about this word, so go on to the next one: it became a card meanwhile
+ *          (409), or an update of the list took it off (404 for the word)
+ *   leave  the list itself is gone (404 for the list): say so and go back to Discover
+ *   say    anything else: say what went wrong and stay on the word
+ * `listGone` is the server's sentence for a list that no longer exists, gone('word list') in messages.js.
+ */
+export function judgeFailure(e, listGone) {
+  if (e.status === 404 && e.message === listGone) return 'leave';
+  return e.status === 409 || e.status === 404 ? 'next' : 'say';
+}
+
 /** The grade to highlight after a typed answer was checked: right -> Good, tones wrong, or other characters with the same sound -> Hard, wrong -> Again. */
 export function suggestedGrade(verdict) {
   return { ok: 3, near: 2, sound: 2, no: 1 }[verdict] || 0;

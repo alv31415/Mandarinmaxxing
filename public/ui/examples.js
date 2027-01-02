@@ -3,7 +3,7 @@
 // of a card being reviewed.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { session, zh, toast, askAi, deckChanged } from './common.js';
+import { session, zh, problem, askAi, deckChanged } from './common.js';
 import { speakButton } from './speak.js';
 import { opinionBar } from './opinion.js';
 import { isSentence } from '../shared/limits.js';
@@ -35,7 +35,7 @@ export function examplesBox(note, examples, { onNew = () => {} } = {}) {
   const draw = (list) => {
     const ask = (e) => askAi(e.target, async () => {
       const r = await api('POST', `/notes/${noteId}/examples`).catch((err) => ({ ok: false, reason: err.message }));
-      if (!r.ok) { toast(r.reason); return; }
+      if (!r.ok) { problem(r.reason); return; }
       draw(r.examples);
       onNew(r.examples); // first tell whoever drew this box what it now shows,
       deckChanged();     // then the page behind: a card being reviewed under the side panel shows these sentences too

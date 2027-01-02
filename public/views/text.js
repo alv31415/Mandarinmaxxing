@@ -1,7 +1,7 @@
 // One text's page: its lines in order, the words in it you have no card for, and deleting it.
 import { h, fill } from '../ui/dom.js';
 import { api, apiOrNull } from '../ui/api.js';
-import { toast, zh, plural, reviewTag } from '../ui/common.js';
+import { toast, problem, zh, plural, reviewTag } from '../ui/common.js';
 import { openPanel, openCardPanel } from '../ui/panel.js';
 import { speak, speakButton, canSpeak } from '../ui/speak.js';
 import { gone } from '../shared/messages.js';
@@ -20,7 +20,7 @@ export async function textView(ctx) {
   const linked = text.lines.filter((l) => l.next_state === 2).length;
   const line = (l, i) => h('div', { class: 'line' },
     h('span', { class: 'n' }, i + 1),
-    h('div', { class: 'body', title: 'Open this line’s card', onclick: () => openCardPanel(l.note_id) },
+    h('button', { type: 'button', class: 'body', title: 'Open this line’s card', onclick: () => openCardPanel(l.note_id) },
       zh(l.hanzi, l.pinyin),
       h('div', { class: 'muted small' }, l.english, l.needs_check ? h('span', { class: 'chip flag' }, 'check') : null)),
     speakButton(l.hanzi));
@@ -37,7 +37,7 @@ export async function textView(ctx) {
     deleting = true; // stays on once it is deleted, until the page is left
     try { await api('DELETE', '/texts/' + text.id + (cards ? '?cards=1' : '')); } catch (e) {
       deleting = false;
-      toast(e.message);
+      problem(e.message);
       return;
     }
     toast(`Deleted “${text.title}”`);

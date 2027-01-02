@@ -5,7 +5,7 @@
 // Every sound in the app goes through speak(). To switch to recorded audio one day, this is the
 // only file that has to change.
 import { h } from './dom.js';
-import { toast } from './common.js';
+import { problem } from './common.js';
 import { NO_VOICE } from '../shared/messages.js';
 
 const synth = typeof speechSynthesis === 'undefined' ? null : speechSynthesis;
@@ -57,7 +57,7 @@ export async function speak(text, { slow = false, auto = false } = {}) {
   const voice = await findVoice();
   if (mine !== turn) return false; // something else was asked for meanwhile
   if (!voice) {
-    if (!auto || !told) toast(NO_VOICE);
+    if (!auto || !told) problem(NO_VOICE);
     told = true;
     return false;
   }

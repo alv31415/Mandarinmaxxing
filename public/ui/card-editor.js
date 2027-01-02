@@ -3,7 +3,7 @@
 // "Open card" or "Edit" while doing something else.
 import { h } from './dom.js';
 import { api } from './api.js';
-import { session, toast, fmtDue, directionLabel, formValues, saveOnEnter, escapeTo, deckChanged } from './common.js';
+import { session, toast, problem, fmtDue, directionLabel, formValues, saveOnEnter, escapeTo, deckChanged } from './common.js';
 import { tagEditor } from './tags.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
 
@@ -47,7 +47,7 @@ export async function cardEditor({ note, onSaved, onDeleted, onCancel = null, ex
         await api('PUT', '/notes/' + note.id, { ...formValues(fields), tags: tags.get() });
         return true;
       } catch (e) {
-        toast(e.message); // e.g. "Another card already has that text."
+        problem(e.message); // e.g. "Another card already has that text."
         return false;
       }
     });

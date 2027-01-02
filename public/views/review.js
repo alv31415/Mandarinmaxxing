@@ -4,7 +4,7 @@
 // than patching individual elements: the page always matches the variables.
 import { h, fill } from '../ui/dom.js';
 import { api, apiOrNull } from '../ui/api.js';
-import { session, toast, zh, kbd, fmtDue, directionLabel, recall, remember, reviewScope, plural } from '../ui/common.js';
+import { session, toast, problem, zh, kbd, fmtDue, directionLabel, recall, remember, reviewScope, plural } from '../ui/common.js';
 import { treeView } from '../ui/tree.js';
 import { openCardPanel } from '../ui/panel.js';
 import { speak, speakButton } from '../ui/speak.js';
@@ -17,7 +17,8 @@ import { checkTyped, compareTyped, HAN, MARKS_EXPLAINED } from '../shared/pinyin
 import { reviewKeyAction, suggestedGrade, waitingNote, deckChangeAction, sameCardAsLeft, faceOf, scopeChanged } from '../shared/review-logic.js';
 import { latestOnly } from '../shared/latest-only.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
-import { isSubmitEnter } from '../shared/keys.js';
+import { isSubmitEnter, keyOf } from '../shared/keys.js';
+import { whenClockReaches, soonest } from '../shared/when.js';
 import { newTreeState } from '../shared/tree-depth.js';
 import { AUTO_TRANSLATED } from '../shared/messages.js';
 
@@ -35,6 +36,8 @@ export async function reviewView(ctx) {
   let scopeName = reviewScope.name();                     // that tag's name, sent with it: see reviewScope in ui/common.js
   let tags = [];
   let card = null, counts = null, nextDue = null;
+  let dayEnds = 0;        // when today ends (04:00 tomorrow): new cards can come then
+  let stopWaiting = () => {}; // ends the "done" screen's wait for the next card (see renderDone)
   let elsewhere = 0;      // while reviewing one tag: cards that could be studied now outside it
   let listProblem = null; // set when today's list words could not be added (server.js, topUp)
   let flipped = false;   // is the answer side showing?
@@ -70,6 +73,7 @@ export async function reviewView(ctx) {
   function takeNumbers(r) {
     counts = r.counts;
     nextDue = r.nextDue;
+    dayEnds = r.dayEnds;
     listProblem = r.listProblem;
     elsewhere = r.elsewhere;
     tags = r.tags;
@@ -135,7 +139,7 @@ export async function reviewView(ctx) {
       const answered = card.direction === 'listen' ? 'type' : mode; // listening cards are always typed
       const answer = { cardId: card.id, rating, mode: answered, durationMs: Date.now() - started, reps: card.reps };
       try { await api('POST', '/review/answer', answer); } catch (e) {
-        if (e.status === 404) toast(e.message); // say it: you graded a card, and it is gone
+        if (e.status === 404) problem(e.message); // say it: you graded a card, and it is gone
         else if (e.status !== 409) throw e;
       }
       await load();
@@ -266,6 +270,7 @@ export async function reviewView(ctx) {
 
   function render() {
     keepPlace(); // every change of state ends in a redraw, so this is the one place that needs it
+    stopWaiting(); // whatever is drawn next, the "done" screen's wait is over (it starts a new one if it is drawn again)
     if (!card && !session.deckSize) return renderWelcome();
     if (!card) return renderDone();
     renderCard();
@@ -291,7 +296,10 @@ export async function reviewView(ctx) {
 
   /** Nothing to study right now. */
   function renderDone() {
-    ctx.onKey((e) => { if (e.key === 'u' && !e.repeat && e.target.tagName !== 'SELECT') undo(); });
+    ctx.onKey((e) => { if (keyOf(e) === 'u' && !e.repeat && e.target.tagName !== 'SELECT') undo(); });
+    // This screen says "Next card in 3 h", and would still say so the next morning. So it looks again when
+    // that card is due, and when the day ends (new cards come then), whichever is first.
+    stopWaiting = whenClockReaches(soonest([nextDue, dayEnds]), ctx.isCurrent, () => load());
     const scopeName = tags.find((t) => t.id === scope)?.name;
     let headline = 'Nothing is due.';
     if (scope) headline = `Nothing is due in “${scopeName}”.`;
@@ -307,7 +315,9 @@ export async function reviewView(ctx) {
       listProblem ? h('p', { class: 'problem small' }, listProblem) : null,
       h('div', { class: 'row centered' },
         h('a', { class: 'btn', href: '#/add' }, 'Add a phrase'),
-        h('a', { class: 'btn', href: '#/discover' }, 'Discover'))));
+        h('a', { class: 'btn', href: '#/discover' }, 'Discover'),
+        // the last answer can be taken back here too: "Again" pressed by mistake on the last card brings you to this screen
+        h('button', { class: 'btn quiet', onclick: undo }, 'Undo', kbd('u')))));
   }
 
   function renderCard() {
@@ -355,6 +365,7 @@ export async function reviewView(ctx) {
         : listen ? 'Pinyin with tones (ni3 hao3 or nǐ hǎo) or characters, then Enter'
           : 'Type pinyin or characters, then Enter',
       onkeydown: (e) => {
+        if (e.key === 'Escape') return; // not text: it goes on to close the side panel, as anywhere else (app.js)
         e.stopPropagation(); // keys typed here are text, not shortcuts
         if (listen && e.key === 'ArrowUp') { e.preventDefault(); if (!e.repeat) speak(card.hanzi, { slow: e.shiftKey }); return; } // hear it again without leaving the box
         if (!isSubmitEnter(e)) return; // not the Enter that confirms characters on a Chinese keyboard
@@ -407,7 +418,7 @@ export async function reviewView(ctx) {
     ctx.onKey((e) => {
       const inTextBox = ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName); // a menu takes letters and arrows too
       if ((e.key === ' ' || e.key === 'Enter') && !inTextBox) e.preventDefault(); // stop space from scrolling the page
-      const action = reviewKeyAction({ key: e.key, repeat: e.repeat, typing: inTextBox }, { flipped, suggested, listen: card?.direction === 'listen' });
+      const action = reviewKeyAction({ key: keyOf(e), repeat: e.repeat, typing: inTextBox }, { flipped, suggested, listen: card?.direction === 'listen' });
       if (!action) return;
       if (action.do === 'flip') flip();
       else if (action.do === 'grade') grade(action.rating);
@@ -419,5 +430,8 @@ export async function reviewView(ctx) {
   }
 
   ctx.onDeckChanged(deckChanged);
+  // "Review" clicked in the top bar while the "done" screen is showing: look again. (Not while a card is
+  // on screen: another one that has come due meanwhile would take its place, and what you typed would be lost.)
+  ctx.onSamePage(() => { if (!card) load(); });
   await load({ resume: true });
 }

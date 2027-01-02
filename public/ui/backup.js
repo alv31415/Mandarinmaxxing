@@ -2,7 +2,7 @@
 // The server does the work (lib/backup.js). This file shows what would happen and asks before it does.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { plural, toast, withBusy } from './common.js';
+import { plural, problem, withBusy } from './common.js';
 import { MAX_BACKUP } from '../shared/limits.js';
 import { latestOnly } from '../shared/latest-only.js';
 
@@ -72,7 +72,7 @@ export function backupBox() {
       try {
         await withBusy(button, 'Going back…', () => api('POST', `/backup/earlier/${deck.at}`));
         startAfresh(`Your earlier deck is back: ${plural(deck.cards, 'card')}`);
-      } catch (e) { toast(e.message); }
+      } catch (e) { problem(e.message); }
     };
     fill(earlier,
       h('label', {}, 'Previous decks (last five)'),

@@ -218,6 +218,7 @@ To check how the pages look, use `npm run check-pages`. It opens every page in l
 
 ## Troubleshooting
 
+- **A message says Mandarinmaxxing isn't running.** The app was stopped while its page stayed open, for example because the Terminal window was closed. Open it again as in [Run the app](#run-the-app), then reload the page.
 - **No pinyin, breakdowns or suggestions.** The dictionary is missing. Stop the app, run `bash install.sh` in its folder and start it again.
 - **macOS won't open `start.command`.** See [Run the app](#run-the-app).
 - **`node: command not found`.** Open the app with `start.command` instead.

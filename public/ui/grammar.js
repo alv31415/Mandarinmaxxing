@@ -2,7 +2,7 @@
 // (lib/grammar.js). Shown under a breakdown, for anything longer than one word.
 import { h, fill } from './dom.js';
 import { api } from './api.js';
-import { session, toast, deckChanged, askAi } from './common.js';
+import { session, toast, problem, deckChanged, askAi } from './common.js';
 import { openPanel } from './panel.js';
 import { opinionBar, undoRewrite } from './opinion.js';
 import { IN_YOUR_CARDS, aiFailed } from '../shared/messages.js';
@@ -47,7 +47,7 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
         toast(`Added ${e.hanzi}`);
         deckChanged(); // the page behind recounts its cards
       } catch (err) {
-        if (err.status !== 409) { toast(err.message); return; } // 409: it is a card already, which is what was wanted
+        if (err.status !== 409) { problem(err.message); return; } // 409: it is a card already, which is what was wanted
       }
       button.replaceWith(have());
     };
@@ -61,7 +61,7 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
   const asText = (notes) => [notes.overview, ...notes.steps.map((s) => `${s.chunk}: ${s.text}`)].join(' ');
   const rewrite = async (notes, another) => {
     const next = await api('POST', '/grammar/rewrite', { text, current: asText(notes), again: another });
-    if (next.source !== 'ai') { toast(next.aiError || aiFailed(session.aiName)); return; }
+    if (next.source !== 'ai') { problem(next.aiError || aiFailed(session.aiName)); return; }
     draw(next);
     if (next.words.length) onWords(next.words);
   };
@@ -76,7 +76,7 @@ export function grammarBox(text, { onWords = () => {} } = {}) {
   // The button for the fuller explanation: asks the AI, then shows its answer in place of the notes.
   const askFuller = (e) => askAi(e.target, async () => {
     const full = await api('GET', path + '&ai=1').catch((err) => ({ source: 'failed', aiError: err.message }));
-    if (full.source !== 'ai') { toast(full.aiError || aiFailed(session.aiName)); return; }
+    if (full.source !== 'ai') { problem(full.aiError || aiFailed(session.aiName)); return; }
     draw(full);
     if (full.words.length) onWords(full.words);
   });

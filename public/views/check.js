@@ -8,9 +8,12 @@
 // over those, offered when the first is done.
 import { h, fill } from '../ui/dom.js';
 import { api } from '../ui/api.js';
-import { session, toast, zh, kbd, plural } from '../ui/common.js';
+import { session, problem, zh, kbd, plural } from '../ui/common.js';
 import { speak } from '../ui/speak.js';
 import { oneAtATime } from '../shared/one-at-a-time.js';
+import { keyOf } from '../shared/keys.js';
+import { gone } from '../shared/messages.js';
+import { judgeFailure } from '../shared/review-logic.js';
 
 export async function checkView(ctx) {
   const id = ctx.arg;
@@ -28,6 +31,15 @@ export async function checkView(ctx) {
   let knew = 0, learn = 0;
   let stuck = false;      // the next handful of words could not be loaded (the server stopped, say)
 
+  /**
+   * Says what went wrong. If the list itself is gone (removed on Discover in another tab), there is nothing
+   * left to check here, so the page also goes back to Discover.
+   */
+  function failed(e) {
+    problem(e.message);
+    if (judgeFailure(e, gone('word list')) === 'leave' && ctx.isCurrent()) location.hash = '#/discover';
+  }
+
   /** Loads the next handful. The count is read again too, since the daily feed may have turned some words into cards meanwhile. */
   async function loadMore() {
     try {
@@ -36,7 +48,7 @@ export async function checkView(ctx) {
       stuck = false;
     } catch (e) {
       stuck = true; // not "no words left": the page says so instead of claiming the check is finished
-      toast(e.message);
+      failed(e);
     }
   }
 
@@ -60,7 +72,8 @@ export async function checkView(ctx) {
       const word = words[0];
       let r;
       try { r = await api('POST', `/lists/${id}/check`, { hanzi: word.hanzi, knew: verdict, rest }); } catch (e) {
-        if (e.status !== 409) { toast(e.message); return; } // 409: it became a card meanwhile, so just move on
+        // the word became a card meanwhile, or an update took it off the list: nothing to decide about it any more, so just move on
+        if (judgeFailure(e, gone('word list')) !== 'next') { failed(e); return; }
         r = { noteId: null, left: left - 1 };
       }
       if (verdict) knew++; else learn++;
@@ -69,7 +82,7 @@ export async function checkView(ctx) {
       words = words.slice(1);
       shown = false;
       if (!words.length) await loadMore();
-    } catch (e) { toast(e.message); }
+    } catch (e) { problem(e.message); }
   });
 
   /** Takes back the verdict just given: its card is deleted, so the word is waiting again and comes first. */
@@ -81,7 +94,7 @@ export async function checkView(ctx) {
       left++;
       last = null;
       shown = false;
-    } catch (e) { toast(e.message); }
+    } catch (e) { problem(e.message); }
   });
 
   const retry = () => act(loadMore);
@@ -137,10 +150,11 @@ export async function checkView(ctx) {
   // Nothing is typed on this page: you judge yourself, as when flipping a card in Review.
   ctx.onKey((e) => {
     if (e.repeat) return; // a held key acts once
-    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); reveal(); }
-    else if (e.key === '1') judge(false);
-    else if (e.key === '2') judge(true);
-    else if (e.key === 'u') undo();
+    const key = keyOf(e); // "u" also with Caps Lock on
+    if (key === ' ' || key === 'Enter') { e.preventDefault(); reveal(); }
+    else if (key === '1') judge(false);
+    else if (key === '2') judge(true);
+    else if (key === 'u') undo();
   });
   draw();
 }
